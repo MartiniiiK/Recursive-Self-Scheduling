@@ -56,6 +56,13 @@ extracting what it already knows?".
 | `makespan_by_round.png` | the figure used in the report |
 | `run.log` | the console transcript of the run |
 
+## A note on the report headers
+
+`report.md` is the artefact as the run produced it, so its first line still carries the
+internal protocol identifier (`agent_proposal/v2.2`). That identifier is the historical name of
+this method; everything user-facing — this README, the top-level documentation, the report title
+of any *new* run — says **RSS**. See Appendix C of the top-level `README.md`.
+
 ## Verifying a run
 
 ```bash
