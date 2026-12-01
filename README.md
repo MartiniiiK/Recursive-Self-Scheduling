@@ -161,7 +161,7 @@ Formally, let `A_t` be the archive after round `t`, `θ_t` the policy, and `g_t`
 judgement. A round is a map
 
 $$
-(A_{t-1}, \theta_t) \;\longmapsto\; (A_t, g_t, r_t),
+(A_{t-1}, \theta_t) \quad \longmapsto\quad  (A_t, g_t, r_t),
 $$
 
 where `r_t` is the record set of the round. The map has seven stages, each with a single
@@ -196,14 +196,14 @@ Two invariants are worth stating because they are enforced in code, not merely i
 The archive is the set of *distinct* verified executions:
 
 $$
-\mathcal{A}_t = \left\{\, s \;:\; \text{replayed exactly from } M_0,\; J(s)\ \text{measured},\;
-\text{committed in a round} \le t \,\right\},
+\mathcal{A}_t = \left\lbrace  s \quad :\quad  \text{replayed exactly from } M_0,\quad  J(s)\ \text{measured},\quad 
+\text{committed in a round} \le t \right \rbrace,
 $$
 
 indexed by the content identity
 
 $$
-c(s) = H(\text{instance},\, a_{1:H}),
+c(s) = H(\text{instance}, a_{1:H}),
 $$
 
 where `H` is a cryptographic hash of the fired transition sequence. Identity is on the
@@ -219,8 +219,8 @@ exactly what a recency-ordered prompt throws away. The catalogue therefore enume
 **round ranges**, and round 0 is always its own range:
 
 $$
-\mathrm{Cat}(\mathcal{A}_t) = \left\{\, (\ell_b, h_b, |\mathcal{A}_t^{(b)}|, \min J)\,:\;
-b = 0 \;\text{or}\; \ell_b = 8(b-1)+1 \,\right\},
+\mathrm{Cat}(\mathcal{A}_t) = \left\lbrace  (\ell_b, h_b, |\mathcal{A}_t^{(b)}|, \min J):\quad 
+b = 0 \quad \text{or}\quad  \ell_b = 8(b-1)+1 \right \rbrace,
 $$
 
 so that the reachable set of rounds grows linearly with the horizon rather than being clipped
@@ -235,8 +235,8 @@ program answers a question about the archive that the model did not already see,
 issued on an index the model itself chose:
 
 $$
-\mathrm{Pos}(r, k) = \left\{\, (r', k', g_{r'}(k'), J(r')) \;:\; \Sigma_{r'}(k') =
-\Sigma_r(k) \,\right\},
+\mathrm{Pos}(r, k) = \left\lbrace  (r', k', g_{r'}(k'), J(r')) \quad :\quad  \Sigma_{r'}(k') =
+\Sigma_r(k) \right \rbrace,
 $$
 
 with `Σ_r(k) = (M, R)` the exact state after `k` firings of route `r`, and `g` the measured
@@ -265,8 +265,8 @@ The judgement is one short text per round, written **before any slot is sampled*
 all sixteen slots:
 
 $$
-g_t \;\sim\; \pi_\theta\left(\cdot \mid \mathrm{Cat}(\mathcal{A}_{t-1}),\,
-\{m_i\}_{i \le 3},\, \rho_{t-1}\right),
+g_t \quad \sim\quad  \pi_\theta\left(\cdot \mid \mathrm{Cat}(\mathcal{A}_{t-1}),
+\lbrace m_i \rbrace_{i \le 3}, \rho_{t-1}\right),
 \qquad
 g_t = (E_t, o_t, p_t, f_t),
 $$
@@ -349,7 +349,7 @@ is executed:
 
 $$
 c\left(\textstyle\sum_j r_j[\ell_j{:}h_j]\right)
-= H\left(\text{instance},\, a_1, \dots, a_H\right).
+= H\left(\text{instance}, a_1, \dots, a_H\right).
 $$
 
 That is what makes pre-submission de-duplication possible. When the model is about to choose
@@ -358,8 +358,8 @@ assembly is already in `A_{t-1}` are removed from the menu **before pagination**
 full of duplicates cannot hide a fresh option behind it:
 
 $$
-\mathrm{Offer}_{t}(P) = \left\{\, x \in \mathrm{Cands} \;:\; c(P \oplus x) \notin
-\{c(s) : s \in \mathcal{A}_{t-1}\} \,\right\}.
+\mathrm{Offer}_{t}(P) = \left\lbrace  x \in \mathrm{Cands} \quad :\quad  c(P \oplus x) \notin
+\lbrace c(s) : s \in \mathcal{A}_{t-1} \rbrace \right \rbrace.
 $$
 
 If every ending of the chosen first side is a duplicate, the slot is told why and gets its
@@ -396,7 +396,7 @@ outcome cannot depend on which channel happened to run first:
 
 $$
 J_t^{\ast} = J_{t-1}^{\ast}, \qquad
-\text{for } i = 1..16:\; \text{if } J_{t,i} < J_t^{\ast} \text{ then record } i, \;
+\text{for } i = 1..16:\quad  \text{if } J_{t,i} < J_t^{\ast} \text{ then record } i, \quad 
 J_t^{\ast} \leftarrow J_{t,i}.
 $$
 
@@ -423,8 +423,8 @@ the delivered schedule, but it never counts as this round's finding.
 The recap is written by the program, not by the model, and contains only measurements:
 
 $$
-\rho_t = \left(\min_i J_{t,i},\; \#\{\text{new routes}\},\; \min\{J : \text{new}\},\;
-J_{t-1}^{\ast} \to J_t^{\ast},\; \text{records},\; \text{observation status}\right).
+\rho_t = \left(\min_i J_{t,i},\quad  \mathrm{count}\lbrace \text{new routes} \rbrace,\quad  \min\lbrace J : \text{new} \rbrace,\quad 
+J_{t-1}^{\ast} \to J_t^{\ast},\quad  \text{records},\quad  \text{observation status}\right).
 $$
 
 It is shown to the next round as context, and it is what the next judgement argues with. No
@@ -463,16 +463,14 @@ For a group with utilities `u_1 … u_n`, let
 $$
 B_i = u_i - \frac{1}{n-1}\sum_{j \ne i} u_j,
 \qquad
-T_i = 4 \cdot \mathbb{E}_{S \subset [n]\setminus\{i\},\, |S| = 3}
-\left[\max\left(0,\; u_i - \max_{j \in S} u_j\right)\right],
+T_i = 4 \cdot \mathbb{E}_{S \subset [n]\setminus\lbrace i \rbrace, |S| = 3}
+\left[\max\left(0,\quad  u_i - \max_{j \in S} u_j\right)\right],
 $$
 
 $$
-A_i =
-\begin{cases}
-B_i, & n \le 3,\\[2pt]
-\tfrac{1}{2}\left(B_i + T_i\right), & n \ge 4.
-\end{cases}
+A_i = B_i \quad \text{for } n \le 3,
+\qquad\qquad
+A_i = \tfrac{1}{2}\left(B_i + T_i\right) \quad \text{for } n \ge 4 .
 $$
 
 `B_i` is the leave-one-out mean baseline; `T_i` is a positive-part term that rewards beating
@@ -488,11 +486,11 @@ With `ℓ_i` the plan log-probability under the live policy, `ℓ_i^{beh}` the v
 the plan was sampled, and `ε = 0.2`:
 
 $$
-\rho_i = \exp\!\left(\ell_i - \ell_i^{beh}\right),
+\rho_i = \exp\left(\ell_i - \ell_i^{beh}\right),
 \qquad
-\mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N} \min\!\left(\rho_i A_i,\;
-\mathrm{clip}(\rho_i, 1-\varepsilon, 1+\varepsilon)\, A_i\right)
-+ \beta \,\widehat{\mathrm{KL}} .
+\mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N} \min\left(\rho_i A_i,\quad 
+\mathrm{clip}(\rho_i, 1-\varepsilon, 1+\varepsilon) A_i\right) +
+\beta \widehat{\mathrm{KL}} .
 $$
 
 The denominator `ρ_i` is recomputed from the same forward pass that produces the gradient, so
@@ -515,13 +513,13 @@ $$
 \left(e^{-d_i} - 1 + d_i\right).
 $$
 
-It is unbiased for `KL(p_θ \| q_ref)`, because for any `a`
+It is unbiased for `KL(p_θ ‖ q_ref)`, because for any `a`
 
 $$
-\mathbb{E}_{a \sim p_{beh}}\!\left[\frac{p_\theta(a)}{p_{beh}(a)}
+\mathbb{E}_{a \sim p_{beh}}\left[\frac{p_\theta(a)}{p_{beh}(a)}
 \left(\frac{q(a)}{p_\theta(a)} - 1 + \log\frac{p_\theta(a)}{q(a)}\right)\right]
-= \sum_a q(a) - \sum_a p_\theta(a) + \mathrm{KL}(p_\theta \,\|\, q)
-= \mathrm{KL}(p_\theta \,\|\, q),
+= \sum_a q(a) - \sum_a p_\theta(a) + \mathrm{KL}(p_\theta ‖ q)
+= \mathrm{KL}(p_\theta ‖ q),
 $$
 
 using `Σ_a q = Σ_a p_θ = 1`. The `ρ` factor is what makes a behaviour sample usable; without it
@@ -542,7 +540,7 @@ Before an update is applied, every sampled plan is re-scored with the live polic
 to the behaviour log-probability it was recorded with:
 
 $$
-\left|\, \ell_i - \ell_i^{beh} \,\right| \big/ \left|a_i\right| \le 0.02 \ \text{nats/token},
+\left| \ell_i - \ell_i^{beh} \right| \big/ \left|a_i\right| \le 0.02 \ \text{nats/token},
 $$
 
 as a median over the block (with a looser per-plan total tolerance). A mismatch means the
@@ -577,7 +575,7 @@ optimum.
 **Proposition 2 (composition ceiling).** Let
 
 $$
-Z_t = \min\left\{ J(s) \;:\; s \text{ is a legal splice of pieces of } \mathcal{A}_t \right\}.
+Z_t = \min\left\lbrace  J(s) \quad :\quad  s \text{ is a legal splice of pieces of } \mathcal{A}_t \right \rbrace.
 $$
 
 Then every composition proposed in round `t+1` satisfies `J ≥ Z_t`, and the reported gap
@@ -601,15 +599,15 @@ Permutation equivariance holds because both terms are defined symmetrically over
 members. ∎
 
 **Proposition 4 (KL unbiasedness).** The estimator of §8.5 is an unbiased estimator of
-`KL(p_θ \| q_ref)` under samples from `p_beh`. *Proof:* the displayed expectation, term by
+`KL(p_θ ‖ q_ref)` under samples from `p_beh`. *Proof:* the displayed expectation, term by
 term. ∎
 
 **Remark (where the learning signal is).** Only `GENERATE` rows carry `plan_tokens`; therefore
 
 $$
 \nabla_\theta \mathcal{L} = -\frac{1}{N}\sum_{i \in \text{GENERATE}}
-\nabla_\theta \left[\min(\rho_i A_i, \mathrm{clip}(\rho_i) A_i)\right]
-+ \beta \nabla_\theta \widehat{\mathrm{KL}},
+\nabla_\theta \left[\min(\rho_i A_i, \mathrm{clip}(\rho_i) A_i)\right] +
+\beta \nabla_\theta \widehat{\mathrm{KL}},
 $$
 
 so every improvement in proposal quality must arrive through generation, and composition can
