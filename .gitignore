@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+
+# model weights are distributed separately (see weights/README.md)
+weights/base/*
+weights/sft/*
+!weights/base/.gitkeep
+!weights/sft/.gitkeep
+
+# local experiment output
+runs/
+wandb/
+*.log

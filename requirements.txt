@@ -1,0 +1,5 @@
+# Tested with Python 3.14 and CUDA 13.0.
+torch>=2.4
+transformers>=4.44
+numpy>=1.26
+matplotlib>=3.8
