@@ -34,9 +34,9 @@ import lab  # noqa: E402,F401  (must precede torch; preloads the conda libstdc++
 
 def build_policy(args):
     if args.no_model:
-        from lab.trajectory_selftest_policy import StubPolicy
+        from lab.scripted_policy import ScriptedPolicy
         print("[rss] no model: scripted policy, mechanics only", flush=True)
-        return StubPolicy()
+        return ScriptedPolicy(seed=int(args.seed or 0))
     from rsi.lora_lm import LoRAConfig, StepLoRAPolicy
     policy = StepLoRAPolicy(args.model, LoRAConfig(r=16, lr=args.lr,
                                                    max_prompt_tokens=3072))
@@ -80,7 +80,8 @@ def main() -> int:
     ap.add_argument("--segment-cap", type=int, default=8)
     ap.add_argument("--max-segments", type=int, default=24)
     ap.add_argument("--max-choices", type=int, default=32)
-    ap.add_argument("--bootstrap-pool", type=int, default=384)
+    ap.add_argument("--bootstrap-pool", type=int, default=-1,
+                    help="plans sampled at round zero (default 384, or 0 with --no-model)")
     ap.add_argument("--bootstrap-keep", type=int, default=48)
     ap.add_argument("--bootstrap-epochs", type=int, default=3)
     ap.add_argument("--register-seed-library", default="")
@@ -105,6 +106,8 @@ def main() -> int:
     print(f"[rss] {args.instance}: H={net.H} transitions={net.n_t} "
           f"markings={index.stats['markings']} live={index.stats['live']}", flush=True)
 
+    if int(args.bootstrap_pool) < 0:
+        args.bootstrap_pool = 0 if args.no_model else 384
     cfg = AgentProposalV2Config(
         instance=args.instance, rounds=int(args.rounds), slots=int(args.slots),
         plans_per_round=int(args.slots), publish_every=int(args.publish_every),
