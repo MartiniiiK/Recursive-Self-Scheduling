@@ -1045,7 +1045,7 @@ def write_agent_report_v2(runner) -> None:
                 model_files.append(os.path.relpath(p, out))
                 model_bytes += os.path.getsize(p)
 
-    L: List[str] = ["# agent_proposal/v2：Agent 自己生成或组合，结果与来源", ""]
+    L: List[str] = ["# RSS：递归自调度（生成 / 组合，来源与证据）", ""]
     L.append(f"- 协议：`{getattr(runner.cfg, 'protocol', 'agent_proposal/v2')}`；"
              f"实例 `{runner.net.name}`（H={runner.net.H}，{runner.net.n_t} 个变迁）")
     L.append(f"- 种子：{runner.cfg.seed}（OS 抽取，已写入 `seed.json`）；"
@@ -1314,5 +1314,5 @@ def _init_sha(runner) -> str:
     path = os.path.join(runner.cfg.out_dir, "bootstrap.json")
     if os.path.exists(path):
         with open(path) as f:
-            return str(json.load(f).get("init_sha", ""))[:16]
-    return ""
+            return str(json.load(f).get("init_sha", ""))[:16] or "none (base model)"
+    return "none (base model)"
