@@ -21,16 +21,16 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import lab  # noqa: E402  (simulator import order)
-from lab.agent_proposal import (AgentProposalV2Config, AgentProposalV2Runner, COMPOSE,
+import rss # noqa: E402  (simulator import order)
+from rss.evolve.runner import (AgentProposalV2Config, AgentProposalV2Runner, COMPOSE,
                                 GENERATE, write_offline_pass)
-from lab.composition import (CompositionError, FragmentCard, RouteRef, RouteView, SegmentRef,
+from rss.replay.composition import (CompositionError, FragmentCard, RouteRef, RouteView, SegmentRef,
                              closure_content, compose_exact, content_id, fragments, junctions,
                              replay_exact, state_key)
-from lab.full_schedule import Net, build_index
-from lab.schedule_grpo import (build_plan_block, kl_term, plan_advantages,
+from rss.core.full_schedule import Net, build_index
+from rss.distill.schedule_grpo import (build_plan_block, kl_term, plan_advantages,
                                plan_block_step, reference_plan_logps)
-from lab.witness import WitnessTrace
+from rss.replay.witness import WitnessTrace
 
 INSTANCE = "xiong98_2121"
 OPTION_LINE = re.compile(r"^([A-Z])\) (\S+)$|^([A-Z])\) (\S+):|^([A-Z])\) ([0-9a-f]{6,}) step",
@@ -351,7 +351,7 @@ def check_rounds(net, index, out_dir, cleanup):
 
 def check_interval_bounds_and_feedback():
     from types import SimpleNamespace
-    from lab.composition import improved_prefix
+    from rss.replay.composition import improved_prefix
 
     view = RouteView("fixture")
     def make_route(name, rr, states, arrivals):
@@ -447,7 +447,7 @@ def check_training():
 
     # the frozen scorer must actually be bound on the policy class; a silent fallback to the
     # live adapter is what made every block report KL = 0 in the first run
-    from rsi.lora_lm import StepLoRAPolicy
+    from rss.policy.llm import StepLoRAPolicy
     assert hasattr(StepLoRAPolicy, "reference_schedule_tokens"), \
         "reference_schedule_tokens is not grafted onto StepLoRAPolicy"
     try:
@@ -514,7 +514,7 @@ def check_zero_write(net, index, tmp, here, cleanup):
     # has ``--resume`` and ``--save-adapters``) and the public ``run_rss.py``, which has
     # neither feature at all.  The guard that always applies is the non-empty output
     # directory; the other two are tested only where the flags exist.
-    entry = Path(here) / "tools" / "run_rss.py"
+    entry = Path(here) / "rss" / "cli" / "run_rss.py"
     if entry.exists():
         base = [py, str(entry), "--instance", net.name, "--no-model", "--out"]
     else:
@@ -575,8 +575,8 @@ def check_library_reach(net, index, tmp, cleanup):
 
 def check_no_full_scan(net, index, tmp, cleanup):
     """⑦ no per-round whole-library scan, no automatic record prefix."""
-    import lab.agent_proposal as AP
-    from lab.observed_graph import ObservedGraph
+    import rss.evolve.runner as AP
+    from rss.replay.observed_graph import ObservedGraph
 
     boom = lambda *a, **k: (_ for _ in ()).throw(AssertionError("offline tool used online"))
     saved_solve, saved_prefix = ObservedGraph.solve, AP.improved_prefix
@@ -647,7 +647,7 @@ def check_closure_dedup(pn, H):
 def main() -> None:
     net = Net.read(INSTANCE)
     index = build_index(net)
-    from rsi.rollout import Roller
+    from rss.core.rollout import Roller
 
     here = str(Path(__file__).resolve().parents[1])
     pn = Roller(net.name).pn

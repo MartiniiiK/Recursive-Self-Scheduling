@@ -22,10 +22,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import lab  # noqa: E402,F401
+import rss # noqa: E402,F401
 import numpy as np  # noqa: E402
 
-from core import PNF  # noqa: E402
+from rss.core.sim import PNF  # noqa: E402
 
 
 def read_lines(path: str):
@@ -88,7 +88,7 @@ def main() -> int:
             shutil.copyfile(matrix, matrix_path)
             print(f"[lots] wrote {matrix_path} (copied from {os.path.basename(matrix)})")
 
-    from lab.full_schedule import Net
+    from rss.core.full_schedule import Net
 
     for n in args.lots:
         name = f"{args.family}_{n}{n}{n}{n}"

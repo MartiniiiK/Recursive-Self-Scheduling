@@ -27,12 +27,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import lab  # noqa: E402  (must precede torch: it loads the conda libstdc++ globally)
+import rss # noqa: E402  (must precede torch: it loads the conda libstdc++ globally)
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from lab.agent_proposal import (AgentProposalV2Config, AgentProposalV2Runner,
+from rss.evolve.runner import (AgentProposalV2Config, AgentProposalV2Runner,
                                 REUSE_REFS, REPLAY)
-from lab.full_schedule import Net, build_index
+from rss.core.full_schedule import Net, build_index
 
 # the join fixture already exists and is exercised by the v2 acceptance checks
 from check_agent_proposal_v2 import find_join, witness_of  # noqa: E402
@@ -346,8 +346,8 @@ def check_cross_prefix(net, index, tmp: Path):
     the branch comparison is real, so it is checked at the level where the loop runs it.
     """
     print("\n⑥ cross-prefix reuse through the runner's own evaluation path")
-    from rsi.rollout import Roller
-    from lab.composition import RouteRef, content_id
+    from rss.core.rollout import Roller
+    from rss.replay.composition import RouteRef, content_id
 
     pn = Roller(net.name).pn
     a_acts, b_acts, k = find_join(pn, net.H, np.random.default_rng(5))

@@ -47,7 +47,7 @@ run() {                       # run <instance> <tag> [extra args...]
     fi
     say "start $inst$tag$ARM_TAG args=$* replay=$REPLAY intention=$INTENTION"
     mkdir -p "$dir"
-    "$PY" tools/run_rss.py \
+    "$PY" rss/cli/run_rss.py \
         --instance "$inst" --out "$dir" \
         --model "$MODEL" --init-ckpt "$CKPT" \
         --seed 1 --rounds 48 --slots 16 --replay "$REPLAY" \

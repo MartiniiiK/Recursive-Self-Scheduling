@@ -1,5 +1,6 @@
-# Tested with Python 3.14 and CUDA 13.0.
+# Third-party dependencies of the rss package.
+# The simulator itself is not on PyPI: it lives in a separate checkout, pointed at
+# by RSS_PN_ROOT (see rss/core/sim.py and the README).
+numpy>=2.0
 torch>=2.4
-transformers>=4.44
-numpy>=1.26
-matplotlib>=3.8
+transformers>=4.50

@@ -24,10 +24,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import lab  # noqa: E402  (must precede torch: it loads the conda libstdc++ globally)
+import rss # noqa: E402  (must precede torch: it loads the conda libstdc++ globally)
 import torch  # noqa: E402
 
-from lab.schedule_grpo import build_plan_block, plan_block_step  # noqa: E402
+from rss.distill.schedule_grpo import build_plan_block, plan_block_step  # noqa: E402
 
 FAILURES: list = []
 

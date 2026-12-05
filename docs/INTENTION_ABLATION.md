@@ -167,11 +167,11 @@ B0 差 2（42 对 44）。这一点必须在读表时记住。
 
 ```bash
 # 对照臂（默认值，与已发表结果一致）
-python tools/run_rss.py --instance ChenFig5_11 --out runs/intention/off \
+python rss/cli/run_rss.py --instance ChenFig5_11 --out runs/intention/off \
     --init-ckpt runs/multi5/Chen2011Big_11112/sft.pt
 
 # 意图臂
-python tools/run_rss.py --instance ChenFig5_11 --out runs/intention/on \
+python rss/cli/run_rss.py --instance ChenFig5_11 --out runs/intention/on \
     --init-ckpt runs/multi5/Chen2011Big_11112/sft.pt --intention on
 
 # 整批

@@ -857,7 +857,7 @@ export RSS_MODEL=$PWD/weights/base          # HF-style directory, or a hub id
 **From the shipped adapter (recommended).**
 
 ```bash
-python tools/run_rss.py --instance Chen2011Big_11112 \
+python rss/cli/run_rss.py --instance Chen2011Big_11112 \
     --init-ckpt weights/sft/adapter.pt \
     --out runs/rss_run01
 ```
@@ -868,13 +868,13 @@ anchor is therefore the base model. This is the honest "from zero" setting of th
 the loop still needs round zero (384 sampled plans, 48 kept) to have an archive to read.
 
 ```bash
-python tools/run_rss.py --instance Chen2011Big_11112 --init-ckpt "" --out runs/rss_scratch
+python rss/cli/run_rss.py --instance Chen2011Big_11112 --init-ckpt "" --out runs/rss_scratch
 ```
 
 **Without a model (CPU, mechanics only).**
 
 ```bash
-python tools/run_rss.py --instance Chen2011Big_11112 --no-model --rounds 2 \
+python rss/cli/run_rss.py --instance Chen2011Big_11112 --no-model --rounds 2 \
     --out runs/rss_smoke
 ```
 

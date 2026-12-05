@@ -18,7 +18,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rsi.rollout import INF, Roller  # noqa: E402
+from rss.core.rollout import INF, Roller  # noqa: E402
 
 INSTANCES = ["ChenFig5_11", "ChenFig5_22", "ChenFig5_33",
              "ChenFig6_111", "new4x3_2222", "Chen2011Big_11112",

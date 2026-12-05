@@ -24,10 +24,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import lab  # noqa: E402,F401
+import rss # noqa: E402,F401
 import numpy as np  # noqa: E402
 
-from lab.full_schedule import Net  # noqa: E402
+from rss.core.full_schedule import Net  # noqa: E402
 
 
 def digest(m) -> int:

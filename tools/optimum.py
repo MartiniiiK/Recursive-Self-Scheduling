@@ -31,7 +31,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rsi.rollout import INF, Roller  # noqa: E402
+from rss.core.rollout import INF, Roller  # noqa: E402
 
 CHECKPOINTED = [
     "ChenFig5_11", "ChenFig5_22", "ChenFig5_33", "ChenFig5_44", "ChenFig5_55",

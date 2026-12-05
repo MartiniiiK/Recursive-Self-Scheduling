@@ -45,10 +45,10 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=str(ROOT / "runs" / "pdr_table.json"))
     args = ap.parse_args(argv)
 
-    import lab                                                        # noqa: F401
-    from lab.full_schedule import Net, build_index
-    from lab.pdr_exact import RULES, reference_rules
-    from rsi.rollout import Roller
+    import rss                                                       # noqa: F401
+    from rss.core.full_schedule import Net, build_index
+    from rss.baselines.rules import RULES, reference_rules
+    from rss.core.rollout import Roller
 
     names = args.instances or (FLEET_INSTANCES if args.all_rss else [])
     if not names:

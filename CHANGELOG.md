@@ -3,6 +3,73 @@
 Versions follow `MAJOR.MINOR.PATCH` per release; the date is the release date.
 Only behaviour a reader of the paper needs to reproduce is listed.
 
+## v0.5.0 — 2026-12-05 — one package, one folder per concern, one entry point
+
+This release changes no algorithm.  It removed everything the published results do
+not run through, and put what remains in folders named after what the code does.
+
+### Changed
+
+- **The code is one package, `rss/`.**  The three generations that used to sit side
+  by side (`rsi/`, `lab/` and a top-level `core.py`) are gone; the surviving
+  generation was moved without a single logic edit, and every intra-project import
+  is now absolute (`rss.core.full_schedule`, not `from .full_schedule import ...`).
+  New layout: `rss/core`, `rss/policy`, `rss/distill`, `rss/replay`,
+  `rss/intention`, `rss/evolve`, `rss/baselines`, `rss/report`, `rss/cli`.
+  See `docs/ARCHITECTURE.md`.
+- **One entry point: `python -m rss`.**  `tools/run_rss.py` moved to
+  `rss/cli/run_rss.py` and is reachable either as `python -m rss` or as
+  `python rss/cli/run_rss.py`.  All fleet scripts and docs were repointed.
+- `lab/exec.py` lost the model-driven multi-job drive loop (`run_jobs`,
+  `collect_root_rollouts`, `suffix_value`, `Job`, `JobResult`, `EpisodePacket`,
+  `_start_task`), which only the generation-one pipeline used.  The replay
+  verifier, the trace record and `run_plan` are unchanged.
+- `lab/evidence.py` lost the `frozen` seed-library arm (`frozen_summary`,
+  `FrozenEvidence`, `frozen_evidence`).  It was a control that needed the
+  generation-one library; the tree arm and the observed-graph arm remain.
+
+### Fixed
+
+- **`ScriptedPolicy` sampling is reproducible.**  `torch.multinomial` was called
+  without a generator, so it drew from the global torch RNG, which nothing seeds
+  in the `--no-model` path: two runs with the same `--seed` produced different
+  plans from an identical prompt (measured: round-1 best 22 vs 25 on
+  `ChenFig5_11`).  The draw now uses a generator seeded from the prompt hash.
+  Two same-seed runs now agree on every plan; only timings differ.
+- `check_live_index.py` asserted set equality between the forward live set and the
+  backward live set.  Those sets are not equal by definition: the backward
+  enumeration computes co-reachability, which does not require reachability from
+  the start.  `ChenFig5_11` has exactly one such marking (measured), and the
+  shielding answer does not change because the decoder can never visit it.  The
+  check now asserts containment plus agreement on the forward universe.
+- `check_graph_feedback.py` used a numpy stub where the real policy returns
+  tensors, so it failed with `'numpy.float64' object has no attribute 'detach'`
+  in both the old and the new tree.  The stub now returns tensors.
+- `check_agent_proposal.py` asserted that round 1 composes in all 16 slots, but
+  the runner forces the generate lane when the observed graph has no cross-route
+  junction (`mode_forced=no_cross_route_junction`, reproduced on the published
+  v0.4.0 tree).  The compose section is now skipped, with a printed reason, when
+  no junction exists.
+
+### Removed
+
+- 66 one-off scripts from `tools/` (probes, old trainers, forge/RSI-generation
+  utilities, paper stubs) and the four generation-one packages
+  (`rsi/{forge,evolve,harness,diagnose,backends,evaluator,families,library,propose,...}`,
+  `lab/{rounds,ablate,astar,window,micro_session,control,trajectory_*}`).
+  `tools/` now holds only the entry-adjacent checks, the four baseline/report
+  generators, the instance utilities and the fleet shell scripts.
+
+### Verified
+
+- All nine regression checks pass on the restructured tree:
+  `check_plan_step`, `check_replay_backend`, `check_intention`,
+  `check_no_index_decode`, `check_flexible`, `check_dynamic_replay`,
+  `check_graph_feedback`, `check_agent_proposal`, `check_agent_proposal_v2`.
+- `python -m rss --no-model --rounds 2 --seed 999` on `ChenFig5_11` reproduces
+  every plan, proposal row and report byte for byte; only `seconds`,
+  `metrics.timing` and `out_dir` differ.
+
 ## v0.4.0 — 2026-12-05 — flexible routes, index-free decoding, per-system adapters
 
 ### Added

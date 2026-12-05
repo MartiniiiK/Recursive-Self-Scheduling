@@ -8,9 +8,10 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import lab
-from lab.full_schedule import Net, build_index
-from lab.record_search import RecordConfig, RecordSearchRunner
+import rss  # noqa: E402  (libstdc++ preload before torch)
+import torch  # noqa: E402
+from rss.core.full_schedule import Net, build_index  # noqa: E402
+from rss.evolve.sampling import RecordConfig, RecordSearchRunner  # noqa: E402
 
 
 class TestPolicy:
@@ -26,7 +27,9 @@ class TestPolicy:
         return list(json.dumps(messages).encode())
 
     def score_schedule_tokens(self, prompts, labels, *args, **kwargs):
-        return [np.zeros(len(row)) for row in labels]
+        # the real policy returns tensors; a numpy stub would silently bypass the
+        # detach() in the caller and hide a real dtype mismatch
+        return [torch.zeros(len(row)) for row in labels]
 
     def sample_schedule_batch(self, prompts, allowed, n_steps, n_trans, **kwargs):
         rows = []

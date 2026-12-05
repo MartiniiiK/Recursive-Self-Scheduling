@@ -23,11 +23,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import lab  # noqa: E402,F401
+import rss # noqa: E402,F401
 import numpy as np  # noqa: E402
 
-from lab.full_schedule import Net, decode  # noqa: E402
-from rsi.rollout import Roller  # noqa: E402
+from rss.core.full_schedule import Net, decode  # noqa: E402
+from rss.core.rollout import Roller  # noqa: E402
 
 
 def routes(net, src: int, dst: int, res: set[int], limit: int = 16):

@@ -31,7 +31,7 @@ run() {                       # run <instance> <index-cap>
     fi
     say "start $inst cap=$cap"
     mkdir -p "$dir"
-    "$PY" tools/run_rss.py \
+    "$PY" rss/cli/run_rss.py \
         --instance "$inst" --out "$dir" \
         --model "$MODEL" --init-ckpt "$CKPT" \
         --seed 1 --rounds 48 --slots 16 \

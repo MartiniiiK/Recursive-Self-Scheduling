@@ -34,7 +34,7 @@ inst=Chen2011Big_22222
 dir=$OUT/${inst}${ARM_TAG}
 log=$OUT/${inst}${ARM_TAG}.log
 mkdir -p "$dir"
-"$PY" tools/run_rss.py \
+"$PY" rss/cli/run_rss.py \
     --instance "$inst" --out "$dir" \
     --model "$MODEL" --init-ckpt "$CKPT" \
     --seed 1 --rounds 48 --slots 16 --replay "$REPLAY" \

@@ -45,10 +45,10 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=str(ROOT / "runs" / "mcts_table.json"))
     args = ap.parse_args(argv)
 
-    import lab                                                        # noqa: F401
-    from rsi.mcts import CostMCTS
-    from rsi.program import DispatchProgram
-    from rsi.rollout import Roller
+    import rss                                                       # noqa: F401
+    from rss.baselines.mcts import CostMCTS
+    from rss.core.program import DispatchProgram
+    from rss.core.rollout import Roller
 
     # The shipped seed set scores SRPT/LRPT on the critical path and has no LPT,
     # so using it here would give MCTS a rollout policy that is neither the

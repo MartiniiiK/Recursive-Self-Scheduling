@@ -22,10 +22,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import lab  # noqa: E402  (must precede torch: it loads the conda libstdc++ globally)
+import rss # noqa: E402  (must precede torch: it loads the conda libstdc++ globally)
 import numpy as np  # noqa: E402
 
-from lab.intention import (Candidate, Posterior, Relation, RelationSet, candidates,  # noqa: E402
+from rss.intention.intention import (Candidate, Posterior, Relation, RelationSet, candidates,  # noqa: E402
                            realization, relation_evidence, relation_pool, render_menu,
                            resource_of_transition, select, validate)
 
@@ -308,7 +308,7 @@ def check_abstain() -> None:
 def check_lanes() -> None:
     print("\n8. lane isolation")
     try:
-        from lab.agent_proposal import lane_of
+        from rss.evolve.runner import lane_of
     except ImportError:
         print("  [skip] lane isolation: agent_proposal.lane_of is not wired yet")
         SKIPS.append("lanes")
@@ -349,7 +349,7 @@ def check_end_to_end() -> None:
     try:
         for arm in ("on", "off"):
             out = os.path.join(base, arm)
-            cmd = [sys.executable, str(root / "tools" / "run_rss.py"),
+            cmd = [sys.executable, str(root / "rss" / "cli" / "run_rss.py"),
                    "--instance", "xiong98_2121", "--no-model", "--rounds", "3",
                    "--out", out, "--seed", "3", "--intention", arm]
             got = subprocess.run(cmd, capture_output=True, text=True, cwd=str(root))

@@ -23,8 +23,8 @@ def main(argv: list[str]) -> int:
     name = argv[1] if len(argv) > 1 else "Chen2011Big_22222"
     cap = int(argv[2]) if len(argv) > 2 else 20_000_000
     sys.path.insert(0, str(ROOT))
-    import lab                                                   # noqa: F401
-    from lab.full_schedule import Net, StructureError, build_index
+    import rss                                                  # noqa: F401
+    from rss.core.full_schedule import Net, StructureError, build_index
 
     net = Net.read(name)
     t0 = time.time()

@@ -29,10 +29,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np                                                   # noqa: E402
 
-from rsi.rollout import Roller                                      # noqa: E402
-from rsi.state_rl import (DQNStatePolicy, PPOStatePolicy,           # noqa: E402
+from rss.core.rollout import Roller                                      # noqa: E402
+from rss.baselines.state_rl import (DQNStatePolicy, PPOStatePolicy,           # noqa: E402
                           RLStateConfig, encode_state, state_scales)
-from rsi.traj import Episode, EpisodeTask, work_total               # noqa: E402
+from rss.core.traj import Episode, EpisodeTask, work_total               # noqa: E402
 
 
 def make_policy(algo: str, n_in: int, n_t: int, cfg: RLStateConfig,

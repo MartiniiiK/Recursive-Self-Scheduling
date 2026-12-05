@@ -61,7 +61,7 @@
 
 - `lab/full_schedule.py`：`decode` 的活集判断改为可选（`index is None or ...`）；新增 `LiveSet`（每标记 31 字节）与 `build_live_index`（从目标反向枚举），在 1,696 与 157,360 两档与原前向索引逐状态比对一致。
 - `lab/pdr_exact.py`：`safe` 分支同样允许 `index=None`。
-- `tools/run_rss.py`：新增 `--index-mode {forward,live,none}`；`none` 模式不编译任何状态图。
+- `rss/cli/run_rss.py`：新增 `--index-mode {forward,live,none}`；`none` 模式不编译任何状态图。
 - 新增检查工具：`tools/check_no_index_decode.py`、`tools/check_live_index.py`、`tools/count_markings.py`。
 
 论文文字必须与"无索引"这条路径一致，否则正文描述与实验配置不符。

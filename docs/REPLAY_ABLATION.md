@@ -38,14 +38,14 @@
 
 ```bash
 # 已发表结果所用的臂（默认值，行为与之前完全一致）
-python tools/run_rss.py --instance xiong98_2121 --out runs/arm_routes --init-ckpt <adapter>
+python rss/cli/run_rss.py --instance xiong98_2121 --out runs/arm_routes --init-ckpt <adapter>
 
 # 加入动态回放
-python tools/run_rss.py --instance xiong98_2121 --out runs/arm_tree \
+python rss/cli/run_rss.py --instance xiong98_2121 --out runs/arm_tree \
     --init-ckpt <adapter> --replay tree
 
 # 对照：完全不看历史
-python tools/run_rss.py --instance xiong98_2121 --out runs/arm_none \
+python rss/cli/run_rss.py --instance xiong98_2121 --out runs/arm_none \
     --init-ckpt <adapter> --replay none
 ```
 

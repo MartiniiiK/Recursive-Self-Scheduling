@@ -23,10 +23,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import lab  # noqa: E402,F401
+import rss # noqa: E402,F401
 
-from lab.full_schedule import Net, build_index, decode  # noqa: E402
-from rsi.rollout import Roller  # noqa: E402
+from rss.core.full_schedule import Net, build_index, decode  # noqa: E402
+from rss.core.rollout import Roller  # noqa: E402
 
 
 def plans_of(path: Path, limit: int | None):

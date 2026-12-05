@@ -43,13 +43,13 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-import lab  # noqa: F401,E402  (before torch-dependent imports)
+import rss # noqa: F401,E402  (before torch-dependent imports)
 
-from lab.dynamic_replay import (BRANCH, STATE, ReplayController, ReplayError,
+from rss.replay.dynamic_replay import (BRANCH, STATE, ReplayController, ReplayError,
                                 Template, parse_request, render_directory,
                                 render_query)                 # noqa: E402
-from lab.exec import run_plan, run_rule                        # noqa: E402
-from lab.tree import PrefixTree                                # noqa: E402
+from rss.replay.exec import run_plan, run_rule                        # noqa: E402
+from rss.replay.tree import PrefixTree                                # noqa: E402
 
 FAILURES = []
 
