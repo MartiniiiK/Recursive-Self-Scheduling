@@ -44,6 +44,7 @@ import heapq
 import json
 import math
 from dataclasses import dataclass, field
+from itertools import combinations
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 # --------------------------------------------------------------------------- relation
@@ -334,6 +335,60 @@ cheap execution used is the hypothesis, and the gap is the evidence.
     return out[:max(1, int(max_relations))]
 
 
+def anchored_relation_pool(
+        completions: Sequence[Tuple[str, float, Sequence[int]]], net, *,
+        max_pairs: int = 8, max_relations: int = 24) -> List[dict]:
+    """Extract order contrasts from one exact timed state's verified completions.
+
+    Each input gives a trace ID, remaining cost from the queried state, and its
+    firing suffix. The caller verifies the common state and the completions.
+    Occurrences are zero-based within each suffix, independent of its past prefix.
+    The result uses the ``relation_pool`` record format, with ``delta_ms`` measured
+    in remaining-cost units and evidence listing the cheaper trace first.
+    """
+    if max_pairs <= 0 or max_relations <= 0:
+        return []
+    ranked = sorted((float(cost), str(trace_id), tuple(map(int, actions)))
+                    for trace_id, cost, actions in completions)
+    best_by_suffix = {}
+    for cost, trace_id, actions in ranked:
+        if not math.isfinite(cost) or cost < 0:
+            raise ValueError("verified remaining costs must be finite and non-negative")
+        best_by_suffix.setdefault(actions, (cost, trace_id, actions))
+    items = list(best_by_suffix.values())
+    pairs = heapq.nsmallest(max_pairs, (
+        (items[i][0] - items[j][0], i, j)
+        for i, j in combinations(range(len(items)), 2)
+        if items[i][0] < items[j][0]
+    ))
+    if not pairs:
+        return []
+
+    positions = [_positions(actions) for _, _, actions in items]
+    places = sorted(set(map(int, net.resource_places)))
+    relations: Dict[Relation, dict] = {}
+    for neg_gap, i, j in pairs:
+        cheaper = positions[i]
+        costlier = positions[j]
+        witness = (items[i][1], items[j][1])
+        for place in places:
+            events = [event for event in cheaper if event in costlier
+                      and net.minus[place][event[0]] > 0]
+            for before, after in combinations(events, 2):
+                if costlier[before] < costlier[after]:
+                    continue
+                relation = Relation(place, before, after)
+                entry = relations.setdefault(relation, {
+                    "relation": relation, "support": 0, "delta_ms": -neg_gap,
+                    "cheap": witness[0], "expensive": witness[1], "evidence": [],
+                })
+                entry["support"] += 1
+                entry["evidence"].append(witness)
+    return sorted(relations.values(), key=lambda row: (
+        -row["support"], -row["delta_ms"], row["relation"].key()
+    ))[:max_relations]
+
+
 @dataclass
 class Candidate:
     """A relation set offered to the selector, with the model prior attached later."""
@@ -405,6 +460,63 @@ def candidates(pool: Sequence[dict], current: Optional[RelationSet] = None, *,
 
 
 # ------------------------------------------------------------------------- posterior
+class AnchoredPosterior:
+    """Recent signed feedback for exact relation sets at one timed state."""
+
+    def __init__(self, *, fb_window: int = 8, fb_prior: float = 2.0) -> None:
+        if fb_window < 1 or not math.isfinite(fb_prior) or fb_prior <= 0:
+            raise ValueError("anchored feedback requires a positive window and prior")
+        self.fb_window = int(fb_window)
+        self.fb_prior = float(fb_prior)
+        self._history: Dict[str, List[Tuple[int, float]]] = {}
+
+    def score(self, h: Optional[RelationSet]) -> float:
+        if not h:
+            return 0.0
+        return self._score(h.key())
+
+    def _score(self, key: str) -> float:
+        values = self._history.get(key, [])
+        return sum(score for _, score in values) / (self.fb_prior + len(values))
+
+    def _record(self, key: str, z: float, round_idx: int) -> bool:
+        if not math.isfinite(z) or not -1.0 <= z <= 1.0:
+            raise ValueError("anchored feedback must be finite and in [-1, 1]")
+        observation = (int(round_idx), float(z))
+        history = self._history.setdefault(key, [])
+        if history and observation[0] <= history[-1][0]:
+            if observation == history[-1]:
+                return False
+            raise ValueError("anchored feedback rounds must increase within a relation set")
+        history.append(observation)
+        del history[:-self.fb_window]
+        return True
+
+    def update(self, h: Optional[RelationSet], z: Optional[float], round_idx: int) -> dict:
+        """Credit the tested set once after a paired comparison."""
+        if not h or z is None:
+            return {"updated": 0}
+        return {"updated": int(self._record(h.key(), z, round_idx))}
+
+    def rows(self) -> List[dict]:
+        return [{"key": key, "score": self._score(key), "n_feedback": len(history),
+                 "last_round": history[-1][0]}
+                for key, history in sorted(self._history.items())]
+
+    def state(self) -> dict:
+        return {"fb_window": self.fb_window, "fb_prior": self.fb_prior,
+                "history": {key: [list(observation) for observation in history]
+                            for key, history in self._history.items()}}
+
+    @classmethod
+    def load_state(cls, state: Mapping) -> "AnchoredPosterior":
+        posterior = cls(fb_window=int(state["fb_window"]), fb_prior=float(state["fb_prior"]))
+        for key, history in state["history"].items():
+            for round_idx, score in history:
+                posterior._record(str(key), float(score), int(round_idx))
+        return posterior
+
+
 class Posterior:
     """Per-relation Beta counts with a rolling window of feedback.
 
@@ -662,7 +774,9 @@ def load_posterior(path: str, *, fb_window: int = 8, fb_prior: float = 2.0) -> P
         return Posterior(fb_window=fb_window, fb_prior=fb_prior)
 
 
-__all__ = ["Relation", "RelationSet", "Candidate", "Posterior", "DEFAULT_MAX_SETS",
-           "resource_of_transition", "validate", "relation_pool", "candidates", "select",
+__all__ = ["Relation", "RelationSet", "Candidate", "Posterior", "AnchoredPosterior",
+           "DEFAULT_MAX_SETS",
+           "resource_of_transition", "validate", "relation_pool", "anchored_relation_pool",
+           "candidates", "select",
            "render_menu", "relation_evidence", "realization", "dump_state",
            "load_posterior"]

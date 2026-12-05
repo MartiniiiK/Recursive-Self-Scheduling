@@ -31,12 +31,12 @@ import random
 import sqlite3
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
 from rss.replay.evidence import EvidencePacket, build_round_evidence
-from rss.replay.exec import Trace, verify_trace
+from rss.replay.exec import Trace, state_key, verify_trace
 from rss.core.full_schedule import Net, as_trace, build_index, decode
 from rss.replay.hypothesis import (Hypothesis, HypothesisDraft, HypothesisSelector,
                          bounded_utility, claim_allowed, claim_from_tokens,
@@ -152,7 +152,8 @@ class Store:
     """
 
     #: Columns added after the first schema; ``draw`` predates the two-mode profile.
-    DRAW_EXTRA = (("training_protocol", "text"), ("group_id", "text"))
+    DRAW_EXTRA = (("training_protocol", "text"), ("group_id", "text"),
+                  ("anchor_json", "text"), ("rss_proposed", "integer"))
 
     def __init__(self, path: str, create: bool = True,
                  cfg_temperature: float = 0.9) -> None:
@@ -164,6 +165,7 @@ class Store:
             self.con.executescript(self.TABLES)
             self._migrate()
             self.con.commit()
+        self._draw_columns = {row[1] for row in self.con.execute("pragma table_info(draw)")}
 
     def _migrate(self) -> None:
         """Add columns that post-date an existing database, without touching its rows."""
@@ -216,10 +218,12 @@ class Store:
         return out
 
     def draws(self, upto: Optional[int] = None) -> List[dict]:
+        anchor_column = "anchor_json" if "anchor_json" in self._draw_columns else "null"
+        source_column = "rss_proposed" if "rss_proposed" in self._draw_columns else "null"
         q = ("select round_id, slot, draw_id, lane, policy_id, hyp_id, evidence_id, "
              "context_sha, origin_reason, plan_json, actual_json, witness_json, terminal, "
              "replay_ok, J, moved, inserted, logq, relation_json, duplicate_of, label_json, "
-             "training_protocol, group_id from draw")
+             f"training_protocol, group_id, {anchor_column}, {source_column} from draw")
         args: Tuple = ()
         if upto is not None:
             q += " where round_id <= ?"
@@ -227,10 +231,12 @@ class Store:
         q += " order by round_id, slot"
         out = []
         for r in self.con.execute(q, args):
+            anchor = json.loads(r[23]) if r[23] else None
+            plan = json.loads(r[9]) if r[9] else []
             out.append({"round": r[0], "slot": r[1], "draw_id": r[2], "lane": r[3],
                         "policy_id": r[4], "hyp_id": r[5], "evidence_id": r[6],
                         "context_sha": r[7], "origin_reason": r[8],
-                        "plan": json.loads(r[9]) if r[9] else [],
+                        "plan": plan,
                         "actual": json.loads(r[10]) if r[10] else [],
                         "witness": json.loads(r[11]) if r[11] else None,
                         "terminal": r[12], "replay_ok": bool(r[13]), "J": r[14],
@@ -239,6 +245,10 @@ class Store:
                         "duplicate_of": r[19],
                         "label_ids": [int(x) for x in json.loads(r[20])] if r[20] else [],
                         "training_protocol": r[21], "group_id": r[22],
+                        "anchor": anchor,
+                        "anchor_label": (anchor.get("origin", "") if anchor else ""),
+                        "raw_suffix": plan[len(anchor["prefix"]):] if anchor else None,
+                        "rss_proposed": bool(r[24]) if r[24] is not None else None,
                         "logq_old": r[17],
                         "prompt_ids": self.prompt_ids(r[7]),
                         "temperature": self.cfg_temperature})
@@ -267,6 +277,8 @@ class Store:
 
 class RecordSearchRunner:
     """One instance, 48 rounds, one deliverable."""
+
+    bootstrap_is_incumbent = True
 
     def __init__(self, policy, net: Net, index, cfg: RecordConfig) -> None:
         self.policy = policy
@@ -579,10 +591,109 @@ class RecordSearchRunner:
         budget = max(1, int(remaining_bound(self.net, state.marking)))
         ids, sha = self._encode(self.anchor_messages(anchor, prefix, state, budget),
                                "anchor")
-        return {"anchor": anchor, "cut": int(k), "prefix": prefix, "state": state,
-                "budget": int(budget), "prompt_ids": ids, "prompt_sha": sha,
-                "allowed": self._grammar(state.marking),
-                "origin": f"{anchor['kind']}:{anchor['id']}@{int(k)}"}
+        origin = f"{anchor['kind']}:{anchor['id']}@{int(k)}"
+        return {**self._anchor_spec(anchor["id"], prefix, state, budget, origin),
+                "prompt_ids": ids, "prompt_sha": sha}
+
+    def _anchor_spec(self, address: str, prefix: List[int], state, budget: int,
+                     origin: str) -> dict:
+        metadata = {"address": str(address), "prefix": list(prefix), "depth": len(prefix),
+                    "marking": list(state.marking), "residual": list(state.residual),
+                    "clock": state.clock, "budget": int(budget),
+                    "stop_label": self.stop_label, "origin": origin}
+        return {"prefix": prefix, "state": state, "budget": int(budget),
+                "anchor_metadata": metadata, "allowed": self._grammar(state.marking),
+                "origin": origin}
+
+    def replay_anchor_spec(self, address: str, prefix: Sequence[int], *,
+                           expected_state=None) -> dict:
+        """Replay the exact historical prefix before using its timed state."""
+        from rss.core.full_schedule import advance, remaining_bound
+
+        prefix = [int(t) for t in prefix]
+        marking = self.net.start
+        for t in prefix:
+            if not 0 <= t < self.net.n_t or not self.net.enabled(marking)[t]:
+                raise ValueError(f"disabled transition {t} in replay prefix for {address}")
+            marking = self.net.fire(marking, t)
+        state = advance(self.net, prefix, roller=self._roll())
+        if state.marking != tuple(marking):
+            raise ValueError(f"timed-state mismatch for replay prefix {address}")
+        if expected_state is not None:
+            observed = state_key({"marking": state.marking, "remaining": state.residual})
+            expected = state_key({"marking": expected_state.marking,
+                                  "remaining": expected_state.residual})
+            if observed != expected or state.clock != expected_state.clock:
+                raise ValueError(f"timed-state mismatch for replay prefix {address}")
+        budget = remaining_bound(self.net, state.marking)
+        if budget <= 0:
+            raise ValueError(f"replay state {address} has no remaining firings")
+        return self._anchor_spec(address, prefix, state, budget, f"replay:{address}")
+
+    def _draw_anchor_allowed(self, draw: dict):
+        """Restore a suffix's grammar from the marking recorded at sampling."""
+        anchor = draw.get("anchor")
+        if anchor is None:
+            raise ValueError(f"missing anchor for suffix draw {draw['draw_id']}")
+        return self._grammar(anchor["marking"])
+
+    def encode_replay_anchor_prompts(self, spec: dict, shared_evidence: str,
+                                     guidance: str) -> Tuple[Tuple[List[int], str],
+                                                             Tuple[List[int], str]]:
+        """Encode open and guided prompts with identical common evidence."""
+        from rss.policy.llm import choice_label
+
+        anchor = spec["anchor_metadata"]
+        prefix_labels = " ".join(choice_label(t) for t in spec["prefix"]) or "(initial state)"
+        marked = ", ".join(f"p{i}={m}" for i, m in enumerate(anchor["marking"]) if m)
+        remaining = np.asarray(anchor["residual"]).reshape(self._roll().R0.shape)
+        active = []
+        for p, count in enumerate(anchor["marking"]):
+            times = remaining[p, :count]
+            if np.any(times):
+                active.append(f"p{p}=[{', '.join(f'{t:g}' for t in times)}]")
+        residual = ", ".join(active) or "all zero"
+        labels = ", ".join(f"{choice_label(t)}=T{t}" for t in range(self.net.n_t))
+        required = [self._instance_line(),
+                    f"# Executed prefix ({anchor['address']}, clock {anchor['clock']:g})\n"
+                    f"{prefix_labels}\nCurrent nonzero marking: {marked}\n"
+                    f"Active residual times: {residual}",
+                    f"# Transition labels\n{labels}"]
+        emit = (f"Emit only the remaining firing labels, at most {spec['budget']}, "
+                f"followed by {choice_label(self.stop_label)} when finished. Begin from "
+                "the current timed state and count transition occurrences from the start "
+                "of this continuation.")
+
+        limit = int(self.cfg.token_budget)
+        model_limit = getattr(getattr(self.policy, "cfg", None), "max_prompt_tokens", None)
+        if model_limit is not None:
+            # The real policy's tokenizer truncates from the left at this cap.
+            limit = min(limit, int(model_limit) - 1)
+        evidence_lines = shared_evidence.splitlines()
+        while True:
+            messages, encoded = [], []
+            for intention in ("", guidance):
+                parts = list(required)
+                if evidence_lines:
+                    parts.append("# Replay evidence\n" + "\n".join(evidence_lines))
+                if intention:
+                    parts.append(intention)
+                parts.append(emit)
+                msgs = [{"role": "system", "content": "You schedule jobs on a timed Petri net."},
+                        {"role": "user", "content": "\n\n".join(parts)}]
+                messages.append(msgs)
+                encoded.append(self.policy.encode_schedule_prompt(msgs))
+            if max(map(len, encoded)) <= limit:
+                break
+            if not evidence_lines:
+                raise ValueError(f"required anchor prompt exceeds {limit} tokens")
+            evidence_lines.pop()
+        out = []
+        for kind, ids, msgs in zip(("replay_open", "replay_guided"), encoded, messages):
+            sha = self.store.put_prompt(kind, json.dumps(msgs, ensure_ascii=False), len(ids), ids)
+            self.prompt_log.append({"kind": kind, "sha": sha, "n_tokens": len(ids)})
+            out.append((ids, sha))
+        return out[0], out[1]
 
     def _stop_kwargs(self) -> dict:
         """Pass the stop label only to policies that accept it.
@@ -601,76 +712,79 @@ class RecordSearchRunner:
             return {"stop_label": self.stop_label}
         return {}
 
-    def _score_one(self, prompt_ids: Sequence[int], label_ids: Sequence[int],
-                   allowed) -> float:
-        lp = self.policy.score_schedule_tokens(
-            [list(prompt_ids)], [list(label_ids)], allowed, self.net.n_t,
-            temperature=self.cfg.temperature, batch_size=1, label_ids=self.labels)
-        return float(lp[0].sum().detach())
-
     def sample_plans(self, prompts: Sequence[List[int]], lanes: Sequence[str],
-                     slots: Sequence[int], r: int) -> List[dict]:
-        n_anchor = (int(self.cfg.anchor_slots)
-                    if str(self.cfg.anchor_mode or "off") != "off" else 0)
-        specs: List[Optional[dict]] = [None] * len(prompts)
-        for i, slot in enumerate(slots):
-            if int(slot) < n_anchor:
-                specs[i] = self.anchor_spec(int(slot), r)
+                     slots: Sequence[int], r: int, *,
+                     anchor_specs: Optional[Mapping[int, dict]] = None) -> List[dict]:
+        """Sample full orders and suffixes, keeping each slot's prompt and mask."""
+        if not len(prompts) == len(lanes) == len(slots):
+            raise ValueError("each plan slot needs a prompt and a lane")
+        if anchor_specs is None:
+            n_anchor = (int(self.cfg.anchor_slots)
+                        if str(self.cfg.anchor_mode or "off") != "off" else 0)
+            specs = [self.anchor_spec(int(slot), r) if int(slot) < n_anchor else None
+                     for slot in slots]
+        else:
+            specs = [anchor_specs.get(int(slot)) for slot in slots]
 
-        prompts_final = [(spec["prompt_ids"] if spec is not None else list(prompts[i]))
-                         for i, spec in enumerate(specs)]
-        # keep the single-callable form when nothing is anchored: a list of closures is
-        # only needed when rows start from different states
-        allowed_final = ([(spec["allowed"] if spec is not None else self.allowed)
-                          for spec in specs]
-                         if any(spec is not None for spec in specs) else self.allowed)
-        # One generation pass covers both kinds: an anchored row and a whole-plan row
-        # differ only in where their grammar starts and which stop label closes them.
-        out = self.policy.sample_schedule_batch(
-            prompts_final, allowed_final, int(self.net.H_bound), self.net.n_t,
-            temperature=self.cfg.temperature, batch_size=max(1, len(prompts_final)),
-            label_ids=self.labels, **self._stop_kwargs())
-        self.cost["model_calls"] += 1
+        stop = self._stop_kwargs()
+        prompts_final = [list(spec["prompt_ids"] if spec else prompt)
+                         for spec, prompt in zip(specs, prompts)]
+        masks = [spec["allowed"] if spec else self.allowed for spec in specs]
+        by_length: Dict[int, List[int]] = {}
+        for i, spec in enumerate(specs):
+            budget = spec["budget"] + bool(stop) if spec else self.net.H_bound
+            by_length.setdefault(int(budget), []).append(i)
+        out = [None] * len(slots)
+        for budget, indices in by_length.items():
+            chunk_masks = [masks[i] for i in indices]
+            mask_arg = chunk_masks[0] if all(m is chunk_masks[0] for m in chunk_masks) else chunk_masks
+            batch = self.policy.sample_schedule_batch(
+                [prompts_final[i] for i in indices], mask_arg, budget, self.net.n_t,
+                temperature=self.cfg.temperature, batch_size=len(indices),
+                label_ids=self.labels, **stop)
+            if len(batch) != len(indices):
+                raise RuntimeError("schedule policy did not return one draw per slot")
+            self.cost["model_calls"] += 1
+            for i, draw in zip(indices, batch):
+                out[i] = draw
+
+        by_mask: Dict[object, List[int]] = {}
+        for i, draw in enumerate(out):
+            if draw["label_ids"] and all(int(t) >= 0 for t in draw["plan"]):
+                by_mask.setdefault(masks[i], []).append(i)
+        scores = {}
+        for allowed, indices in by_mask.items():
+            logp = self.policy.score_schedule_tokens(
+                [out[i]["prompt_ids"] for i in indices],
+                [out[i]["label_ids"] for i in indices],
+                allowed, self.net.n_t, temperature=self.cfg.temperature,
+                batch_size=len(indices), label_ids=self.labels)
+            scores.update((i, float(lp.sum().detach())) for i, lp in zip(indices, logp))
 
         draws: List[dict] = []
-        plain = [i for i, spec in enumerate(specs)
-                 if spec is None and not any(int(t) < 0 for t in out[i]["plan"])]
-        plain_lp: List = []
-        if plain:
-            plain_lp = self.policy.score_schedule_tokens(
-                [out[i]["prompt_ids"] for i in plain],
-                [out[i]["label_ids"] for i in plain],
-                self.allowed, self.net.n_t, temperature=self.cfg.temperature,
-                batch_size=max(1, len(plain)), label_ids=self.labels)
-        plain_score = {i: float(plain_lp[k].sum().detach()) for k, i in enumerate(plain)}
-
         for i, d in enumerate(out):
             suffix = [int(t) for t in d["plan"]]
             spec = specs[i]
-            bad = any(t < 0 for t in suffix)
-            if spec is not None and not bad:
-                plan = spec["prefix"] + suffix
-                # the prefix is not a model decision, so the behaviour log-probability
-                # of the row is the suffix only; this is what the update scores
-                logq = self._score_one(spec["prompt_ids"], d["label_ids"],
-                                       spec["allowed"])
-                origin, lane = spec["origin"], "anchored"
-            else:
-                plan = suffix
-                logq = plain_score.get(i, 0.0)
-                origin, lane = "", str(lanes[i])
+            plan = spec["prefix"] + suffix if spec else suffix
+            lane = "anchored" if spec and anchor_specs is None else str(lanes[i])
             draw_id = f"r{r:02d}-{lane}-{slots[i]}"
-            if spec is not None and not bad:
+            if spec is not None and anchor_specs is None and i in scores:
                 self._anchor_allowed[draw_id] = spec["allowed"]
+            anchor = None
+            if spec:
+                anchor = dict(spec["anchor_metadata"], stopped=d.get("stopped"))
             draws.append({"slot": int(slots[i]), "lane": lane, "plan": plan,
                           "label_ids": [int(x) for x in d["label_ids"]],
                           "prompt_ids": [int(x) for x in d["prompt_ids"]],
-                          "logq": logq,
-                          "origin_reason": origin,
-                          "anchor_label": (spec["origin"] if spec is not None else ""),
-                          "training_protocol": ("anchor_suffix"
-                                                if spec is not None and not bad else None),
-                          "prompt_sha": (spec["prompt_sha"] if spec is not None else ""),
+                          "logq": scores.get(i),
+                          "origin_reason": spec["origin"] if spec else "",
+                          "anchor_label": spec["origin"] if spec else "",
+                          "anchor": anchor,
+                          "anchor_state": spec["state"] if spec else None,
+                          "raw_suffix": suffix if spec else None,
+                          "training_protocol": "anchor_suffix" if spec else None,
+                          "prompt_sha": spec["prompt_sha"] if spec else "",
+                          "context_sha": spec["prompt_sha"] if spec else "",
                           "temperature": float(self.cfg.temperature),
                           "draw_id": draw_id})
         return draws
@@ -783,7 +897,8 @@ class RecordSearchRunner:
         rows: List[dict] = []
         self._any_record_last_round = False
         for draw in raw:
-            draw["context_sha"] = g_sha if draw["lane"] == "guided" else o_sha
+            draw["context_sha"] = (draw.get("prompt_sha")
+                                   or (g_sha if draw["lane"] == "guided" else o_sha))
             draw["origin_reason"] = ("model proposal conditioned on the witness pair and "
                                      "this round's judgement" if draw["lane"] == "guided"
                                      else "model proposal on the open channel (no judgement)")
@@ -931,8 +1046,8 @@ class RecordSearchRunner:
             "insert or replace into draw(round_id, slot, draw_id, lane, policy_id, hyp_id, "
             "evidence_id, context_sha, origin_reason, plan_json, actual_json, witness_json, "
             "terminal, replay_ok, J, moved, inserted, logq, relation_json, duplicate_of, "
-            "label_json, training_protocol, group_id) "
-            "values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "label_json, training_protocol, group_id, anchor_json, rss_proposed) "
+            "values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (r, row["slot"], row["draw_id"], row["lane"], self.policy.version,
              self.claim.hypothesis_id if self.claim else None, f"ev{r:03d}",
              row.get("context_sha", ""), row.get("origin_reason", ""),
@@ -944,7 +1059,9 @@ class RecordSearchRunner:
              json.dumps(row.get("relation")) if row.get("relation") else None,
              row.get("duplicate_of"),
              json.dumps([int(x) for x in row.get("label_ids") or []]),
-             row.get("training_protocol"), row.get("group_id")))
+             row.get("training_protocol"), row.get("group_id"),
+             json.dumps(row["anchor"]) if row.get("anchor") else None,
+             row.get("rss_proposed")))
 
     # ------------------------------------------------------------------- update
     def _update_block(self, r: int) -> Optional[dict]:
@@ -1166,10 +1283,14 @@ class RecordSearchRunner:
                            "note": "initialisation witness (round zero), not a formal draw"}
                 with open(os.path.join(self.cfg.out_dir, "init_witness.json"), "w") as f:
                     json.dump(payload, f, indent=1)
-                # The deliverable exists from round zero, so best_trace.json must exist too;
-                # otherwise a run that never beats its own bootstrap would report no schedule.
-                with open(os.path.join(self.cfg.out_dir, "best_trace.json"), "w") as f:
-                    json.dump(payload, f, indent=1)
+                if self.bootstrap_is_incumbent:
+                    with open(os.path.join(self.cfg.out_dir, "best_trace.json"), "w") as f:
+                        json.dump(payload, f, indent=1)
+                else:
+                    self.ledger.best_J = self.ledger.best_trace = self.ledger.best_round = None
+                    self.ledger.best_source = ""
+                    self.ledger.first_feasible_J = self.ledger.first_feasible_round = None
+                    self.ledger.rows[-1].end_J = None
         self.iqr_value = self._iqr_from_bootstrap()
         with open(os.path.join(self.cfg.out_dir, "bootstrap.json"), "w") as f:
             json.dump({"registered": reg, "init_sha": init_sha,
@@ -1189,7 +1310,7 @@ class RecordSearchRunner:
         Without this check the loop would start from a fabricated round-zero witness.
         """
         try:
-            dec = decode(self.net, [int(t) for t in actions], self.index)
+            dec = decode(self.net, [int(t) for t in actions], self.index, roller=self._roll())
             trace = as_trace(dec, self.net.name, work_total=self.sigma)
             problems = verify_trace(trace, self._roll())
             if problems or dec.J is None:
@@ -1224,21 +1345,35 @@ class RecordSearchRunner:
                 "bootstrap")
             pool = bootstrap_pool(self.policy, self.net, self.index, ids,
                                   int(self.cfg.bootstrap_pool), self.allowed,
-                                  temperature=self.cfg.temperature, batch_size=16)
+                                  temperature=self.cfg.temperature, batch_size=16,
+                                  label_ids=self.labels, **self._stop_kwargs())
+            orders = {}
+            for row in pool:
+                if row["J"] is not None:
+                    orders.setdefault(tuple(row["actual"]), float(row["J"]))
+            verified_orders = set()
+            for i, (actions, makespan) in enumerate(sorted(orders.items(),
+                                                          key=lambda x: x[1])):
+                tag = "boot-pool-best" if i == 0 else f"boot-pool-{i:03d}"
+                result = self._register_actions(actions, tag, "bootstrap", expect_J=makespan)
+                if result.get("registered"):
+                    verified_orders.add(actions)
+            verified_pool = [row for row in pool if tuple(row["actual"]) in verified_orders
+                             and row["J"] is not None]
             # The SFT targets are chosen on the whole eligible pool: deduplicate on the
             # realised firing order, keep the faster half, and only then truncate.  The
             # old order (truncate to ``bootstrap_keep`` first) filled the quota with
             # repeats of the same schedule and never trained at all.
-            kept, sel = select_sft_examples(pool, self.net, self.index,
+            kept, sel = select_sft_examples(verified_pool, self.net, self.index,
                                             max_repairs=0,
                                             fraction=float(self.cfg.bootstrap_fraction),
                                             cap=int(self.cfg.bootstrap_keep) or None)
             Js = [p["J"] for p in pool if p["J"] is not None]
-            best = min((p for p in pool if p["J"] is not None), key=lambda p: p["J"],
-                       default=None)
             reg = {"source": "reconstructed_pool", "pool": len(pool),
                    "completed": len(Js), "J_best": (min(Js) if Js else None),
                    "J_median": (float(np.median(Js)) if Js else None),
+                   "distinct_completed_orders": len(orders),
+                   "registered_orders": len(verified_orders),
                    "kept": len(kept), "selection": sel,
                    "seconds": round(time.time() - t0, 1)}
             epochs = int(self.cfg.bootstrap_epochs)
@@ -1265,9 +1400,6 @@ class RecordSearchRunner:
                     reg["adapter_sha"] = str(self.policy.version)
                 except Exception as exc:
                     reg["adapter_path"] = f"save failed: {exc}"
-            if best is not None:
-                r = self._register_actions(list(best["plan"]), "boot-pool-best", "bootstrap")
-                reg["registered"] = r
             return reg
         except Exception as exc:
             return {"source": "reconstructed_pool", "error": str(exc)[:200]}

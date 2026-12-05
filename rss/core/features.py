@@ -7,14 +7,12 @@ rewrite.
 """
 from __future__ import annotations
 
-import sys
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import numpy as np
 
-sys.path.insert(0, "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL/LlamawithLora")
-
-from PN import PN  # noqa: E402
+if TYPE_CHECKING:
+    from PN import PN
 
 
 def assign_place_to_job(pn: PN) -> List[int]:

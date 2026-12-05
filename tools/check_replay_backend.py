@@ -305,6 +305,7 @@ def check_routes_arm(net, index, tmp: Path):
           "retrieval reads present")
     check("③-records-found", "the routes arm still improves",
           sum(1 for m in met if m.get("improved")) >= 1)
+    runner.store.con.close()
 
 
 def check_none_arm(net, index, tmp: Path):
@@ -320,6 +321,7 @@ def check_none_arm(net, index, tmp: Path):
     evid = (runner.store.rounds()[0].get("evidence") or {}).get("text") or ""
     check("④-text-says-so", "the prompt states the library was not consulted",
           "not consulted" in evid)
+    runner.store.con.close()
 
 
 def check_state_mode(net, index, tmp: Path):
@@ -335,6 +337,7 @@ def check_state_mode(net, index, tmp: Path):
               <= int((m.get("replay") or {}).get("budget") or 0) for m in met
               if (m.get("replay") or {}).get("mode")),
           f"shown={[(m.get('replay') or {}).get('shown') for m in met]}")
+    runner.store.con.close()
 
 
 def check_cross_prefix(net, index, tmp: Path):
@@ -389,6 +392,7 @@ def check_cross_prefix(net, index, tmp: Path):
           "and took the recorded suffix", bool(good),
           f"{len(good)}/{len(rows)} verified cross-prefix; reasons="
           + str(sorted({(r[8] or '')[:48] for r in rows if not r[2]})))
+    runner.store.con.close()
 
     # ---- the same fixture with cross-prefix reuse switched off: the arm must refuse
     cfg_off = build_cfg(tmp / "cross_off", "tree", rounds=1, slots=1, plans_per_round=1,
@@ -420,6 +424,7 @@ def check_cross_prefix(net, index, tmp: Path):
           and any("cross-prefix" in str(o.get("reason")) for o in refused),
           f"templates={len(offered_off)} refusals="
           + str(sorted({(o.get('reason') or '')[:40] for o in refused})))
+    runner_off.store.con.close()
 
 
 def main() -> int:
@@ -430,7 +435,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         check_arms_differ_by_one_field(net, index, tmp)
-        check_tree_arm(net, index, tmp)
+        check_tree_arm(net, index, tmp).store.con.close()
         check_routes_arm(net, index, tmp)
         check_none_arm(net, index, tmp)
         check_state_mode(net, index, tmp)

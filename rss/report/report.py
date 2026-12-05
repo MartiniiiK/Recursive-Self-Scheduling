@@ -1142,10 +1142,13 @@ def write_agent_report_v2(runner) -> None:
                  f"否则两次取最大值的比较会被样本数本身抬高）")
     else:
         L.append("- 意图臂：`--intention off`（单通道，与已发表结果同一路径）")
-    chain = " → ".join([_fmt(B0)] + [f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）"
-                                     for x in records])
-    L.append(f"- 交付：B0 {chain}；最终 **{_fmt(final)}**，严格下降 {len(records)} 次")
-    gen = [d["J"] for d in draws if d.get("lane") == "generate" and d["J"] is not None]
+    chain = " → ".join(f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）" for x in records)
+    L.append(f"- 初始经验 B0 {_fmt(B0)}，经验库最低 {_fmt(summary.get('archive_best_J'))}，"
+             f"RSS 正式最优 **{_fmt(final)}**。")
+    if chain:
+        L.append(f"- RSS 正式纪录 {chain}")
+    gen = [d["J"] for d in draws if d.get("training_protocol") in
+           ("plan_tokens", "anchor_suffix") and d["J"] is not None and d.get("replay_ok")]
     cmp_ = [d["J"] for d in draws if d.get("lane") == "compose" and d["J"] is not None]
     L.append(f"- 生成 {len(gen)} 条（中位 {_fmt(_med(gen))}，最好 {_fmt(min(gen) if gen else None)}）"
              f"；组合 {len(cmp_)} 条（中位 {_fmt(_med(cmp_))}，最好 "

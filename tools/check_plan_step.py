@@ -93,6 +93,35 @@ class FixedPolicy(torch.nn.Module):
         return out
 
 
+class MixedGrammarPolicy(FixedPolicy):
+    """Fail if any scorer uses the wrong starting grammar or temperature."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = {"gradient": [], "kl": []}
+
+    def _check(self, kind, prompts, labels, allowed, temperature):
+        for prompt, lab in zip(prompts, labels):
+            expected = ([0, 3], 0.9) if prompt == [101] else ([1, 2], 0.5)
+            assert (list(allowed([])), temperature) == expected
+            assert set(lab) <= set(expected[0])
+            self.calls[kind].append(prompt[0])
+
+    def score_schedule_tokens(self, prompts, labels, allowed, n_trans, *,
+                              temperature=0.9, requires_grad=False, **kwargs):
+        self._check("gradient", prompts, labels, allowed, temperature)
+        return super().score_schedule_tokens(
+            prompts, labels, allowed, n_trans, temperature=temperature,
+            requires_grad=requires_grad, **kwargs)
+
+    def masked_distributions(self, prompts, labels, allowed, n_trans, *,
+                             temperature=0.9, **kwargs):
+        self._check("kl", prompts, labels, allowed, temperature)
+        logits = torch.stack((self.bias[0].detach(), torch.zeros(()))) / temperature
+        lp = torch.log_softmax(logits, dim=0)
+        return [[(list(allowed([])), lp) for _ in lab] for lab in labels]
+
+
 def make_block(tokens: int = 36, logq_shift_per_token: float = 0.0,
                utilities=(-40.0, -50.0, -60.0, -70.0)):
     rows = []
@@ -188,6 +217,30 @@ def main() -> int:
           abs(float(policy2.bias[0].detach())) == 0.0, str(float(policy2.bias[0])))
     check("pg-shrinks", "the refusal records every shrink it tried",
           len(st2.get("attempts") or []) == 2, str(st2.get("attempts")))
+
+    # Conditioned and initial-state rows may share an optimizer step, using the
+    # original mask and temperature in both gradient and pre/post-step KL.
+    initial = lambda prefix: [0, 3]
+    anchor = lambda prefix: [1, 2]
+    mixed_samples = [
+        {"draw_id": f"mixed{i}", "prompt_ids": [202 if suffix else 101],
+         "label_ids": [token] * 3, "plan": [token] * 3,
+         "temperature": 0.5 if suffix else 0.9,
+         "allowed": anchor if suffix else None, "logq_old": 0.0,
+         "J": J, "outcome": "completed", "suffix": suffix}
+        for i, (suffix, token, J) in enumerate(
+            [(False, 0, 40), (True, 1, 40), (False, 3, 60), (True, 2, 60)])
+    ]
+    mixed = build_plan_block(mixed_samples, sigma=100.0,
+                             group_key=lambda s: s["suffix"], variant="v2")
+    policy3 = MixedGrammarPolicy()
+    st3 = plan_block_step(policy3, mixed, initial, 4,
+                          kl_coef=0.0, batch_size=8, lr=0.5,
+                          target_kl_per_token=10.0, max_shrinks=0)
+    expected = [101, 202, 101, 202]
+    check("pg-mixed-grammar", "whole plans and suffixes share a guarded update",
+          st3["updated"] and st3["samples"] == 4
+          and policy3.calls == {"gradient": expected, "kl": expected * 2})
 
     print("\n" + ("all checks passed" if not FAILURES
                   else f"{len(FAILURES)} failed: {', '.join(FAILURES)}"))
