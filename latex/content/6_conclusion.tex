@@ -1,0 +1,20 @@
+\section{Conclusion and Limitations}
+
+We presented RSS, a recursive self-scheduling framework
+that couples schedule construction with the continual
+refinement of the LLM's scheduling policy. Trajectory-level
+self-distillation establishes initial scheduling competence,
+reachability-structured dynamic replay enables selective
+experience retrieval and reuse, and intention-to-execution
+self-evolution connects hypothesis evaluation with
+parametric policy optimization.
+
+The approach relies on a timed state representation that
+fully specifies the manufacturing dynamics for a fixed
+instance. Exact marking-graph enumeration may become
+expensive for large nets, while bounded replay limits
+historical retrieval rather than guaranteeing bounded
+total memory. The usefulness of retrieved experience also
+depends on the scheduling trajectories accumulated so far.
+% TODO: Add the empirical conclusion only after the revised
+% method has been evaluated under the final protocol.

@@ -1,0 +1,47 @@
+% Recursive Self-Scheduling (RSS) -- AAAI 2027 submission.
+%
+% Build:  pdflatex aaai && bibtex aaai && pdflatex aaai && pdflatex aaai
+%
+% The two official author-kit files, aaai2027.sty and aaai2027.bst, are NOT part
+% of this scaffold.  Drop the copies from the AAAI-27 author kit next to this file
+% before the first real build; the versions shipped here are placeholders that only
+% exist so the layout of the project is complete.
+\documentclass[letterpaper]{article}
+
+% camera-ready: drop the "submission" option
+\usepackage[submission]{aaai2027}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}      % table_main.tex uses \cellcolor
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{natbib}
+
+\pdfinfo{
+  /Title (Recursive Self-Scheduling)
+  /Author (Anonymous submission)
+}
+
+\title{Recursive Self-Scheduling: A Language-Model Agent that Improves Its Own\\Scheduling Proposals by Reading Its Verified History}
+\author{Anonymous submission}
+\affiliations{Paper under review}
+
+\begin{document}
+\maketitle
+
+\input{content/0_abstract}
+\input{content/1_introduction}
+\input{content/2_related_work}
+\input{content/3_background}
+\input{content/4_methodology}
+\input{content/5_experiment}
+\input{content/6_conclusion}
+
+\bibliography{aaai2027}
+\bibliographystyle{aaai2027}
+
+\input{content/7_appendix}
+
+\end{document}

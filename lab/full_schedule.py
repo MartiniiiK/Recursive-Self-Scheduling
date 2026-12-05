@@ -57,7 +57,12 @@ class Net:
     resource_places: List[int] = field(default_factory=list)
     job_places: List[int] = field(default_factory=list)
     level: Dict[int, int] = field(default_factory=dict)
+    #: every depth at which a job place can be reached; more than one entry
+    #: means the job has alternative routes
+    levels: Dict[int, Tuple[int, ...]] = field(default_factory=dict)
+    flexible: bool = False             # a job may take more than one route
     H: int = 0                         # firings needed by a complete schedule
+    H_max: int = 0                     # longest route: H == H_max when fixed
     n_resources: int = 0
     n_lots: int = 0
     fingerprint: str = ""
@@ -121,20 +126,38 @@ class Net:
                                  "one job token in and one out")
 
         # Assertion 2: an integer level exists with d(v) = d(u) + 1 on every job arc.
-        level, routes = _levels(net)
+        # A place reached at several depths means the job has alternative routes;
+        # that is recorded rather than rejected.
+        level, routes, flexible, levels = _levels(net)
         net.level = level
+        net.levels = levels
+        net.flexible = bool(flexible)
         net.checks["levels"] = {"n_levels": len(set(level.values())),
-                                "max_level": max(level.values()) if level else 0}
+                                "max_level": max(level.values()) if level else 0,
+                                "flexible": bool(flexible),
+                                "multi_depth_places": sum(
+                                    1 for d in levels.values() if len(d) > 1)}
 
         # Assertion 3: H follows from the lot sizes and the route lengths.
-        net.H = _firings(net)
+        net.H, net.H_max = _firings(net)
         net.n_resources = len(res)
         net.n_lots = int(sum(start[p] for p in job
                              if any(d[p, t] < 0 for t in range(n_t))))
         net.checks["H"] = net.H
+        net.checks["H_max"] = net.H_max
         net.checks["routes"] = routes
         net.fingerprint = _fingerprint(net)
         return net
+
+    @property
+    def H_bound(self) -> int:
+        """Largest firing count a complete schedule can need.
+
+        Equal to ``H`` on a fixed-route net.  On a flexible net a job may take
+        its longer route, so budgets and step caps use this bound while ``H``
+        keeps the shortest-route count.
+        """
+        return int(self.H_max or self.H)
 
     # ------------------------------------------------------------------ semantics
     def enabled(self, M: Sequence[int]) -> np.ndarray:
@@ -147,76 +170,106 @@ class Net:
         return tuple(int(x) for x in m)
 
 
-def _levels(net: Net) -> Tuple[Dict[int, int], Dict[int, int]]:
-    """Assign a level to every job place, and return the per-transition route index."""
+def _levels(net: Net):
+    """Assign a level to every job place, allowing alternative routes.
+
+    A place whose job flow splits and later merges is reachable at more than one
+    depth.  That happens when a job has alternative process routes, e.g.
+    Huang2012Fig1, where the token either finishes in two firings or in four and
+    both branches end at the same completion place.  Such a net is still a valid
+    scheduling instance, so instead of rejecting it this returns the *minimum*
+    depth for every place, records the full set of depths, and sets
+    ``net.flexible``.  Fixed-route nets keep exactly one depth per place, so
+    nothing changes for them.
+    """
     succ: Dict[int, List[int]] = {}
     for t in range(net.n_t):
         col = net.delta[:, t]
         src = [p for p in net.job_places if col[p] < 0]
         dst = [p for p in net.job_places if col[p] > 0]
         succ.setdefault(src[0], []).append(dst[0])
+
     roots = [p for p in net.job_places
              if net.start[p] > 0 and not any(p in v for v in succ.values())]
-    level: Dict[int, int] = {p: 0 for p in roots}
-    order = deque(roots)
-    while order:
-        u = order.popleft()
+    depths: Dict[int, set] = {p: {0} for p in roots}
+    queue = deque(roots)
+    relax = 0
+    while queue:
+        u = queue.popleft()
+        relax += 1
+        if relax > 100000:
+            raise StructureError(f"{net.name}: the job flow does not settle; "
+                                 "it is cyclic")
         for v in succ.get(u, ()):
-            want = level[u] + 1
-            if v in level and level[v] != want:
-                raise StructureError(
-                    f"{net.name}: place {v} reachable at both level {level[v]} and "
-                    f"{want}; the job flow is not levelled")
-            if v not in level:
-                level[v] = want
-                order.append(v)
-    missing = [p for p in net.job_places if p not in level]
+            want = {d + 1 for d in depths[u]} - depths.get(v, set())
+            if want:
+                depths.setdefault(v, set()).update(want)
+                queue.append(v)
+    missing = [p for p in net.job_places if p not in depths]
     if missing:
         raise StructureError(f"{net.name}: job places {missing[:6]} have no level")
-    # route index of each transition = level of its source place
+
+    flexible = any(len(d) > 1 for d in depths.values())
+    level = {p: min(d) for p, d in depths.items()}
+    full = {p: tuple(sorted(d)) for p, d in depths.items()}
     routes = {}
     for t in range(net.n_t):
         col = net.delta[:, t]
         src = [p for p in net.job_places if col[p] < 0][0]
         routes[t] = level[src]
-    return level, routes
+    return level, routes, flexible, full
 
 
-def _firings(net: Net) -> int:
-    """H: total firings of one complete schedule, from lot sizes and route lengths."""
-    total = 0
-    for p in net.job_places:
-        lots = int(net.start[p])
-        if lots == 0:
-            continue
-        # the number of transitions on this lot's route = number of job arcs leaving p's
-        # chain; because levels are consistent, it is max_level - level(p) over the chain's
-        # sink, but computing it from the arcs is safer than assuming a single sink.
-        chain = _chain_length(net, p)
-        total += lots * chain
-    # only count from the source places (a place whose token count is a lot count and
-    # which no transition produces into)
+def _firings(net: Net) -> Tuple[int, int]:
+    """(H_min, H_max): firings of one complete schedule.
+
+    On a fixed-route net both entries are equal and the value is the ``H`` the
+    published experiments use.  On a flexible net the jobs may take routes of
+    different lengths, so a schedule's firing count depends on the assignment:
+    ``H_min`` takes the shortest route for every job, ``H_max`` the longest.
+    """
     sources = [p for p in net.job_places
                if net.start[p] > 0
                and not any(net.delta[p, t] > 0 for t in range(net.n_t))]
-    return int(sum(int(net.start[p]) * _chain_length(net, p) for p in sources))
+    lo = hi = 0
+    for p in sources:
+        a, b = _chain_lengths(net, p)
+        lo += int(net.start[p]) * a
+        hi += int(net.start[p]) * b
+    return int(lo), int(hi)
 
 
-def _chain_length(net: Net, src: int) -> int:
-    """Number of firings one token from ``src`` needs, following the level structure."""
-    succ: Dict[int, int] = {}
+def _chain_lengths(net: Net, src: int) -> Tuple[int, int]:
+    """Shortest and longest firing count one token from ``src`` needs.
+
+    A place can feed more than one transition when a job has alternative
+    routes, so this walks the successor graph rather than a single chain.
+    """
+    succ: Dict[int, List[int]] = {}
     for t in range(net.n_t):
         col = net.delta[:, t]
         a = [p for p in net.job_places if col[p] < 0]
         b = [p for p in net.job_places if col[p] > 0]
-        succ[a[0]] = b[0]
-    n, p, seen = 0, src, set()
-    while p in succ:
-        if p in seen:
+        succ.setdefault(a[0], []).append(b[0])
+    memo: Dict[int, Tuple[int, int]] = {}
+
+    def walk(p: int, path: frozenset) -> Tuple[int, int]:
+        if p in memo:
+            return memo[p]
+        if p not in succ:
+            memo[p] = (0, 0)
+            return memo[p]
+        if p in path:
             raise StructureError(f"{net.name}: cycle in the job flow at place {p}")
-        seen.add(p)
-        p, n = succ[p], n + 1
-    return n
+        lo, hi = 10**9, -1
+        for v in succ[p]:
+            a, b = walk(v, path | {p})
+            lo = min(lo, 1 + a)
+            hi = max(hi, 1 + b)
+        memo[p] = (int(lo), int(hi))
+        return memo[p]
+
+    return walk(src, frozenset())
 
 
 def _fingerprint(net: Net) -> str:
@@ -245,6 +298,118 @@ class Index:
 
     def is_live(self, M: Sequence[int]) -> bool:
         return tuple(int(x) for x in M) in self.live
+
+
+class LiveSet:
+    """A set of markings packed one byte per place.
+
+    ``build_index`` stores every marking as a Python tuple of ints and keeps the
+    successor lists too, which costs well over a kilobyte per marking.  Shielding
+    only ever asks "is this marking live?", so the largest instances can be
+    handled by storing nothing but the live set, packed.  Because the marking
+    vectors of this benchmark have at most a few tokens per place, one byte per
+    place is exact.
+
+    Membership accepts anything iterable of ints, which is what the two call
+    sites in ``decode`` and ``pdr_exact`` pass, so this is a drop-in replacement
+    for the plain set.
+    """
+
+    __slots__ = ("_s",)
+
+    def __init__(self) -> None:
+        self._s = set()
+
+    @staticmethod
+    def _key(M) -> bytes:
+        if isinstance(M, bytes):
+            return M
+        return bytes(int(x) for x in M)
+
+    def add(self, M) -> None:
+        self._s.add(self._key(M))
+
+    def __contains__(self, M) -> bool:
+        return self._key(M) in self._s
+
+    def __len__(self) -> int:
+        return len(self._s)
+
+    def __iter__(self):
+        return iter(self._s)
+
+
+def build_live_index(net: Net, cap: int = 400_000_000,
+                     every_s: float = 120.0) -> Index:
+    """Index carrying only the live set, enumerated backwards from the goal.
+
+    The forward enumeration in ``build_index`` has to visit every marking that
+    the start can reach, including the ones that cannot finish, and it keeps the
+    successor lists.  On ``xiong98_4444`` that exceeds the memory of this
+    machine.  The shielding guarantee does not need any of it: ``decode`` only
+    tests successors for liveness, and liveness is the backwards-reachable set
+    from the goal.  This function computes exactly that set, with one byte per
+    place instead of a tuple, and no edges.
+
+    The resulting ``Index`` has an empty ``succ`` and ``n_edges == 0``; that is
+    fine for shielding but means edge statistics are not available, which
+    ``stats["mode"]`` records.  The set is exact, so ``truncated`` is False
+    unless ``cap`` is exceeded, in which case a ``StructureError`` is raised
+    rather than silently weakening the guarantee.
+    """
+    import time
+
+    start = tuple(int(x) for x in net.start)
+    goal = tuple(int(x) for x in net.goal)
+    idx = Index(net_fingerprint=net.fingerprint, start=start, goal=goal)
+
+    plus = np.ascontiguousarray(net.plus)      # (P, T) consumed going backwards
+    minus = np.ascontiguousarray(net.minus)    # (P, T) restored going backwards
+    P = int(net.n_p)
+    live = LiveSet()
+    live.add(goal)
+
+    def pack(block: np.ndarray) -> bytes:
+        return block.astype(np.uint8).tobytes()
+
+    rows = np.asarray(goal, dtype=np.int64).reshape(1, P)
+    queue = [rows]
+    head = 0
+    t0 = last = time.time()
+    while head < len(queue):
+        block = queue[head]
+        head += 1
+        for t in range(net.n_t):
+            need = plus[:, t]
+            prev = block - need + minus[:, t]
+            ok = np.all(block >= need, axis=1)
+            if not ok.any():
+                continue
+            prev = prev[ok]
+            blob = pack(prev)
+            fresh = []
+            for i in range(prev.shape[0]):
+                key = blob[i * P:(i + 1) * P]
+                if key in live:
+                    continue
+                live.add(key)
+                fresh.append(i)
+            if fresh:
+                queue.append(prev[fresh])
+        if len(live) > cap:
+            raise StructureError(
+                f"{net.name}: the live set exceeded cap={cap:,} while enumerating "
+                "backwards from the goal; the instance cannot be shielded on this "
+                "machine")
+        if time.time() - last > every_s:
+            last = time.time()
+            print(f"[live] {len(live):,} markings {last - t0:.0f}s", flush=True)
+
+    idx.live = live
+    idx.stats = {"markings": len(live), "live": len(live), "edges": 0,
+                 "truncated": False, "H": net.H, "dead_markings": 0,
+                 "mode": "live-backward"}
+    return idx
 
 
 def build_index(net: Net, cap: int = 2_000_000) -> Index:
@@ -288,6 +453,12 @@ def build_index(net: Net, cap: int = 2_000_000) -> Index:
     for a, _t, b in edges:
         back.setdefault(b, []).append(a)
     if goal not in seen:
+        if idx.truncated:
+            raise StructureError(
+                f"{net.name}: the marking graph exceeded cap={cap:,} before the "
+                "goal was reached, so this run cannot certify reachability or "
+                "shielding; the instance is not proven unreachable, it is only "
+                "too large to index exhaustively the way build_index does")
         raise StructureError(f"{net.name}: goal marking not reachable from the start")
     live = {goal}
     q = deque([goal])
@@ -364,7 +535,8 @@ def decode(net: Net, plan: Sequence[int], index: Index,
     clocks: List[float] = []
     repairs = reordered = 0
     first_dev: Optional[int] = None
-    cap = int(max_steps if max_steps is not None else max(net.H * 4, 200))
+    cap = int(max_steps if max_steps is not None
+              else max(net.H_bound * 4, 200))
     remaining = len(plan)
     J = 0.0
 
@@ -376,7 +548,7 @@ def decode(net: Net, plan: Sequence[int], index: Index,
         for t in enabled:
             t = int(t)
             M2 = net.fire(M, t)
-            if M2 in index.live:
+            if index is None or M2 in index.live:
                 head = pending[t][0] if pending.get(t) else None
                 cand.append((float("inf") if head is None else float(head), t, M2))
         if not cand:

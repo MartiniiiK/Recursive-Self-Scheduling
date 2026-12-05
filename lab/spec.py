@@ -15,13 +15,10 @@ from typing import Dict, List, Tuple
 
 import numpy as np
 
-_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROOT = os.environ.get("RSS_PNFILES", os.path.join(_HERE, "env", "PNfiles"))
+ROOT = "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles"
 SEED_LIB = "runs/full/seed_library.json"
 SFT_CKPT = "runs/lm_v2/sft.pt"
-MODEL = os.environ.get("RSS_MODEL",
-                      os.environ.get("PNSPIRAL_MODEL",
-                                     "Qwen/Qwen3-4B-Instruct-2507"))
+MODEL = "/home/kyle/models/Qwen3-4B-Instruct-2507"
 
 
 def list_instances(root: str = ROOT) -> List[str]:

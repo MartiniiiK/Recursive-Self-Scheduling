@@ -1,0 +1,532 @@
+\section{Methodology}
+\label{sec:method}
+
+RSS treats scheduling as a continual learning process in which
+the scheduler acquires knowledge from its own execution
+experience and exploits this knowledge to improve subsequent
+scheduling decisions. Specifically, RSS first establishes scheduling intuition through trajectory-level
+self-distillation, selectively retrieves and reuses accumulated scheduling
+experience through reachability-structured dynamic replay, and subsequently
+evolves its scheduling capabilities through an
+intention-to-execution mechanism.
+
+\subsection{Trajectory-Level Self-Distillation}
+\label{sec:self_distillation}
+
+Although foundation LLMs possess general reasoning capabilities,
+their pre-trained knowledge does not necessarily translate into
+effective decisions under manufacturing constraints. To establish
+scheduling intuition, we introduce trajectory-level self-distillation,
+where the LLM learns from the execution outcomes of its own
+scheduling plans.
+
+Given an FJSP instance $\mathcal{I}$, the LLM parameterized
+by $\theta$ autoregressively generates a proposed firing
+order $\hat{\sigma}=(\hat{t}_1,\ldots,\hat{t}_L)$, where $L$
+denotes the required number of firings for the considered
+TPN. The probability of generating the plan is given by
+\begin{equation}
+q_\theta(\hat{\sigma}\mid\mathcal{I})
+=
+\prod_{k=1}^{L}
+q_\theta(\hat{t}_k\mid\mathcal{I},\hat{\sigma}_{<k}).
+\label{eq:plan_probability}
+\end{equation}
+During generation, the transition mask is constructed
+from the job-flow structure of the TPN, allowing
+transitions that preserve job-precedence constraints
+while postponing resource feasibility checks until
+execution. Appendix~\ref{app:job_flow_mask} 
+specifies the mask construction and the firing-count
+invariant. The initial schedule-generation prompt is in Appendix~\ref{app:prompt_initial_schedule}.
+
+The proposed firing order is subsequently executed
+in the TPN through a deterministic decoder.
+To exclude transitions that may lead to future deadlock,
+RSS identifies the set of markings from which the goal
+marking $M_G$ remains reachable by traversing the marking
+graph backward from $M_G$.
+At each state, the decoder considers enabled
+transitions whose successor markings belong to
+this set and fires the one that appears earliest
+in the remaining plan.
+If none of these transitions occurs in the remaining
+plan, an eligible transition is inserted when one exists.
+A completed execution yields a feasible firing
+sequence $\sigma$, its corresponding trajectory
+$\xi$, and makespan $C_{\max}(\xi)$.
+The reachability-index construction and deterministic
+decoding procedure are detailed in
+Appendix~\ref{app:goal_reachability_index} and
+Appendix~\ref{app:deterministic_decoder}, respectively.
+
+For each instance, we sample a collection of plans and
+evaluate their resulting trajectories. We discard plans
+that fail to reach the goal, require the insertion of
+unproposed transitions, or fail to reproduce their
+makespans upon re-execution.
+The remaining plans are ranked by their achieved makespans,
+and the best-performing plans constitute a self-distillation
+dataset $\mathcal{D}_{\mathrm{SD}}$ of instance-plan pairs
+$(\mathcal{I},\hat{\sigma})$.
+The LLM is subsequently optimized through supervised
+fine-tuning by minimizing
+\begin{equation}
+\mathcal{L}_{\mathrm{SD}}(\theta)
+=
+-\mathbb{E}_{(\mathcal{I},\hat{\sigma})
+\sim\mathcal{D}_{\mathrm{SD}}}
+\left[
+\frac{1}{L}\sum_{k=1}^{L}
+\log q_\theta(\hat{t}_k\mid
+\mathcal{I},\hat{\sigma}_{<k})
+\right].
+\label{eq:sd_loss}
+\end{equation}
+
+Through this process, scheduling knowledge acquired
+from evaluated trajectories is distilled into the LLM's
+parameters, reinforcing the generation of plans that
+lead to high-quality schedules and providing an initial
+scheduling policy $q_{\theta_0}$ for subsequent
+self-evolution.
+
+\subsection{Reachability-Structured Dynamic Replay}
+\label{sec:dynamic_replay}
+
+As scheduling experience accumulates through successive
+proposals, exhaustively replaying historical trajectories
+becomes increasingly expensive and may provide stale or
+irrelevant information to the scheduler's current
+reasoning needs. We introduce reachability-structured
+dynamic replay, which organizes scheduling experience
+into an incrementally updated trajectory tree and enables
+the LLM to selectively retrieve and reuse historical
+execution segments.
+
+\paragraph{Incremental Trajectory Tree.}
+We represent a completed scheduling trajectory as
+\begin{equation}
+\xi =
+\left(
+s_0,t_1,\tau_1,s_1,\ldots,
+t_L,\tau_L,s_G
+\right),
+\end{equation}
+where $\tau_k=\tau(s_{k-1},t_k)$.
+The elapsed time and remaining execution time along
+the recorded trajectory are given by
+\begin{equation}
+g_\xi(k)=\sum_{i=1}^{k}\tau_i,
+\qquad
+d_\xi(k)=C_{\max}(\xi)-g_\xi(k).
+\end{equation}
+
+At self-evolution round $r$, verified scheduling
+trajectories are organized into a prefix tree
+$\mathcal{T}_r=(\mathcal{V}_r,\mathcal{E}_r)$ rooted
+at the initial state $s_0$.
+Each node $v\in\mathcal{V}_r$ represents a firing
+prefix $p(v)$ and stores its corresponding timed
+state $s(v)$ and elapsed time $g(v)$, while each edge
+represents an executed transition.
+Trajectories sharing an execution prefix therefore
+share the corresponding tree nodes.
+
+When a new trajectory is admitted, RSS traverses
+its longest recorded prefix and extends the tree
+with the previously unexplored suffix.
+For each visited node, we maintain the minimum
+observed remaining execution time
+\begin{equation}
+D_r(v)=
+\min_{\substack{\xi\in\mathcal{B}_r\\
+v\in\operatorname{path}(\xi)}}
+\left[C_{\max}(\xi)-g(v)\right],
+\label{eq:cached_remaining}
+\end{equation}
+where $\mathcal{B}_r$ denotes the collection of
+completed trajectories retained at round $r$.
+As each new trajectory is inserted, the statistics
+of the nodes along its path are incrementally updated.
+Subsequent replay requests can therefore retrieve
+historical execution costs directly from the tree
+without re-simulating recorded trajectories.
+
+Different firing prefixes may also reach an identical
+timed state. To capture such cross-branch relationships,
+we maintain a state index
+\begin{equation}
+\mathcal{K}_r(s)=
+\left\{
+v\in\mathcal{V}_r\mid s(v)=s
+\right\}.
+\end{equation}
+The tree preserves the historical dependencies of
+scheduling decisions, while the state index connects
+alternative execution paths that reach equivalent
+manufacturing conditions.
+
+\paragraph{Agent-Directed Dynamic Replay.}
+Rather than retrieving historical experience according
+to a fixed rule, RSS allows the LLM to
+determine which experience is relevant to
+its current reasoning task.
+Conditioned on recent scheduling feedback and a
+compact description of the incumbent trajectory,
+the LLM generates a structured replay request
+\begin{equation}
+u_r=(v_r,m_r,b_r),
+\end{equation}
+where $v_r$ identifies the queried decision node,
+$m_r$ specifies the retrieval mode, and $b_r$
+specifies the maximum budget of historical records
+to inspect.
+The prompt template for generating replay requests
+is provided in Appendix~\ref{app:prompt_replay}.
+
+The LLM can investigate alternative firing decisions
+by retrieving branches descending from $v_r$, or
+compare different execution histories by querying
+$\mathcal{K}_r(s(v_r))$.
+In the former case, the retrieved branches share
+the same execution prefix, allowing their subsequent
+scheduling outcomes to be compared under identical
+initial conditions.
+In the latter case, trajectories reaching the same
+timed state provide comparable arrival times and
+remaining execution costs despite their different
+decision histories.
+
+Each request accesses only the selected region of
+the trajectory tree or its associated state index,
+subject to a bounded number of inspected records.
+This allows the scheduler to selectively acquire
+historical information according to its evolving
+reasoning needs, without exhaustively replaying the
+overall memory. Appendix~\ref{app:tree_replay_impl} specifies the incremental insertion
+procedure and retrieval-budget accounting.
+
+\paragraph{Reachability-Based Trajectory Reuse.}
+The timed-state index further enables the reuse of
+historical execution suffixes for schedule construction.
+Consider a node $v$ and a recorded trajectory $\xi$
+satisfying $s(v)=s_k^\xi$.
+Since the subsequent TPN dynamics depend on the
+current timed state and the chosen transitions,
+the recorded suffix can be appended to the firing
+prefix of $v$ to construct a new feasible sequence:
+\begin{equation}
+\sigma'=
+p(v)\oplus\sigma^\xi_{k+1:L},
+\end{equation}
+where $\oplus$ denotes sequence concatenation.
+Its corresponding makespan is
+\begin{equation}
+C_{\max}(\sigma')=g(v)+d_\xi(k).
+\label{eq:suffix_reuse}
+\end{equation}
+Proposition~\ref{prop:suffix_reuse} in
+Appendix~\ref{app:suffix_reuse} establishes
+this property under the TPN dynamics.
+
+Through dynamic retrieval, RSS can therefore reuse
+historical experience both as comparative evidence
+for scheduling reasoning and as feasible execution
+segments for subsequent schedule construction.
+Newly evaluated and verified trajectories are incorporated
+into the tree, continually expanding the experience
+available for subsequent self-evolution.
+
+\subsection{Intention-to-Execution Self-Evolution}
+\label{sec:i2e}
+
+Different orders of resource acquisition can produce
+substantially different makespans, since an allocation
+decision may alter waiting times and resource availability
+for subsequent operations. The benefit of one decision
+may therefore depend on other decisions along the
+execution. Motivated by these dependencies, I2E derives
+coordinated resource-order hypotheses from replayed
+experience and adopts a selected hypothesis as a
+scheduling intention. The intention guides the LLM
+in constructing a complete firing plan $\hat{\sigma}$,
+whose execution in the TPN provides feedback for
+refining both the intention and the scheduling policy.
+
+\paragraph{Evidence-Grounded Intention Formulation.}
+RSS compares retrieved execution segments with
+different costs to identify resource acquisitions
+whose relative firing orders differ.
+Let $e=(t,o)$ denote an occurrence of transition
+$t$ with index $o$. A relation
+$\varrho=(p,e_a,e_b)$ expresses the preference
+to fire $e_a$ before $e_b$ when both events
+acquire tokens from resource place $p$.
+Relations observed in the lower-cost segment
+provide evidence for potentially beneficial
+ordering preferences.
+
+Rather than treating each relation independently,
+the LLM formulates a scheduling hypothesis as a
+bounded set of coordinated preferences:
+\begin{equation}
+h=\{\varrho_1,\ldots,\varrho_b\},
+\qquad 1\leq b\leq B_h,
+\label{eq:structured_hypothesis}
+\end{equation}
+where $B_h$ limits the number of relations.
+This representation allows a hypothesis to express
+an ordering pattern spanning multiple decision points
+and resources. From retrieved evidence and previous
+tests, the LLM proposes new hypotheses or revises
+existing ones by adding, removing, or reversing
+relations. RSS retains valid, nonredundant hypotheses
+in a bounded candidate set $\mathcal{H}_r$ with an extra option to abstain.
+Validation requires both events to occur
+in the supplied event domain and acquire the specified
+resource, and rejects cyclic event orders. These checks do not
+certify schedule feasibility.
+The selected hypothesis $h_r$ constitutes the
+scheduling intention for round $r$.
+Appendix~\ref{app:hypothesis_candidates} details
+candidate construction and validation.
+
+To assess the effect of this intention on schedule
+generation, RSS samples two groups
+of proposals with shared policy parameters $\theta$,
+retrieved context, job-flow mask, and decoder.
+Only the \emph{guided} group receives $h_r$ as
+a soft ordering preference. The \emph{open} group
+explores without an explicit intention.
+Both groups may incorporate retrieved feasible
+suffixes into their plans. Since an intention does not
+modify the feasibility constraints, its value is
+determined by execution rather than forced compliance.
+The formulation and generation prompts are given in
+Appendix~\ref{app:prompt_hypothesis} and
+Appendix~\ref{app:prompt_schedule_proposals}.
+
+\paragraph{Execution-Grounded Intention Evolution.}
+Each generated plan $\hat{\sigma}_i$ is decoded
+and evaluated in the TPN. Its execution utility is
+\begin{equation}
+U_i=
+\begin{cases}
+1+\dfrac{W_{\mathcal{I}}}
+{W_{\mathcal{I}}+C_{\max}(\xi_i)},
+& \text{if verified and completed},\\[4pt]
+0, & \text{otherwise},
+\end{cases}
+\label{eq:execution_utility}
+\end{equation}
+where $W_{\mathcal{I}}>0$ is a fixed instance-specific
+time scale. This utility favors feasible executions
+and decreases with makespan.
+
+To estimate the benefit of intention-guided generation,
+RSS partitions each channel into $m$ subgroups
+of size $K>1$ before observing outcomes, denoted by
+$G_{r,j}^{\mathrm{g}}$ and $G_{r,j}^{\mathrm{o}}$. Comparing their best execution
+utilities measures the ability to discover high-quality
+schedules within the same proposal budget:
+\begin{equation}
+\Delta_r=\frac{1}{m}\sum_{j=1}^{m}
+\left(
+\max_{i\in G_{r,j}^{\mathrm{g}}}U_i
+-\max_{i\in G_{r,j}^{\mathrm{o}}}U_i
+\right).
+\label{eq:guided_open_contrast}
+\end{equation}
+Because decoding may alter proposed firing orders,
+RSS also measures how much of a selected intention
+is realized by the guided executions. For a
+non-abstaining round, let $G_r^{\mathrm{g}}$
+contain all guided proposal slots, and let
+$\chi_i(\varrho)$ equal one if execution $i$ is
+verified and completed, contains both events in
+$\varrho$, and fires them in the specified order.
+Otherwise, $\chi_i(\varrho)=0$.
+The realized fraction of the intended relations is
+\begin{equation}
+f_r=
+\frac{\sum_{i\in G_r^{\mathrm{g}}}
+\sum_{\varrho\in h_r}\chi_i(\varrho)}
+{|G_r^{\mathrm{g}}|\,|h_r|}.
+\label{eq:intention_realization}
+\end{equation}
+
+We normalize the performance contrast as
+$\bar{\Delta}_r=\operatorname{clip}
+(\Delta_r/\delta_{\mathcal{I}},-1,1)$,
+where $\delta_{\mathcal{I}}=
+\max\{\operatorname{IQR}(U_{\mathrm{init}}),\delta_{\min}\}$
+uses the interquartile range of the initial utilities,
+with $\delta_{\min}>0$ preventing division by zero.
+The resulting feedback is
+\begin{equation}
+z_r=f_r[\bar{\Delta}_r]_+
+-[-\bar{\Delta}_r]_+,
+\label{eq:hypothesis_feedback}
+\end{equation}
+where $[x]_+=\max(x,0)$.
+Thus, positive feedback depends on both schedule
+improvement and intention realization, while
+performance deterioration remains negative even
+when the proposed orderings are rarely realized.
+This evaluates the intention as a source of guidance,
+rather than attributing the entire performance
+difference to any individual relation.
+
+The feedback from previous tests informs which
+hypotheses should be adopted in subsequent rounds.
+For each exact relation set $h$, RSS retains its most
+recent $H_{\mathrm{fb}}$ feedback scores in
+$\mathcal{Z}_{r-1}(h)$. A revised set starts with an
+empty history unless it has been tested before.
+We estimate its historical effectiveness by
+\begin{equation}
+w_r(h)=
+\frac{\sum_{z\in\mathcal{Z}_{r-1}(h)}z}
+{\nu+|\mathcal{Z}_{r-1}(h)|},
+\label{eq:hypothesis_history_score}
+\end{equation}
+where $\nu>0$ shrinks estimates based on few
+observations toward zero. The LLM also assigns a
+probability $P_r(h)$ to each candidate by applying
+softmax over the selection-label logits in $\mathcal{H}_r$.
+Each label is a distinct element of the LLM vocabulary.
+The logits depend on retrieved evidence and recent feedback.
+At the beginning of round $r$, RSS samples its
+intention by combining these two sources:
+\begin{equation}
+\pi_r(h)=
+(1-\epsilon_h)
+\frac{P_r(h)\exp(w_r(h))}
+{\sum_{h'\in\mathcal{H}_r}P_r(h')\exp(w_r(h'))}
++\frac{\epsilon_h}{|\mathcal{H}_r|},
+\label{eq:hypothesis_selection}
+\end{equation}
+where $\epsilon_h$ controls uniform exploration.
+New hypotheses and the abstention option have
+zero historical scores. Abstention introduces
+no explicit intention or intention-specific feedback.
+By retaining useful patterns and revising those
+that perform poorly, RSS evolves its scheduling
+intentions through repeated execution tests.
+Appendix~\ref{app:hypothesis_feedback} specifies
+the feedback history and selection procedure.
+
+\paragraph{Execution-Grounded Policy Evolution.}
+While intention evolution improves the guidance supplied
+to the LLM, execution outcomes also provide a learning
+signal for the underlying schedule-generation policy. Since decoding may reorder or
+insert transitions, RSS assigns the observed utility
+$U_i$ to the original sampled plan $\hat{\sigma}_i$,
+rather than treating the decoded sequence as a sample
+from the LLM policy.
+
+We balance improvement in overall proposal quality and
+the discovery of superior schedules using a group-relative
+advantage:
+\begin{align}
+A_i={}&
+\frac{1}{2}
+\left(U_i-
+\frac{\sum_{j\in G_i\setminus\{i\}}U_j}{|G_i|-1}\right)
+\nonumber\\
+&+\frac{K}{2}
+\left[U_i-\max_{j\in S_i\setminus\{i\}}U_j\right]_+,
+\label{eq:i2e_advantage}
+\end{align}
+where $G_i$ is the proposal group sampled under the
+same generation context, $S_i\subseteq G_i$ is the
+pre-assigned subgroup of size $K$.
+The first term rewards relative proposal quality, while
+the second captures the marginal contribution to
+best-of-$K$ schedule discovery. Under independent
+sampling within a fixed context, the expected
+score-function update at the sampling policy is the
+gradient of
+\begin{equation}
+J(\theta)=\tfrac12\mathbb{E}[U]+
+\tfrac12\mathbb{E}\!\left[\max_{1\leq i\leq K}U_i\right].
+\end{equation}
+Indeed, the mean and maximum of the other proposals
+are independent of the current sample and thus valid
+score-function baselines. Subtracting the other
+proposals' maximum yields the positive improvement
+term, and $K$ compensates for averaging over subgroup
+members. This identity holds before clipping and
+regularization; Appendix~\ref{app:intention_rl}
+provides the complete derivation.
+
+With $c_i$ denoting the original generation context,
+we define the plan-level probability ratio
+\begin{equation}
+\rho_i(\theta)=
+\frac{q_\theta(\hat{\sigma}_i\mid\mathcal{I},c_i)}
+{q_{\theta_{\mathrm{old}}}(\hat{\sigma}_i
+\mid\mathcal{I},c_i)}.
+\end{equation}
+The LLM is periodically updated by minimizing
+\begin{align}
+\mathcal{L}_{\mathrm{I2E}}(\theta)
+={}&-\mathbb{E}_i\left[
+\min\left(\rho_i A_i,\right.\right.
+\nonumber\\
+&\left.\left.
+\operatorname{clip}(\rho_i,1-\epsilon,1+\epsilon)A_i
+\right)\right]
++\beta\mathcal{R}_{\mathrm{KL}},
+\label{eq:i2e_loss}
+\end{align}
+where $\epsilon$ is the clipping threshold, $\beta$
+weights the forward KL penalty
+$\mathcal{R}_{\mathrm{KL}}=\mathbb{E}_c[
+D_{\mathrm{KL}}(q_{\theta_{\mathrm{old}}}(\cdot\mid\mathcal I,c)
+\|q_\theta(\cdot\mid\mathcal I,c))]$,
+and $\theta_{\mathrm{old}}$ is fixed within each sampling
+block. The likelihoods use the original context, mask,
+and decoding temperature. Only LLM-sampled plans enter
+this objective;
+directly recombined historical schedules contribute
+verified experience to the memory instead.
+
+By feeding newly verified executions back into the
+trajectory tree, RSS continually refines its explicit
+scheduling intentions and its parametric scheduling
+policy. Algorithm~\ref{alg:rss} summarizes this
+recursive self-evolution process.
+
+\begin{algorithm}[t]
+\caption{Recursive Self-Scheduling (RSS)}
+\label{alg:rss}
+\begin{algorithmic}[1]
+\REQUIRE Instance $\mathcal{I}$, foundation LLM $q_\theta$,
+evolution rounds $N$, proposal budget
+\STATE Construct the job-flow mask and goal-reachable marking index.
+\STATE Sample and execute initial plans; optimize
+$\mathcal{L}_{\mathrm{SD}}$ to obtain $q_{\theta_0}$.
+\STATE Initialize trajectory tree, timed-state index,
+incumbent schedule, and intention feedback records.
+\FOR{$r=1,\ldots,N$}
+    \STATE Generate replay request $u_r$ and retrieve local
+    experience, including reusable suffixes.
+    \STATE Formulate and revise resource-order hypotheses;
+    select intention $h_r$ using Eq.~(\ref{eq:hypothesis_selection}).
+    \STATE Sample guided and open schedule proposals;
+    decode and verify their executions in the TPN.
+    \STATE Update the selected intention's feedback record
+    using Eq.~(\ref{eq:hypothesis_feedback}), unless abstaining.
+    \STATE Verify any directly recombined candidates; insert
+    verified trajectories and update the incumbent.
+    \IF{policy update is due}
+        \STATE Update $q_\theta$ using
+        $\mathcal{L}_{\mathrm{I2E}}$ on the current sampling block.
+    \ENDIF
+\ENDFOR
+\STATE \textbf{return} best verified schedule and evolved policy.
+\end{algorithmic}
+\end{algorithm}
+

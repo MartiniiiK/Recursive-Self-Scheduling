@@ -46,11 +46,6 @@ from .schedule_grpo import build_plan_block, plan_block_step
 from .witness import WitnessIndex, WitnessTrace
 
 
-_DEFAULT_MODEL = (os.environ.get("RSS_MODEL")
-                  or os.environ.get("PNSPIRAL_MODEL")
-                  or "Qwen/Qwen3-4B-Instruct-2507")
-
-
 @dataclass
 class RecordConfig:
     instance: str
@@ -72,12 +67,17 @@ class RecordConfig:
     bootstrap_pool: int = 0
     bootstrap_keep: int = 64
     bootstrap_epochs: int = 10
+    #: fraction of the distinct admissible orders kept; 1.0 keeps them all
+    bootstrap_fraction: float = 0.5
+    #: write the adapter produced by the bootstrap SFT to this path; used to
+    #: chain several instances into one starting adapter
+    save_bootstrap: str = ""
     register_seed_library: str = "runs/full/seed_library.json"
     #: Verified traces to register as round-zero witnesses before the pool is drawn.  Each is
     #: replayed from the initial marking and must reproduce the makespan it claims; a composed
     #: route found by the observed graph is exactly such a witness.
     register_traces: List[str] = field(default_factory=list)
-    model: str = _DEFAULT_MODEL
+    model: str = "/home/kyle/models/Qwen3-4B-Instruct-2507"
     token_budget: int = 2600
     #: Whether to write the per-block LoRA adapters.  Each is ~66 MB and none of them is
     #: needed to read, verify or reproduce a reported number: the ledger, the draws, the
@@ -312,10 +312,20 @@ class RecordSearchRunner:
 
     # ------------------------------------------------------------------ prompts
     def _instance_line(self) -> str:
+        if self.net.flexible:
+            return (f"Instance {self.net.name}: {self.net.n_t} transitions, "
+                    f"{self.net.H} to {self.net.H_bound} firings to finish, "
+                    "depending on the route chosen for each job.")
         return (f"Instance {self.net.name}: {self.net.n_t} transitions, "
                 f"{self.net.H} firings to finish.")
 
     def _emit_line(self) -> str:
+        if self.net.flexible:
+            return ("Emit the complete firing sequence: one transition label per "
+                    "firing, between "
+                    f"{self.net.H} and {self.net.H_bound} labels according to the "
+                    "route you choose for each job, in the order the transitions "
+                    "should fire.")
         return ("Emit the complete firing sequence: one transition label per firing, "
                 f"exactly {self.net.H} labels, in the order the transitions should fire.")
 
@@ -441,7 +451,7 @@ class RecordSearchRunner:
     def sample_plans(self, prompts: Sequence[List[int]], lanes: Sequence[str],
                      slots: Sequence[int], r: int) -> List[dict]:
         out = self.policy.sample_schedule_batch(
-            list(prompts), self.allowed, self.net.H, self.net.n_t,
+            list(prompts), self.allowed, self.net.H_bound, self.net.n_t,
             temperature=self.cfg.temperature, batch_size=max(1, len(prompts)),
             label_ids=self.labels)
         self.cost["model_calls"] += 1
@@ -455,7 +465,7 @@ class RecordSearchRunner:
             draws.append({"slot": int(slots[i]), "lane": str(lanes[i]), "plan": plan,
                           "label_ids": [int(x) for x in d["label_ids"]],
                           "prompt_ids": [int(x) for x in d["prompt_ids"]],
-                          "logq": float(logps[i].sum()),
+                          "logq": float(logps[i].sum().detach()),
                           "temperature": float(self.cfg.temperature),
                           "draw_id": f"r{r:02d}-{lanes[i]}-{slots[i]}"})
         return draws
@@ -940,8 +950,7 @@ class RecordSearchRunner:
     def _reconstruct_pool(self) -> dict:
         """Re-draw the recorded bootstrap pool from the pre-micro checkpoint."""
         try:
-            from .schedule_sft import (bootstrap_pool, build_schedule_sft_examples,
-                                       train_examples)
+            from .schedule_sft import bootstrap_pool, select_sft_examples, train_examples
             t0 = time.time()
             ids, _sha = self._encode(
                 [{"role": "system", "content": "You schedule jobs on a timed Petri net."},
@@ -950,15 +959,46 @@ class RecordSearchRunner:
             pool = bootstrap_pool(self.policy, self.net, self.index, ids,
                                   int(self.cfg.bootstrap_pool), self.allowed,
                                   temperature=self.cfg.temperature, batch_size=16)
-            kept = build_schedule_sft_examples(pool, self.net, self.index,
-                                               keep_best=int(self.cfg.bootstrap_keep))
+            # The SFT targets are chosen on the whole eligible pool: deduplicate on the
+            # realised firing order, keep the faster half, and only then truncate.  The
+            # old order (truncate to ``bootstrap_keep`` first) filled the quota with
+            # repeats of the same schedule and never trained at all.
+            kept, sel = select_sft_examples(pool, self.net, self.index,
+                                            max_repairs=0,
+                                            fraction=float(self.cfg.bootstrap_fraction),
+                                            cap=int(self.cfg.bootstrap_keep) or None)
             Js = [p["J"] for p in pool if p["J"] is not None]
             best = min((p for p in pool if p["J"] is not None), key=lambda p: p["J"],
                        default=None)
             reg = {"source": "reconstructed_pool", "pool": len(pool),
                    "completed": len(Js), "J_best": (min(Js) if Js else None),
                    "J_median": (float(np.median(Js)) if Js else None),
-                   "kept": len(kept), "seconds": round(time.time() - t0, 1)}
+                   "kept": len(kept), "selection": sel,
+                   "seconds": round(time.time() - t0, 1)}
+            epochs = int(self.cfg.bootstrap_epochs)
+            if epochs > 0 and kept:
+                before = str(self.policy.version)
+                t1 = time.time()
+                reg["sft"] = train_examples(
+                    self.policy, kept, self.allowed, self.net.n_t, epochs=epochs,
+                    lr=float(self.cfg.sft_lr),
+                    batch_size=max(1, int(self.cfg.micro_batch)),
+                    label_ids=self.labels)
+                reg["sft"].update(adapter_before=before,
+                                  adapter_after=str(self.policy.version),
+                                  seconds=round(time.time() - t1, 1),
+                                  optimizer=self.policy.reset_optimizer(),
+                                  targets=len(kept), epochs=int(epochs))
+            else:
+                reg["sft"] = {"epochs": 0, "reason": "disabled or no usable target",
+                              "optimizer": self.policy.reset_optimizer()}
+            if self.cfg.save_bootstrap:
+                try:
+                    self.policy.save(str(self.cfg.save_bootstrap))
+                    reg["adapter_path"] = str(self.cfg.save_bootstrap)
+                    reg["adapter_sha"] = str(self.policy.version)
+                except Exception as exc:
+                    reg["adapter_path"] = f"save failed: {exc}"
             if best is not None:
                 r = self._register_actions(list(best["plan"]), "boot-pool-best", "bootstrap")
                 reg["registered"] = r

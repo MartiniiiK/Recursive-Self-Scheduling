@@ -13,3 +13,14 @@ weights/sft/*
 runs/
 wandb/
 *.log
+
+# heavy local artefacts that are not part of the release
+distill/
+*.pt
+.ccfa-cache/
+latex/*.aux
+latex/*.log
+latex/*.out
+latex/*.pdf
+latex/*.bbl
+latex/*.blg

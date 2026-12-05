@@ -1,0 +1,38 @@
+\section{Related Work}
+
+Advances in scheduling have improved how solutions are
+constructed, while self-evolving optimization systems explore
+how feedback can improve the underlying decision mechanisms.
+
+\paragraph{Learning-based Scheduling Methods.}
+Prevailing scheduling work has advanced through learning-guided
+rolling horizon optimization~\cite{li2025lrho},
+Transformer-based policy learning~\cite{xiao2026resched},
+and scenario-aware optimization under uncertainty
+~\cite{smit2025stochastic}. Petri nets have also been integrated
+with deep reinforcement learning to model resource interactions
+and guide scheduling decisions~\cite{liu2026nearoptimal,yi2026petri}.
+LLMs complement these approaches through constraint-aware
+schedule generation~\cite{hu2026dual}, reflective problem
+formulation~\cite{peng2026core}, and multi-agent scheduling
+~\cite{wang2025masc}. LLM4A3C further employs LLMs to refine state representations and reward functions
+~\cite{hong2026llm4a3c}. However, how scheduling experience
+can be systematically exploited to identify and revise
+ineffective scheduling decisions remains underexplored. 
+
+\paragraph{Self-Evolving Optimization and Language Agents.}
+LLM-driven algorithm design has demonstrated the potential
+of feedback-based heuristic evolution~\cite{liu2024eoh,ye2024reevo},
+including automated dispatching rule generation
+~\cite{may2026llm}. CALM jointly evolves heuristics and the
+underlying LLM~\cite{huang2026calm}, MoH extends evolution
+to heuristic optimizers~\cite{shi2026moh}, and PathWise
+leverages historical algorithm derivations to guide
+evolutionary decisions~\cite{gungordu2026pathwise}.
+In parallel, self-evolving language agents improve their
+reasoning capabilities through multi-turn reinforcement
+learning~\cite{kumar2025score}, experience accumulation
+~\cite{zhao2025sirius}, and generative process supervision
+~\cite{zhou2026steporlm}. Despite these advances, how
+improvements in scheduling reasoning can translate into
+continual policy improvement remains an open question.

@@ -13,6 +13,7 @@ rule would make any later improvement un-attributable to the model.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
@@ -79,6 +80,56 @@ def build_schedule_sft_examples(pool: Sequence[dict], net, index, *,
                             source=str(s.get("source", "self"))))
     good.sort(key=lambda e: e.J)
     return good[:int(keep_best)]
+
+
+def select_sft_examples(pool: Sequence[dict], net, index, *, max_repairs: int = 0,
+                        fraction: float = 0.5, cap: Optional[int] = None):
+    """Deduplicate on the realised firing order, then keep the faster half.
+
+    ``build_schedule_sft_examples`` truncates to ``keep_best`` *before* looking at
+    duplicates, so on a pool where many samples decode to the same schedule it fills the
+    quota with repeats and drops genuinely different ones.  This helper does the order the
+    plan requires: filter to complete and repair-free, key on the realised order
+    (``dec.actions``), prefer the representative that needed fewer repairs, sort by
+    makespan, and keep ``ceil(fraction * unique)``.
+
+    The training target stays the model's original tokens -- the realised order is only the
+    de-duplication key and the selection order.
+    """
+    from .full_schedule import decode
+
+    best: Dict[tuple, tuple] = {}
+    for s in pool:
+        if s.get("outcome") != "completed" or s.get("J") is None:
+            continue
+        if int(s.get("repairs", 0)) > int(max_repairs):
+            continue
+        dec = decode(net, s["plan"], index)
+        if dec.outcome != "completed" or dec.J != s["J"]:
+            continue
+        key = tuple(int(t) for t in dec.actions)
+        rank = (int(s.get("repairs", 0)), float(s["J"]))
+        prev = best.get(key)
+        if prev is None or rank < prev[0]:
+            best[key] = (rank, s, dec)
+    unique = sorted(best.values(), key=lambda item: (item[0][1], item[0][0]))
+    keep = int(math.ceil(len(unique) * float(fraction))) if unique else 0
+    out = [Example(prompt_ids=list(s["prompt_ids"]), label_ids=list(s["label_ids"]),
+                   plan=list(dec.actions), J=float(s["J"]),
+                   source=str(s.get("source", "self")))
+           for _rank, s, dec in unique[:max(0, keep)]]
+    if cap is not None:
+        out = out[:int(cap)]
+    info = {"pool": len(pool),
+            "eligible": sum(1 for s in pool if s.get("outcome") == "completed"
+                            and s.get("J") is not None
+                            and int(s.get("repairs", 0)) <= int(max_repairs)),
+            "unique_orders": len(unique), "kept": len(out),
+            "fraction": float(fraction),
+            "J_best": (float(unique[0][0][1]) if unique else None),
+            "J_kept_worst": (float(unique[max(0, keep - 1)][0][1])
+                             if unique and keep else None)}
+    return out, info
 
 
 def train_examples(policy, examples: Sequence[Example], allowed, n_trans: int, *,

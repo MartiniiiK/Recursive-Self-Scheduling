@@ -58,6 +58,18 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--instance", default="Chen2011Big_11112")
+    ap.add_argument("--index-cap", type=int, default=2_000_000,
+                    help="marking-graph enumeration cap; the shielding guarantee "
+                         "is void when the enumeration is truncated")
+    ap.add_argument("--index-mode", choices=("forward", "live", "none"),
+                    default="forward",
+                    help="forward: enumerate from the start and keep edges as "
+                         "well (needs memory proportional to the whole graph). "
+                         "live: enumerate backwards from the goal and keep only "
+                         "the live set, one byte per place. "
+                         "none: do not compile the state graph at all; decode "
+                         "follows the plan on the simulator and every published "
+                         "route is still verified by exact replay")
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", default="auto",
                     help="integer, or auto: drawn from the OS and persisted before the "
@@ -83,10 +95,69 @@ def main() -> int:
     ap.add_argument("--bootstrap-pool", type=int, default=-1,
                     help="plans sampled at round zero (default 384, or 0 with --no-model)")
     ap.add_argument("--bootstrap-keep", type=int, default=48)
+    ap.add_argument("--bootstrap-fraction", type=float, default=0.5,
+                    help="fraction of distinct admissible orders kept by the "
+                         "bootstrap SFT; 1.0 keeps every distinct order")
     ap.add_argument("--bootstrap-epochs", type=int, default=3)
+    ap.add_argument("--save-bootstrap", default="",
+                    help="write the adapter produced by the bootstrap SFT here, "
+                         "so several instances can be chained into one starting "
+                         "adapter")
     ap.add_argument("--register-seed-library", default="")
     ap.add_argument("--no-model", action="store_true",
                     help="CPU only: scripted policy, no weights, mechanics and reporting")
+    # ---- ablation: which history the round consults before proposing
+    ap.add_argument("--replay", choices=("routes", "tree", "none"), default="routes",
+                    help="routes: round-range catalogue and junction compose search "
+                         "(the shipped arm); tree: addressable prefix tree with "
+                         "model-chosen suffix reuse; none: consult no history. "
+                         "Everything else -- slots, mode choice, settle, update -- is "
+                         "identical across arms, so a difference is attributable to "
+                         "the retrieval mechanism")
+    ap.add_argument("--replay-page", type=int, default=8,
+                    help="tree: addresses shown per directory page")
+    ap.add_argument("--replay-budget-cap", type=int, default=8,
+                    help="tree: most records one query may return")
+    ap.add_argument("--replay-max-reuse", type=int, default=4,
+                    help="tree: reuse candidates executed per round")
+    ap.add_argument("--replay-node-budget", type=int, default=20000,
+                    help="tree: capacity; pruning never touches the incumbent path")
+    ap.add_argument("--replay-no-cross-prefix", action="store_true",
+                    help="tree: refuse reuse between different prefixes, so only a "
+                         "prefix's own recorded continuation may be reused")
+    # ---- ablation: does the intention mechanism change the loop
+    ap.add_argument("--intention", choices=("off", "on"), default="off",
+                    help="off: the shipped single-channel loop, byte-for-byte; on: "
+                         "relation-level credit with a guided and an open proposal "
+                         "channel of equal size")
+    ap.add_argument("--guided-slots", type=int, default=8,
+                    help="cap on the guided channel; the other half of the generated "
+                         "proposals is open, so the two maxima are comparable")
+    ap.add_argument("--relation-budget", type=int, default=3, help="B_h")
+    ap.add_argument("--candidate-sets", type=int, default=6, help="|H_r| before abstain")
+    ap.add_argument("--fb-window", type=int, default=4,
+                    help="H_fb, from runs/intention/noise.json")
+    ap.add_argument("--fb-prior", type=float, default=1.0, help="nu, same source")
+    ap.add_argument("--subgroup-size", type=int, default=2, help="K, same source")
+    ap.add_argument("--delta-min", type=float, default=0.05,
+                    help="evidence threshold for comparing two executions, in units of "
+                         "sum(op_time)")
+    ap.add_argument("--evidence-pairs", type=int, default=8,
+                    help="execution pairs compared per round when building candidates")
+    ap.add_argument("--intention-epsilon", type=float, default=0.1,
+                    help="the paper's epsilon mixture in pi_r")
+    ap.add_argument("--denom", choices=("behaviour", "live"), default="behaviour",
+                    help="what the PPO ratio divides by: the sampling law (behaviour) "
+                         "or the same forward pass (live, the archived behaviour, where "
+                         "the ratio was identically one)")
+    ap.add_argument("--update-mode", choices=("pg", "ppo"), default="pg",
+                    help="pg: one on-policy gradient at the behaviour policy with a "
+                         "post-step forward-KL acceptance gate (production path); "
+                         "ppo: the archived clipped objective, for reproduction")
+    ap.add_argument("--target-kl", type=float, default=0.01,
+                    help="per-token forward KL budget for accepting a step")
+    ap.add_argument("--max-shrinks", type=int, default=2,
+                    help="how many times a rejected step may be retried at half the lr")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -99,12 +170,22 @@ def main() -> int:
 
     from lab.agent_proposal import (AgentProposalV2Config, AgentProposalV2Runner,
                                     write_offline_pass)
-    from lab.full_schedule import Net, build_index
+    from lab.full_schedule import Net, build_index, build_live_index
 
     net = Net.read(args.instance)
-    index = build_index(net)
-    print(f"[rss] {args.instance}: H={net.H} transitions={net.n_t} "
-          f"markings={index.stats['markings']} live={index.stats['live']}", flush=True)
+    if args.index_mode == "live":
+        index = build_live_index(net, cap=int(args.index_cap))
+    elif args.index_mode == "none":
+        index = None
+    else:
+        index = build_index(net, cap=int(args.index_cap))
+    if index is None:
+        print(f"[rss] {args.instance}: H={net.H} transitions={net.n_t} "
+              f"markings=not compiled (index-mode none)", flush=True)
+    else:
+        print(f"[rss] {args.instance}: H={net.H} transitions={net.n_t} "
+              f"markings={index.stats['markings']} live={index.stats['live']}",
+              flush=True)
 
     if int(args.bootstrap_pool) < 0:
         args.bootstrap_pool = 0 if args.no_model else 384
@@ -120,10 +201,36 @@ def main() -> int:
         bootstrap_pool=int(args.bootstrap_pool),
         bootstrap_keep=int(args.bootstrap_keep),
         bootstrap_epochs=int(args.bootstrap_epochs),
+        bootstrap_fraction=float(args.bootstrap_fraction),
+        save_bootstrap=str(args.save_bootstrap),
         register_seed_library=str(args.register_seed_library),
-        model=args.model, save_adapters="never")
+        model=args.model, save_adapters="never",
+        replay=str(args.replay), replay_page=int(args.replay_page),
+        replay_budget_cap=int(args.replay_budget_cap),
+        replay_max_reuse=int(args.replay_max_reuse),
+        replay_node_budget=int(args.replay_node_budget),
+        replay_allow_cross_prefix=not bool(args.replay_no_cross_prefix),
+        intention=str(args.intention), guided_slots=int(args.guided_slots),
+        relation_budget=int(args.relation_budget),
+        candidate_sets=int(args.candidate_sets), fb_window=int(args.fb_window),
+        fb_prior=float(args.fb_prior), subgroup_size=int(args.subgroup_size),
+        delta_min=float(args.delta_min), evidence_pairs=int(args.evidence_pairs),
+        intention_epsilon=float(args.intention_epsilon),
+        denom_mode=str(args.denom), update_mode=str(args.update_mode),
+        target_kl_per_token=float(args.target_kl),
+        max_shrinks=int(args.max_shrinks))
     with open(out / "record_config.json", "w", encoding="utf-8") as f:
         json.dump(cfg.__dict__, f, indent=1, default=str)
+    print(f"[rss] replay arm: {cfg.replay}"
+          + (f" (page {cfg.replay_page}, budget cap {cfg.replay_budget_cap}, "
+             f"max reuse {cfg.replay_max_reuse}, cross-prefix "
+             f"{cfg.replay_allow_cross_prefix})"
+             if cfg.replay == "tree" else ""), flush=True)
+    print(f"[rss] intention arm: {cfg.intention}"
+          + (f" (B_h {cfg.relation_budget}, |H_r| {cfg.candidate_sets}, "
+             f"H_fb {cfg.fb_window}, nu {cfg.fb_prior}, K {cfg.subgroup_size}, "
+             f"guided cap {cfg.guided_slots})"
+             if cfg.intention == "on" else ""), flush=True)
 
     t0 = time.time()
     runner = AgentProposalV2Runner(build_policy(args), net, index, cfg)

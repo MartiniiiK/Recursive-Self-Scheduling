@@ -1,0 +1,71 @@
+\section{Problem Formulation}
+
+\paragraph{Flexible Job-Shop Scheduling.}
+An FJSP instance consists of a set of jobs
+$\mathcal{J}=\{J_1,\ldots,J_n\}$ and a set of machines
+$\mathcal{M}=\{m_1,\ldots,m_m\}$. Each job $J_i$ comprises
+an ordered sequence of $n_i$ operations, where operation
+$O_{ij}$ can be processed by any machine in its eligible
+set $\mathcal{M}_{ij}\subseteq\mathcal{M}$, with processing
+time $d_{ijk}$ on machine $m_k$. A feasible schedule satisfies
+operation precedence, machine capacity, and non-preemption
+constraints, with the objective of minimizing the makespan
+$C_{\max}$.
+
+\paragraph{Petri-Net-Based Formulation.}
+We represent an FJSP instance as
+$\mathcal{I}=(\mathcal{N},M_0,M_G)$, where $\mathcal{N}$
+denotes a timed Petri net (TPN), and $M_0$ and $M_G$
+are its initial and goal markings, respectively. TPNs can mathematically describe the underlying dynamics of flexible job-shops and can be constructed through
+bottom-up synthesis~\cite{huang2023survey}.
+
+As illustrated in Figure~\ref{fig:pn_formulation},
+scheduling can be viewed as a sequential decision process
+over the reachable state space of $\mathcal{N}$.
+Let $s_k=(M_k,R_k)$ denote the scheduling state at step
+$k$, consisting of the marking and token remaining times,
+and let $\Gamma(s_k)$ denote the set of enabled transitions. A transition is enabled when its input places contain
+the required tokens. Firing an enabled transition updates
+the marking through token consumption and production,
+advances the system clock, and updates the remaining
+times of the tokens.
+For a fixed instance, the successor timed state and
+time increment are uniquely determined by the current
+state and the fired transition, independently of the
+absolute elapsed time.
+The detailed token-time update rules are specified
+in Appendix~\ref{app:pn_preliminaries}.
+
+
+A feasible schedule is represented by a firing sequence
+$\sigma=(t_1,\ldots,t_L)$ satisfying
+\begin{equation}
+    s_0[t_1\rangle s_1[t_2\rangle
+    \cdots[t_L\rangle s_G,
+\end{equation}
+where $t_k\in\Gamma(s_{k-1})$. Accordingly, the scheduling
+objective is formulated as
+\begin{equation}
+    \min_{\sigma\in\mathcal{F}(\mathcal{I})}
+    C_{\max}(\sigma)
+    =\min_{\sigma\in\mathcal{F}(\mathcal{I})}
+    \sum_{k=1}^{L}\tau(s_{k-1},t_k),
+    \label{eq:scheduling_objective}
+\end{equation}
+where $\mathcal{F}(\mathcal{I})$ is the set of feasible
+firing sequences reaching $s_G$, and $\tau(s,t)$ denotes
+the time increment associated with firing transition $t$
+at state $s$.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig/pn-formulation.pdf}
+\caption{Scheduling as a sequential decision process over
+the reachable state space of a timed Petri net.
+The highlighted trajectory represents a sequence of
+enabled transition firings from the initial state $s_0$
+to the goal state $s_G$. The firing of $t_3$ illustrates
+how a scheduling decision updates the system marking
+and advances the system clock.}
+    \label{fig:pn_formulation}
+\end{figure}

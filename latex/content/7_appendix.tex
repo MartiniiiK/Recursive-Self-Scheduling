@@ -1,0 +1,997 @@
+\appendix
+\setcounter{secnumdepth}{2}
+
+\section{Timed Petri Net Realization}
+\label{app:pn_preliminaries}
+
+\subsection{Net Construction and State Representation}
+
+For a fixed FJSP instance, a place-timed Petri net
+$\mathcal{N}$ is specified by a finite set of places $P$,
+a set of transitions $T$, input and output incidence
+matrices $\mathrm{Pre},\mathrm{Post}\in
+\mathbb{N}_0^{|P|\times|T|}$, and a nonnegative holding
+time $D(p)$ for each place $p$.
+A marking $M$ records the number of tokens at each place.
+We partition the places into job-flow places $P_J$
+and reusable resource places $P_R$.
+Timed activity places constitute a subset of $P_J$.
+
+For an operation $O_{ij}$ eligible on machine $m_k$,
+a start transition consumes a job token from its
+preceding operation stage and a resource token from
+the corresponding machine place. It produces a token
+in an activity place with holding time $d_{ijk}$.
+A completion transition releases the machine token
+and advances the job token to the next operation stage.
+Alternative machine choices correspond to competing
+start transitions from the same job-flow stage.
+Initial job tokens encode the workpieces to be processed,
+whereas initial resource tokens encode resource capacities.
+This construction enforces operation precedence,
+machine capacity, and non-preemption through the net
+structure.
+
+\begin{definition}[Timed scheduling state]
+The timed state is $s=(M,R)$, where $R$ records the
+remaining holding times of tokens in their respective
+places and preserves the token-selection order.
+Untimed tokens have zero remaining time.
+The initial state is $s_0=(M_0,0)$, and the goal state
+is $s_G=(M_G,0)$, with all required operations completed
+and no unfinished timed activity.
+\end{definition}
+
+The absolute elapsed time is not part of $s$.
+It is accumulated separately along an execution.
+Consequently, two prefixes can reach the same timed
+state even if their elapsed times differ.
+State equality requires equality of the complete marking
+and remaining-time representation, not merely the
+number of tokens or the elapsed time.
+
+\subsection{Transition Enabling and Firing Semantics}
+
+For the considered TPNs, transition enabling depends
+on the marking:
+\begin{equation}
+\Gamma(s)=
+\{t\in T:M(p)\geq\mathrm{Pre}(p,t),\ \forall p\in P\}.
+\end{equation}
+An enabled transition may require a positive waiting
+time before its required tokens become available.
+Let $C_{p,t}(s)$ denote the deterministically selected
+tokens consumed from input place $p$.
+For unit timed input arcs, the oldest available token
+is selected according to the fixed token order.
+The time advance associated with firing $t$ is
+\begin{equation}
+\tau(s,t)=
+\max_{\substack{p\in P\\a\in C_{p,t}(s)}}R_{p,a},
+\end{equation}
+with the maximum of an empty collection taken as zero.
+The marking is updated by
+\begin{equation}
+M'=M-\mathrm{Pre}(:,t)+\mathrm{Post}(:,t).
+\end{equation}
+During the time advance, unconsumed token holding times
+are reduced by $\tau(s,t)$ and clipped at zero.
+Each newly produced token at place $p$ receives holding
+time $D(p)$. Consumed tokens are removed from the active
+token representation, and the remaining tokens preserve
+their deterministic order.
+These operations define a deterministic successor
+$F(s,t)=(M',R')$.
+
+The cumulative time after $k$ firings is
+$g_\xi(k)=\sum_{i=1}^{k}\tau(s_{i-1},t_i)$.
+A complete execution satisfies $s_L=s_G$, and its
+makespan is $g_\xi(L)$.
+If no transition is enabled before the goal is reached,
+the execution is incomplete and is not a feasible
+schedule.
+
+\begin{remark}[Scope of the timed-state representation]
+The successor $F(s,t)$ and increment $\tau(s,t)$ are
+time-homogeneous for a fixed instance. This property is
+used in the proof of state-matched suffix reuse.
+If the modeled system includes exogenous time-dependent
+events, such as machine breakdowns or time-varying resource
+availability, the state must include the additional
+information required to determine subsequent dynamics.
+\end{remark}
+
+\section{Constraint-Aware Schedule Generation}
+\label{app:schedule_decoding}
+
+\subsection{Job-Flow Masks and Firing Counts}
+\label{app:job_flow_mask}
+
+The autoregressive plan is generated before it is
+executed in the full TPN. To preserve operation precedence
+without requiring all resource interactions to be
+resolved during generation, we project the incidence
+matrices onto the job-flow places $P_J$:
+\begin{equation}
+\mathrm{Pre}_J=\mathrm{Pre}[P_J,:],\quad
+\mathrm{Post}_J=\mathrm{Post}[P_J,:].
+\end{equation}
+Let $\hat M_{J,k}$ be the abstract job-flow marking
+obtained by applying the first $k$ proposed transitions
+to $M_0[P_J]$.
+The admissible transition labels at position $k+1$ are
+\begin{equation}
+\mathcal{A}(\hat M_{J,k})=
+\{t:\hat M_{J,k}\geq\mathrm{Pre}_J(:,t)\}.
+\end{equation}
+For a selected label $\hat t_{k+1}$, the abstract marking
+is updated as
+\begin{equation}
+\hat M_{J,k+1}=\hat M_{J,k}
+-\mathrm{Pre}_J(:,\hat t_{k+1})
++\mathrm{Post}_J(:,\hat t_{k+1}).
+\end{equation}
+The LLM distribution is normalized over admissible
+labels; all other labels receive zero probability.
+The same mask is used during generation, supervised
+fine-tuning, and policy optimization.
+
+\begin{lemma}[Preservation of feasible firing prefixes]
+\label{lem:mask_preservation}
+Every feasible firing sequence of the full TPN is
+admissible under the projected job-flow mask.
+\end{lemma}
+\begin{proof}
+The initial projected marking is $M_0[P_J]$.
+If a transition is enabled in the full marking, its
+input-token requirements are also satisfied on the
+subset $P_J$. Restricting the full marking update to
+$P_J$ gives exactly the abstract marking update above.
+By induction, the projected markings agree along every
+feasible prefix, and its next transition is never
+removed by the job-flow mask.
+\end{proof}
+
+The considered job-flow nets have a level function
+$\lambda:P_J\rightarrow\mathbb{N}_0$ such that every
+transition advances exactly one job token from a
+job-flow place at level $\lambda(p)$ to a successor
+at level $\lambda(p)+1$. Reusable resource tokens
+are excluded from the level function. The level
+consistency of alternative job routes is checked
+when the net is constructed.
+
+\begin{proposition}[Fixed firing-count invariant]
+\label{prop:firing_count}
+For a level-consistent job-flow net as above, every
+firing sequence from $M_0$ to $M_G$ contains
+\begin{equation}
+L=\Phi(M_G)-\Phi(M_0),\qquad
+\Phi(M)=\sum_{p\in P_J}\lambda(p)M(p)
+\end{equation}
+transitions.
+\end{proposition}
+\begin{proof}
+Every transition transfers one job token forward by
+one level, increasing $\Phi$ by exactly one.
+Telescoping these increments from the initial marking
+to the goal marking gives the stated firing count.
+\end{proof}
+
+For a standard FJSP realization with one start and
+one completion transition per operation, the required
+count is twice the number of operation instances to
+be processed. The invariant also accommodates more
+detailed level-consistent job routes.
+It is a structural property of the considered nets,
+not an assumption that all possible timed Petri nets
+have fixed-length feasible schedules.
+
+\subsection{Goal-Reachable Marking Index}
+\label{app:goal_reachability_index}
+
+We first enumerate structurally reachable markings
+from $M_0$ by expanding all enabled transitions.
+Every directed edge $(M,t,M')$ records a marking
+transition satisfying
+$M'=M-\mathrm{Pre}(:,t)+\mathrm{Post}(:,t)$.
+Let $\mathcal{R}_M$ denote the enumerated markings.
+The goal-reachable set is
+\begin{equation}
+\mathcal{L}_G=
+\{M\in\mathcal{R}_M:M\leadsto M_G\},
+\end{equation}
+where $\leadsto$ denotes reachability in the directed
+marking graph. Reverse traversal from $M_G$ identifies
+this set without enumerating complete schedules.
+
+\begin{algorithm}[t]
+\caption{Construction of the goal-reachable marking index}
+\label{alg:goal_index}
+\begin{algorithmic}[1]
+\REQUIRE TPN $\mathcal{N}$, initial and goal markings $M_0,M_G$
+\STATE Enumerate markings reachable from $M_0$; record
+all enabled-transition edges and reverse adjacency.
+\IF{$M_G\notin\mathcal{R}_M$}
+    \STATE \textbf{return} $\varnothing$.
+\ENDIF
+\STATE Initialize $\mathcal{L}_G=\{M_G\}$ and a worklist
+containing $M_G$.
+\WHILE{the worklist is nonempty}
+    \STATE Remove a marking and inspect its incoming edges.
+    \STATE Add each previously unvisited predecessor
+    to $\mathcal{L}_G$ and the worklist.
+\ENDWHILE
+\STATE \textbf{return} $\mathcal{L}_G$.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{proposition}[Goal-reachability preservation]
+\label{prop:goal_reachability}
+Suppose the marking graph has been completely enumerated,
+the initial marking belongs to $\mathcal{L}_G$, and the
+conditions of Proposition~\ref{prop:firing_count} hold.
+If each firing selects an enabled transition whose
+successor marking belongs to $\mathcal{L}_G$, then an
+execution that continues selecting such transitions
+reaches $M_G$ in $L$ firings.
+\end{proposition}
+\begin{proof}
+Every non-goal marking in $\mathcal{L}_G$ has at least
+one outgoing edge on a path to $M_G$. Thus a legal
+goal-preserving transition exists until the goal is reached.
+The selection rule maintains membership in $\mathcal{L}_G$.
+Each firing increases $\Phi$ by one, so no infinite
+goal-preserving execution is possible. At
+$\Phi(M)=\Phi(M_G)$, a marking in $\mathcal{L}_G$ cannot
+have a nonempty continuation to $M_G$, since that would
+further increase $\Phi$. It must therefore be $M_G$.
+The firing semantics in Appendix~\ref{app:pn_preliminaries}
+permit each marking-enabled transition to execute after
+its required finite waiting time. Completion is checked
+against the full goal state, including the token clocks.
+\end{proof}
+
+The reverse traversal costs
+$O(|\mathcal{R}_M|+|E_M|)$ in marking-graph entries,
+where $E_M$ is its edge set; the cost of forward
+enumeration additionally includes enabling tests and
+marking updates. The index is constructed once per
+fixed instance and reused during decoding.
+Reachability enumeration can become expensive for
+large nets. If enumeration is capped, only explicitly
+witnessed goal-reaching continuations can be certified;
+the completeness property must not be claimed for
+unexplored markings. The static marking index is
+distinct from the trajectory tree, which contains
+only retained executed experience.
+
+\subsection{Deterministic Decoding Algorithm}
+\label{app:deterministic_decoder}
+
+Let $P_{\mathrm{rem}}$ be the remaining ordered list of
+unconsumed proposed transition labels.
+At state $s=(M,R)$, the decoder considers
+\begin{equation}
+\Gamma_G(s)=
+\{t\in\Gamma(s):M(F(s,t))\in\mathcal{L}_G\},
+\end{equation}
+where $M(F(s,t))$ denotes the successor marking.
+For each candidate, its priority is the position
+of its first remaining occurrence in $P_{\mathrm{rem}}$,
+or infinity if the candidate is absent.
+The minimum-priority candidate is fired, with a fixed
+transition-ID ordering breaking ties. If all candidates
+are absent from the remaining plan, the decoder inserts
+an eligible transition and records the insertion.
+This rule does not use a reference makespan or an
+external scheduling optimizer.
+
+\begin{algorithm}[t]
+\caption{Deterministic execution of a proposed firing order}
+\label{alg:decoder}
+\begin{algorithmic}[1]
+\REQUIRE Proposed order $\hat{\sigma}$, $s_0$, $\mathcal{L}_G$, $L$
+\STATE $s\leftarrow s_0$; initialize pending list
+$P_{\mathrm{rem}}\leftarrow\hat{\sigma}$, trajectory
+$\xi$, and insertion count $n_{\mathrm{ins}}\leftarrow0$.
+\FOR{$k=1,\ldots,L$}
+    \IF{$s=s_G$}
+        \STATE \textbf{break}
+    \ENDIF
+    \STATE Form $\Gamma_G(s)$.
+    \IF{$\Gamma_G(s)=\varnothing$}
+        \STATE \textbf{break}
+    \ENDIF
+    \STATE Select its earliest transition in $P_{\mathrm{rem}}$,
+    or the smallest-ID candidate if none is pending.
+    \IF{selected label occurs in $P_{\mathrm{rem}}$}
+        \STATE Remove its first occurrence from $P_{\mathrm{rem}}$.
+    \ELSE
+        \STATE $n_{\mathrm{ins}}\leftarrow n_{\mathrm{ins}}+1$.
+    \ENDIF
+    \STATE Fire the selected transition; append the
+    actual transition, time increment, and successor
+    state to $\xi$.
+    \STATE Update $s$.
+\ENDFOR
+\STATE \textbf{return} $\xi$, completion status, $n_{\mathrm{ins}}$,
+and makespan if completed.
+\end{algorithmic}
+\end{algorithm}
+
+For a completed candidate, independent verification
+replays its actual firing sequence from $s_0$. It checks
+transition enabling, successor markings and remaining
+times, time increments, goal attainment, and agreement
+between the recomputed and recorded makespans.
+Only verified completed trajectories enter the
+trajectory tree.
+
+For self-distillation, plans that require inserted
+transitions are excluded because part of their achieved
+execution was not proposed by the LLM. The remaining
+verified plans are ranked by their executed makespans.
+The supervision target is the original proposed order
+$\hat{\sigma}$, not the decoder-reordered firing
+sequence $\sigma$. This preserves the distinction
+between the model output and its physical execution.
+The initial replay tree is populated from verified
+initial executions, including the experience used to
+establish $q_{\theta_0}$.
+
+\section{Supplementary Details of Dynamic Replay}
+\label{app:trajectory_memory}
+
+\subsection{Incremental Tree Maintenance and Retrieval}
+\label{app:tree_replay_impl}
+
+Each node records a parent reference, the incoming
+transition and associated time increment, the complete
+timed state, elapsed time, and references to its children.
+The root corresponds to the empty firing prefix.
+The node also stores the minimum observed remaining
+execution time $D_r(v)$ and a reference to a completed
+descendant that attains this value.
+Different histories are not merged merely because
+their timed states coincide. Instead, the exact
+timed-state index records all retained nodes with
+the same state representation.
+
+When inserting a verified trajectory, RSS follows
+child references indexed by transition ID from the root.
+Existing nodes are reused; missing nodes are created
+and registered in the timed-state index.
+The recorded time increment and state along an existing
+prefix must be consistent with the deterministic TPN.
+The completed trajectory then updates the cached
+statistics along its path:
+\begin{equation}
+D_{\mathrm{new}}(v)
+=\min\{D_{\mathrm{old}}(v),C_{\max}(\xi)-g(v)\}.
+\end{equation}
+For a newly created node, the old value is taken to
+be $+\infty$. The best-suffix reference is updated
+whenever the cached value improves.
+
+\begin{algorithm}[t]
+\caption{Incremental insertion of a verified trajectory}
+\label{alg:tree_insert}
+\begin{algorithmic}[1]
+\REQUIRE Tree $\mathcal{T}$, state index $\mathcal{K}$,
+verified trajectory $\xi$
+\STATE Start at the root; record the visited path.
+\FOR{each executed transition and successor state in $\xi$}
+    \STATE Follow the matching child, or create and index
+    a new child if the edge is absent.
+    \STATE Record the visited node.
+\ENDFOR
+\STATE Mark the terminal node as completed.
+\STATE Update $D(v)$ and the best-suffix reference for
+every visited node using the completed makespan.
+\STATE \textbf{return} updated $\mathcal{T}$ and $\mathcal{K}$.
+\end{algorithmic}
+\end{algorithm}
+
+For each replay request $u_r=(v_r,m_r,b_r)$, the node ID
+must refer to an exposed, retained decision node and
+$0\leq b_r\leq B$, where $B$ is the per-round inspection
+limit. A zero budget requests no retrieval.
+The two retrieval modes use the following local records.
+
+\paragraph{Branch retrieval.}
+For the selected node $v_r$, each stored child represents
+a distinct next firing. Its record contains the transition,
+time increment, and cached remaining cost of the child.
+If $w$ is such a child, the best observed completion
+cost from the anchor through that child is
+$g(w)-g(v_r)+D_r(w)$.
+These records compare alternative continuations from
+the same prefix, not isolated causal effects of an
+individual transition.
+
+\paragraph{Timed-state retrieval.}
+The state-index lookup returns nodes from
+$\mathcal{K}_r(s(v_r))$ with different firing prefixes.
+Each record exposes its elapsed time, observed remaining
+cost, and the associated verified continuation.
+Matching both marking and remaining times ensures
+that stored suffixes can be reused under
+Proposition~\ref{prop:suffix_reuse}.
+If no eligible record exists, the retrieval result is
+empty rather than supplemented with inferred outcomes.
+
+To make the budget operational, child lists and state
+buckets support indexed access in a stable order.
+A query inspects at most $b_r$ candidate entries,
+without all-pairs trajectory comparison or a full
+tree traversal. A per-anchor retrieval cursor can
+advance between repeated requests to expose additional
+records without scanning the entire bucket.
+The budget counts inspected candidates, including
+ineligible or duplicate entries, rather than only
+the number of returned records.
+Extracting a chosen suffix requires additional
+accesses proportional to its length.
+
+With $n$ completed trajectories of lengths $L_i$,
+the number of stored tree nodes is at most
+$1+\sum_{i=1}^{n}L_i$ and decreases relative to flat
+trajectory storage by the number of shared prefix
+positions. Insertion requires $O(L_i)$ node and edge
+accesses for the new trajectory, excluding the cost
+of copying state vectors and hashing their keys.
+A bounded replay query accesses at most $b_r$ local
+candidate records after locating its anchor or
+state bucket. These are operation-count bounds, not
+claims of a particular wall-clock speedup.
+The memory can continue to grow with experience;
+the inspection limit controls retrieval independently
+of total retained trajectory count.
+
+\subsection{Validity of State-Matched Suffix Reuse}
+\label{app:suffix_reuse}
+
+\begin{proposition}[Feasibility and makespan of suffix reuse]
+\label{prop:suffix_reuse}
+Consider a fixed instance with deterministic and
+time-homogeneous TPN dynamics. Let $\xi$ be a completed
+trajectory and let $v$ be a node in the trajectory
+tree satisfying $s(v)=s_k^\xi$.
+Then the concatenated firing sequence
+\begin{equation}
+\sigma'=p(v)\oplus\sigma^\xi_{k+1:L}
+\end{equation}
+is feasible and
+\begin{equation}
+C_{\max}(\sigma')=g(v)+d_\xi(k).
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Both execution paths reach the same timed state,
+so they admit the same set of enabled transitions.
+If the remaining suffix is empty, both states
+are already the goal and the formula holds
+immediately. Otherwise, the first transition
+$t_{k+1}^\xi$ of the recorded suffix is enabled at
+$s(v)$. Firing it yields the same successor state
+and time increment as in $\xi$, by determinism
+and time homogeneity.
+
+Inductively, every subsequent transition of the
+recorded suffix is enabled and produces the same
+successor timed state and time increment as in
+the recorded execution. The concatenated sequence
+therefore reaches $s_G$ and is feasible.
+Moreover,
+\begin{align}
+C_{\max}(\sigma')
+&=g(v)+\sum_{j=k+1}^{L}\tau_j^\xi\\
+&=g(v)+d_\xi(k).
+\end{align}
+\end{proof}
+
+The proposition permits direct reuse of a recorded
+suffix without assuming that marking equality alone
+is sufficient. Constructed schedules undergo the same
+independent verification before insertion into memory.
+They are not treated as autoregressively sampled
+intentions unless the LLM itself emits their firing
+order.
+
+\section{Supplementary Details of I2E Self-Evolution}
+\label{app:i2e}
+
+\subsection{Hypothesis Construction and Validity Constraints}
+\label{app:hypothesis_candidates}
+
+A hypothesis concerns two distinguishable firing events
+competing for a reusable resource place.
+For $p\in P_R$, define the resource-acquisition labels
+\begin{equation}
+T_p=\{t\in T:\mathrm{Pre}(p,t)>0\}.
+\end{equation}
+Two transitions can support a resource-order hypothesis
+when they acquire tokens from the same resource place.
+An event $e=(t,o)$ specifies the occurrence index $o$
+of transition $t$ in the executed firing sequence,
+with indexing starting from zero.
+
+Candidate orderings are constructed by identifying
+resource-acquisition events in the retrieved alternative
+prefixes or continuations. The orientation observed
+in the better-performing execution supplies an
+initial candidate; the reverse orientation and
+previously evaluated hypotheses may also be considered.
+Each candidate is identified by the resource and ordered
+event pair. Repeated copies of the same candidate
+are consolidated before selection.
+
+The admissible choice set contains concrete ordering
+hypotheses and options for proposing a novel relation
+or abstaining. A novel relation must identify a valid
+resource place and two distinct acquisition events
+associated with that resource. Constrained label
+generation or explicit structural validation enforces
+these requirements. Abstention introduces no ordering
+preference. When both specified events occur in an
+actual firing sequence, their positions determine
+the realized order. If either is absent, the hypothesis
+is not evaluable for that execution.
+The ordering is a reasoning preference and does not
+modify the decoder's transition-enabling rules.
+
+\subsection{Hypothesis Feedback and Selection}
+\label{app:hypothesis_feedback}
+
+The two proposal channels share the scheduling
+instance, recent feedback, and retrieved evidence.
+Only the guided context includes the currently selected
+hypothesis. Each channel is assigned the same number
+of LLM-generated proposals, and both use the same
+sampling policy, grammar mask, and TPN decoder.
+This controls the explicitly supplied hypothesis
+while permitting the open channel to explore
+alternative orderings.
+
+Every round uses fixed subgroups of $K$ proposal
+slots, formed before their execution outcomes are
+observed. The bounded utility in
+Eq.~\ref{eq:execution_utility} ensures that an incomplete
+or unverified execution has lower utility than a
+verified completed schedule. The initial utility
+distribution determines the robust normalization
+scale
+\begin{equation}
+\delta_{\mathcal I}=
+\max\{\operatorname{IQR}(U_{\mathrm{init}}),\delta_{\min}\},
+\end{equation}
+where $\delta_{\min}>0$ prevents division by zero.
+The best-of-$K$ utility difference in the main text
+measures the performance of the guided proposal
+mechanism relative to the open one.
+Multiplication by the realized fulfillment rate
+attenuates feedback when the intended ordering
+is rarely executed.
+
+For each concrete hypothesis $h$, let
+$\mathcal{Z}_{r-1}(h)$ be its most recent evaluable
+round feedback values, capped by a fixed history
+window $H_{\mathrm{fb}}$. The historical score is
+\begin{equation}
+w_r(h)=
+\frac{\sum_{z\in\mathcal{Z}_{r-1}(h)}z}
+{\nu+|\mathcal{Z}_{r-1}(h)|},
+\end{equation}
+where $\nu>0$ shrinks estimates toward zero in
+the absence of sufficient observations.
+A previously untested relation, novel option, or
+abstention option starts with zero historical score.
+Selection combines this score with the LLM's
+candidate-label log-probabilities according to
+Eq.~\ref{eq:hypothesis_selection}.
+For a concrete selected hypothesis, its evaluable
+feedback is appended to the corresponding history.
+Unevaluable rounds and abstentions do not constitute
+negative evidence and do not update the feedback
+score. The history window discards the oldest score
+when its capacity is exceeded.
+
+Positive and negative feedback provide support for
+and evidence against the evaluated relation, respectively;
+the smoothed score depends on the complete recent history. This empirical
+update is not a proof that the ordering is globally
+optimal or that a single firing causes the entire
+makespan difference. It estimates the effectiveness
+of the supplied hypothesis as proposal guidance
+under the current scheduling context.
+
+\subsection{Intention-Level Policy Optimization}
+\label{app:intention_rl}
+
+The optimization unit is the complete original
+proposal $\hat{\sigma}$ emitted by the LLM.
+For every sampled plan, RSS retains its instance and
+generation context, emitted transition labels,
+sampling temperature, job-flow masks, behavior-policy
+log-probability, and verified execution outcome.
+The conditional policy in Eq.~\ref{eq:plan_probability}
+extends naturally to the context-conditioned
+distribution $q_\theta(\hat{\sigma}\mid\mathcal I,c)$.
+Its log-probability is the sum of the masked conditional
+log-probabilities of the originally emitted labels.
+The original context and the same mask and sampling
+temperature are used when reconstructing this
+probability for policy learning.
+
+Proposals sampled within one round and one channel
+form a comparison group. Its fixed subgroups are
+determined by proposal slots, not by ranking makespans
+after execution. This maintains comparable generation
+conditions and prevents selective regrouping on the
+basis of the observed utilities.
+Failed but validly sampled proposals receive utility
+zero and remain in their assigned group.
+If a sampling record cannot be reconstructed, the
+affected comparison group is excluded rather than
+substituting an artificial likelihood.
+
+\begin{proposition}[Group-relative advantage at the sampling policy]
+\label{prop:group_advantage}
+Consider a fixed instance and generation context.
+Let a group of size $n>1$ consist of independent
+samples from $q_\theta$, partitioned into fixed
+subgroups of size $K>1$, with $K$ dividing $n$.
+Suppose that each proposal has utility $U_i$
+determined by its execution.
+At the sampling policy, the expected score-function
+update using Eq.~\ref{eq:i2e_advantage} equals the
+gradient of
+\begin{equation}
+J(\theta)=
+\frac{1}{2}\mathbb{E}[U]
++
+\frac{1}{2}\mathbb{E}\!\left[\max_{1\leq i\leq K}U_i\right],
+\end{equation}
+before the effects of clipping and regularization.
+\end{proposition}
+
+\begin{proof}
+For the mean-utility objective, the leave-one-out
+average of the other samples is independent of
+the current sample under the fixed context.
+Its expected product with
+$\nabla_\theta\log q_\theta(\hat{\sigma}_i)$
+is zero by the score-function identity.
+Consequently, the first component of the advantage
+gives the gradient of the mean utility.
+
+For a subgroup, let
+$M_{-i}=\max_{j\in S_i\setminus\{i\}}U_j$.
+The score-function gradient of its expected maximum
+is
+\begin{equation}
+\sum_{i\in S_i}\mathbb{E}
+\left[
+\max(U_i,M_{-i})
+\nabla_\theta\log q_\theta(\hat{\sigma}_i)
+\right].
+\end{equation}
+Since $M_{-i}$ is independent of sample $i$, it
+can be subtracted as a baseline without changing
+this expectation. Using
+$\max(U_i,M_{-i})-M_{-i}=[U_i-M_{-i}]_+$
+gives the second advantage component.
+Multiplying that component by $K$ compensates
+for averaging the update over the $K$ subgroup
+members. Averaging across the pre-assigned
+subgroups and combining the two objectives with
+equal weights gives Eq.~\ref{eq:i2e_advantage}.
+\end{proof}
+
+The behavior policy is held fixed within each
+sampling block. The likelihood ratio in the
+main text compares the current model with that
+behavior policy on the same complete proposed
+order. The policy-deviation regularizer can be
+written as
+\begin{equation}
+\mathcal{R}_{\mathrm{KL}}
+=
+\mathbb{E}_{c}
+\left[
+D_{\mathrm{KL}}
+\left(q_{\theta_{\mathrm{old}}}(\cdot\mid\mathcal I,c)
+\,\|\,q_\theta(\cdot\mid\mathcal I,c)\right)
+\right].
+\end{equation}
+It is estimated using behavior-policy samples
+and their log-probability ratios.
+Together with clipping, this limits policy changes
+between sampling and optimization.
+The derivation in Proposition~\ref{prop:group_advantage}
+concerns the sampling-policy gradient; it does not
+assert an unbiased gradient for the clipped objective
+away from that policy.
+
+Verified complete executions generated by the model
+are inserted into the trajectory tree. Independently
+constructed suffix-reuse candidates are verified and
+can be inserted under a separately accounted evaluation
+budget, but they are excluded from the paired proposal
+comparison and likelihood-ratio training unless the
+LLM actually sampled their original plans.
+The incumbent is the lowest-makespan verified schedule
+observed so far. Retaining this incumbent does not imply
+monotonic improvement of every subsequently sampled
+schedule or of the policy's expected utility.
+
+\section{Prompt Templates}
+\label{app:prompts}
+
+This section presents the prompt templates used in
+different stages of RSS. The placeholders enclosed in
+braces are populated with instance-specific information,
+retained experience, and scheduling feedback during
+execution. Structured transition-label generation and
+query validation are enforced by the corresponding
+interfaces rather than relying solely on instructions
+in the prompts.
+
+\subsection{Initial Schedule Generation}
+\label{app:prompt_initial_schedule}
+
+The initial plan-generation prompt specifies the
+scheduling instance and the transition-label vocabulary.
+The job-flow mask restricts the label choices during
+autoregressive generation.
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{System Prompt: Initial Schedule Generation}}
+]
+You schedule jobs on a timed Petri net.
+Propose a complete firing order that aims to minimize
+makespan. Use only the supplied transition labels.
+Follow the job-flow constraints and do not add
+explanatory text to the firing sequence.
+\end{lstlisting}
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{User Prompt: Initial Schedule Generation}}
+]
+Scheduling instance:
+{instance_description}
+
+Transition catalog:
+{transition_catalog}
+
+Required number of firings:
+{L}
+
+Generate exactly {L} transition labels in the
+proposed firing order.
+\end{lstlisting}
+
+\subsection{Agent-Directed Replay Requests}
+\label{app:prompt_replay}
+
+The replay request is generated using a system prompt
+that defines the available retrieval modes and a user
+prompt that supplies the current scheduling context.
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{System Prompt: Dynamic Replay}}
+]
+You are a scheduling agent responsible for retrieving
+relevant historical execution experience.
+
+Select a decision node, a retrieval mode, and an
+inspection budget according to the current scheduling
+feedback.
+
+Available retrieval modes:
+
+1. branch:
+   Examine alternative firing decisions following
+   a common execution prefix.
+
+2. state:
+   Examine different execution histories reaching
+   an identical timed state.
+
+Select only valid node identifiers and respect the
+specified retrieval budget. A budget of zero
+requests no retrieval.
+
+Return exactly one JSON object with the fields
+"node_id", "mode", and "budget". For example:
+{
+    "node_id": "v17",
+    "mode": "state",
+    "budget": 4
+}
+Choose values valid for the supplied context.
+\end{lstlisting}
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{User Prompt: Dynamic Replay}}
+]
+Recent scheduling feedback:
+{feedback}
+
+Incumbent trajectory summary:
+{incumbent_summary}
+
+Available decision nodes:
+{node_candidates}
+
+Maximum retrieval budget:
+{budget_limit}
+
+Determine which historical execution experience
+should be retrieved to support subsequent
+scheduling reasoning.
+
+Return the structured replay request.
+\end{lstlisting}
+
+\subsection{Scheduling Hypothesis Formulation and Refinement}
+\label{app:prompt_hypothesis}
+
+The candidate-selection prompt presents evidence-derived
+ordering preferences, together with novel and abstention
+options. The LLM scores the available option labels;
+historical feedback adjusts these probabilities outside
+the prompt according to Eq.~\ref{eq:hypothesis_selection}.
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{System Prompt: Hypothesis Selection}}
+]
+You examine verified scheduling experience from a
+timed Petri net. Select a testable ordering
+hypothesis about events competing for a shared
+resource. A hypothesis is a preference to be
+evaluated through execution, not a hard constraint.
+
+Consider the retrieved evidence and previous
+execution feedback. Retain a useful ordering,
+select an alternative, propose a novel relation,
+or abstain when the evidence is insufficient.
+
+Return exactly one available option label.
+\end{lstlisting}
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{User Prompt: Hypothesis Selection}}
+]
+Scheduling instance:
+{instance_description}
+
+Retrieved scheduling evidence:
+{replay_evidence}
+
+Previous hypothesis and execution feedback:
+{hypothesis_feedback}
+
+Admissible hypothesis options:
+{hypothesis_options}
+
+Select one option to evaluate in the next round.
+\end{lstlisting}
+
+When the novel option is selected, a separate
+structured request supplies the allowable resource
+places and acquisition-event labels.
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{System Prompt: Novel Ordering Hypothesis}}
+]
+Propose one testable resource-order relation.
+Select a shared resource and two distinct events
+that acquire that resource. Predict that the
+first event should precede the second.
+
+Use only resource and event references supplied
+in the legal domain. Return the selected labels
+in the prescribed order, without additional text.
+\end{lstlisting}
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{User Prompt: Novel Ordering Hypothesis}}
+]
+Scheduling instance:
+{instance_description}
+
+Relevant trajectory evidence:
+{replay_evidence}
+
+Legal resources and acquisition events:
+{legal_event_domain}
+
+Return the resource label, the earlier event label,
+and the later event label, in that order.
+\end{lstlisting}
+
+For a previously evaluated relation, the next
+round supplies its realized fulfillment, comparative
+utility, and available counterevidence through
+\texttt{hypothesis\_feedback}. A separate subjective
+judge is not required for computing these quantities.
+
+\subsection{Guided and Open Schedule Proposals}
+\label{app:prompt_schedule_proposals}
+
+Both proposal channels use the following shared
+system prompt and user template. The only difference
+is the content of the guidance block, which is
+populated with the selected hypothesis for the guided
+channel and left empty for the open channel. This
+keeps the retrieved experience and general feedback
+identical between the two channels.
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{System Prompt: Schedule Proposal}}
+]
+You schedule jobs on a timed Petri net.
+Generate a complete firing order that aims to
+minimize makespan. Use the supplied scheduling
+experience to improve subsequent proposals.
+Any ordering hypothesis is a soft preference,
+not an additional hard transition constraint.
+Use only valid transition labels and return
+exactly the required number of firings.
+\end{lstlisting}
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{Shared User Prompt: Schedule Proposal}}
+]
+Scheduling instance:
+{instance_description}
+
+Transition catalog:
+{transition_catalog}
+
+Recent execution feedback:
+{feedback}
+
+Retrieved trajectory evidence:
+{replay_evidence}
+
+Reusable feasible continuations:
+{reusable_suffixes}
+
+{guidance_block}
+
+Generate exactly {L} transition labels in the
+proposed firing order. Return the sequence only.
+\end{lstlisting}
+
+\begin{lstlisting}[
+    style=rssprompt,
+    title={\textbf{Guided Channel: Guidance Block}}
+]
+Scheduling hypothesis to evaluate:
+{selected_hypothesis}
+
+Consider this ordering preference when generating
+the proposal. It is not a mandatory constraint;
+deviations are permitted and the actual relation
+will be checked after execution.
+\end{lstlisting}
+
+For the open channel, \texttt{guidance\_block} is
+empty. When the LLM abstains, the guided channel
+also receives no explicit hypothesis and no
+hypothesis-evaluation score is assigned.
+

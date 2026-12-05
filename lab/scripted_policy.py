@@ -55,6 +55,17 @@ class ScriptedPolicy(nn.Module):
         noise = torch.rand(int(n), generator=g) * 0.5
         return torch.softmax(self.bias[:int(n)] + noise, dim=0)
 
+    def choice_distribution(self, prompt_ids, allowed, n_trans, temperature: float = 0.9,
+                            label_ids=None):
+        """The same softmax the sampler uses, normalised over the offered options only."""
+        text = bytes([int(x) & 0xFF for x in prompt_ids]).decode("utf-8", "ignore")
+        opts = [int(x) for x in allowed]
+        if not opts:
+            return []
+        probs = self._probs(text, max(opts + [0]) + 1)
+        w = torch.tensor([float(probs[o].detach()) for o in opts])
+        return [float(x) for x in (w / w.sum()).tolist()]
+
     # ------------------------------------------------------------- sampling
     def sample_schedule_batch(self, prompts, allowed, n_steps: int, n_trans: int,
                               temperature: float = 0.9, label_ids=None,
@@ -69,7 +80,7 @@ class ScriptedPolicy(nn.Module):
                 if not opts:
                     break
                 probs = self._probs(f"{text}|{step}", max(opts + [0]) + 1)
-                weights = torch.tensor([float(probs[o]) for o in opts])
+                weights = torch.tensor([float(probs[o].detach()) for o in opts])
                 pick = opts[int(torch.multinomial(weights / weights.sum(), 1).item())]
                 plan.append(pick)
             rows.append({"prompt_ids": list(ids), "label_ids": list(plan),
@@ -100,6 +111,12 @@ class ScriptedPolicy(nn.Module):
                        f"PLAN: keep the measured cut point and write complete orders\n"
                        f"FALSIFY: every new order slower than the incumbent")
         return out
+
+    def reset_optimizer(self, lr: float = None) -> dict:
+        """Fresh SGD over the bias, matching the real policy's post-SFT reset."""
+        lr = float(lr if lr is not None else self.opt.param_groups[0]["lr"])
+        self.opt = torch.optim.SGD([self.bias], lr=lr)
+        return {"reset": True, "lr": lr, "params": 1}
 
     def save(self, path: str, extra: dict = None) -> None:
         raise AssertionError("RSS never writes weight files")

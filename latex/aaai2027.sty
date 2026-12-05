@@ -1,0 +1,42 @@
+%% aaai2027.sty -- PLACEHOLDER, replace with the official AAAI-27 author kit file.
+%%
+%% This is a minimal stand-in so that the layout of this project is complete and the
+%% document builds before the real kit is dropped in.  It does NOT reproduce AAAI's
+%% layout, headers or camera-ready requirements.  The genuine aaai2027.sty ships with
+%% the AAAI-27 author kit; copy that file over this one, then rebuild.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{aaai2027}[2026/12/04 placeholder for the AAAI-27 author kit]
+
+\newif\if@aaaisubmission
+\@aaaisubmissionfalse
+\DeclareOption{submission}{\@aaaisubmissiontrue}
+\ProcessOptions\relax
+
+\IfFileExists{times.sty}{\RequirePackage{times}}{}
+\RequirePackage{latexsym}
+
+\setlength{\textwidth}{7.0in}
+\setlength{\textheight}{9.0in}
+\setlength{\oddsidemargin}{-0.25in}
+\setlength{\evensidemargin}{-0.25in}
+\setlength{\topmargin}{-0.5in}
+\setlength{\columnsep}{0.25in}
+\setlength{\parindent}{0.25in}
+
+\def\@affiliations{}
+\newcommand{\affiliations}[1]{\def\@affiliations{#1}}
+
+\renewcommand{\maketitle}{%
+  \begin{center}%
+    {\Large\bfseries \@title \par}%
+    \vspace{1em}%
+    {\large \@author \par}%
+    \vspace{0.5em}%
+    {\normalsize \@affiliations \par}%
+  \end{center}%
+  \vspace{1em}%
+}
+
+\if@aaaisubmission
+  \AtBeginDocument{\pagestyle{plain}}
+\fi

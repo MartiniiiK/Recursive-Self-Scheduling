@@ -64,13 +64,15 @@ class ObservedGraph:
         self.best_route: Optional[str] = None
 
     def _intern(self, key, depth):
-        if key in self.ids:
-            node = self.ids[key]
-            if self.depth[node] != depth:
-                raise ValueError("State occurs at different firing depths")
-            return node
+        # A flexible route can reach the same physical state after a different
+        # number of firings, so the node identity carries the depth.  On a
+        # fixed-route net a state has exactly one depth and this is the same
+        # partition as keying on the state alone.
+        node_key = (key, int(depth))
+        if node_key in self.ids:
+            return self.ids[node_key]
         node = len(self.states)
-        self.ids[key] = node
+        self.ids[node_key] = node
         self.states.append(key)
         self.outgoing.append({})
         self.depth.append(depth)
@@ -88,7 +90,10 @@ class ObservedGraph:
             raise ValueError("Incomplete per-firing evidence")
         src = self.root
         arrival = 0.
-        self.sources.setdefault(self.root, {})[trace.trace_id] = (0.0, 0)
+        # Collect first, commit after the cost check: a trace that is rejected
+        # must leave no half-registered state behind, otherwise a later menu
+        # build sees a source entry whose route was never stored.
+        pending = {self.root: (0.0, 0)}
         for i, (act, m, r, dt) in enumerate(zip(trace.actions, trace.states, trace.rs, trace.deltas)):
             dest = self._intern(state_key(m, r), i + 1)
             dt = float(dt)
@@ -104,10 +109,12 @@ class ObservedGraph:
                 raise ValueError(f"Inconsistent observed successor for {trace.trace_id} step {i}")
             arrival += dt
             src = dest
-            self.sources.setdefault(src, {})[trace.trace_id] = (arrival, i + 1)
+            pending[src] = (arrival, i + 1)
             self.arrivals[src] = min(self.arrivals.get(src, math.inf), arrival)
         if not math.isclose(arrival, trace.J, abs_tol=1e-6):
             raise ValueError("Trace cost mismatch")
+        for node, fact in pending.items():
+            self.sources.setdefault(node, {})[trace.trace_id] = fact
         self.goals.add(src)
         self.routes[trace.trace_id] = {"actions": [int(t) for t in trace.actions],
                                        "deltas": [float(x) for x in trace.deltas],

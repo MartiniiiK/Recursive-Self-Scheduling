@@ -33,6 +33,55 @@ GROUP_SIZE = 8            # draws per comparison group (one micro-round, one lan
 SUBGROUP_SIZE = 4         # fixed by pre-drawn slot, inside a group
 
 
+def forward_kl_per_token(old, new) -> float:
+    """Mean over plans of the per-token forward KL ``KL(p_old || p_new)``.
+
+    Both arguments are :meth:`masked_distributions` output: per plan, per step, the masked
+    support and the log-probabilities over it.  Forward KL cannot be read off the
+    log-probability of the sampled token: a step may leave that token's probability alone
+    while moving mass to another candidate.
+
+    A step whose support changed is skipped rather than compared on an intersection, since
+    the two distributions would then be defined on different objects.  Plans where nothing
+    could be compared are dropped; ``nan`` means the check found no usable pair.
+    """
+    total, plans = 0.0, 0
+    for o_steps, n_steps in zip(old, new):
+        k = min(len(o_steps), len(n_steps))
+        if k <= 0:
+            continue
+        acc, used = 0.0, 0
+        for (keep_o, lp_o), (keep_n, lp_n) in zip(o_steps[:k], n_steps[:k]):
+            if list(keep_o) != list(keep_n):
+                continue
+            acc += float((lp_o.exp() * (lp_o - lp_n)).sum())
+            used += 1
+        if used:
+            total += acc / used
+            plans += 1
+    return (total / plans) if plans else float("nan")
+
+
+def _cpu_snapshot(policy):
+    """LoRA weights and AdamW state on CPU, so a rejected step can be undone exactly."""
+    import copy
+
+    w = {k: v.detach().to("cpu", copy=True)
+         for k, v in policy.model.state_dict().items() if "lora_" in k}
+    return w, copy.deepcopy(policy.opt.state_dict())
+
+
+def _cpu_restore(policy, snap) -> None:
+    import torch
+
+    w, o = snap
+    with torch.no_grad():
+        sd = policy.model.state_dict()
+        for k, v in w.items():
+            sd[k].copy_(v.to(sd[k].device, sd[k].dtype))
+    policy.opt.load_state_dict(o)
+
+
 def utility(J: Optional[float], sigma: float) -> float:
     """``-J / sigma``; a missing makespan cannot be scored and is excluded upstream."""
     if J is None:
@@ -235,7 +284,11 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     label_ids: Optional[Sequence[int]] = None,
                     kl_mode: str = "v1",
                     ref_logq: Optional[Sequence[float]] = None,
-                    kl_seed: int = 0) -> dict:
+                    kl_seed: int = 0,
+                    denom_mode: str = "behaviour",
+                    update_mode: str = "pg",
+                    target_kl_per_token: Optional[float] = None,
+                    max_shrinks: int = 2) -> dict:
     """One optimisation of the plan block.
 
     Two things changed relative to v1, both of which alter the actual gradient:
@@ -253,11 +306,25 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     An out-of-memory failure is handled by discarding the gradients accumulated so far and
     restarting the whole block with half the chunk size: a chunk that died inside ``backward``
     cannot be assumed to have contributed nothing.
+
+    ``denom_mode`` decides what the importance ratio is measured against.  The recorded
+    behaviour log-probability (``row.logq_old``) is the correct denominator because it is the
+    law that produced the plan.  ``"live"`` reproduces the archived behaviour, which took the
+    denominator from the *same* forward pass, so ``ratio = exp(lp - lp) = 1`` identically, the
+    clip window was never entered, and the objective degenerated into a REINFORCE step with a
+    group-relative baseline.  That was invisible in the logs because ``clip_frac`` was
+    structurally zero; ``tools/check_plan_step.py`` is the regression test for it.
     """
     import torch
 
+    if denom_mode not in ("behaviour", "live"):
+        raise ValueError(f"denom_mode must be 'behaviour' or 'live', got {denom_mode!r}")
+    if update_mode not in ("pg", "ppo"):
+        raise ValueError(f"update_mode must be 'pg' or 'ppo', got {update_mode!r}")
+
     stats = {"updated": False, "reason": "", "samples": len(block.rows),
-             "groups": len(block.groups), "kl_mode": kl_mode}
+             "groups": len(block.groups), "kl_mode": kl_mode,
+             "denom_mode": denom_mode, "update_mode": update_mode}
     rows = [r for r in block.rows if r.J is not None]
     if not rows:
         stats["reason"] = "no scored plan in the block"
@@ -311,15 +378,30 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                             batch_size=len(chunk), label_ids=label_ids)
             pgs, kls, clips = [], [], []
             for i, r, lp_i in zip(part, chunk, lp):
+                live = float(lp_i.detach())
+                n_tok = max(1, len(r.label_ids))
                 if state["denom"][i] is None:
-                    d = float(lp_i.detach())
-                    state["denom"][i] = d
-                    n_tok = max(1, len(r.label_ids))
-                    state["audit"]["abs"].append(abs(d - r.logq_old) / n_tok)
-                    state["audit"]["signed"].append((d - r.logq_old) / n_tok)
-                    state["audit"]["total"].append(abs(d - r.logq_old))
-                ratio = torch.exp(lp_i - state["denom"][i])
+                    # The denominator is the law that produced the plan.  Taking it from
+                    # this pass would make every ratio exactly one, which disables the
+                    # clip and turns the objective into plain REINFORCE.
+                    state["denom"][i] = (float(r.logq_old) if denom_mode == "behaviour"
+                                         else live)
+                    # The audit is about the *pass* against the recorded law, so it stays
+                    # the same quantity whichever denominator is used; otherwise it would
+                    # be zero by construction in one of the two modes and could never gate.
+                    state["audit"]["abs"].append(abs(live - r.logq_old) / n_tok)
+                    state["audit"]["signed"].append((live - r.logq_old) / n_tok)
+                    state["audit"]["total"].append(abs(live - r.logq_old))
                 a = float(r.advantage)
+                if update_mode == "pg":
+                    # One on-policy gradient evaluated at the behaviour policy.  The PPO
+                    # ratio is identically one at that point, so the clipped objective
+                    # reduces to ``-A * log p`` exactly; writing it this way drops the
+                    # ratio (and the clip derived from it) instead of faking a window that
+                    # nothing can fall outside of.
+                    pgs.append(-(a * lp_i))
+                    continue
+                ratio = torch.exp(lp_i - state["denom"][i])
                 pgs.append(-torch.min(ratio * a, torch.clamp(ratio, 1 - clip, 1 + clip) * a))
                 clips.append(((ratio - 1).abs() > clip).float())
                 if i in kl_set:
@@ -342,7 +424,14 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
             with torch.no_grad():
                 state["agg"]["pg"] += float(pg.detach())
                 state["agg"]["kl"] += float(kl.detach())
-                state["agg"]["clip"] += float(torch.stack(clips).mean())
+                # A count, not a mean: averaging per-chunk fractions would weight a
+                # short final chunk as much as a full one, and summing them (the archived
+                # behaviour) produced numbers above one that read like a fraction.
+                # ``pg`` mode has no ratio, so there is nothing to clip and the count
+                # stays empty.
+                if clips:
+                    state["agg"]["clip"] += float(torch.stack(clips).sum())
+                state["agg"]["rows"] += float(len(chunk))
                 state["agg"]["tokens"] += sum(len(x.label_ids) for x in chunk)
             pos += len(part)
 
@@ -350,7 +439,8 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     while True:
         state = {"denom": [None] * n_rows,
                  "audit": {"abs": [], "signed": [], "total": []},
-                 "agg": {"pg": 0.0, "kl": 0.0, "clip": 0.0, "tokens": 0}}
+                 "agg": {"pg": 0.0, "kl": 0.0, "clip": 0.0, "rows": 0.0,
+                         "tokens": 0}}
         if hasattr(policy, "opt"):
             policy.opt.zero_grad(set_to_none=True)
         try:
@@ -394,9 +484,54 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     if hasattr(policy, "opt"):
         gn = torch.nn.utils.clip_grad_norm_(
             [p for p in policy.model.parameters() if p.requires_grad], float(grad_clip))
-        policy.opt.step()
         stats["grad_norm"] = float(gn)
-    stats.update(updated=True, pg_loss=agg["pg"], kl=agg["kl"], clip_frac=agg["clip"],
+        if (update_mode == "pg" and target_kl_per_token is not None
+                and hasattr(policy, "masked_distributions")):
+            # Acceptance instead of a KL penalty: take the step, measure how far the label
+            # distribution moved on the same prefixes, and keep the step only if it stayed
+            # inside the budget.  A rejected step is undone together with the optimiser
+            # state, so the retry starts from exactly the same weights and moments.
+            budget = float(target_kl_per_token)
+            probes = ([r.prompt_ids for r in rows], [r.label_ids for r in rows])
+            temp = float(rows[0].temperature)
+            pbatch = max(1, min(int(batch_size), 8))
+            old = policy.masked_distributions(probes[0], probes[1], allowed, n_trans,
+                                              temperature=temp, batch_size=pbatch,
+                                              label_ids=label_ids)
+            base_lr = (float(lr) if lr is not None
+                       else float(policy.opt.param_groups[0]["lr"]))
+            snap = _cpu_snapshot(policy)
+            attempts, accepted = [], False
+            for k in range(int(max(1, max_shrinks)) + 1):
+                eff = base_lr / (2 ** k)
+                for grp in policy.opt.param_groups:
+                    grp["lr"] = eff
+                policy.opt.step()
+                new = policy.masked_distributions(probes[0], probes[1], allowed, n_trans,
+                                                  temperature=temp, batch_size=pbatch,
+                                                  label_ids=label_ids)
+                kl = forward_kl_per_token(old, new)
+                good = bool(np.isfinite(kl)) and kl <= budget
+                attempts.append({"attempt": int(k), "lr": float(eff),
+                                 "kl_per_token": (None if not np.isfinite(kl)
+                                                  else float(kl)),
+                                 "accepted": bool(good)})
+                if good:
+                    accepted = True
+                    break
+                _cpu_restore(policy, snap)
+            stats["attempts"] = attempts
+            stats["target_kl_per_token"] = budget
+            stats["lr_effective"] = attempts[-1]["lr"]
+            stats["post_kl_per_token"] = attempts[-1]["kl_per_token"]
+            if not accepted:
+                stats["reason"] = (f"every step exceeded {budget:g} nats/token "
+                                   f"(last {attempts[-1]['kl_per_token']})")
+                return stats
+        else:
+            policy.opt.step()
+    stats.update(updated=True, pg_loss=agg["pg"], kl=agg["kl"],
+                 clip_frac=(agg["clip"] / max(1.0, agg["rows"])),
                  tokens=agg["tokens"], chunk_size=int(attempt),
                  advantage_abs=float(np.mean([abs(r.advantage) for r in rows])),
                  advantage_max=float(np.max([abs(r.advantage) for r in rows])),

@@ -12,9 +12,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.environ.get("RSS_ENV", os.path.join(_HERE, "env"))
-PNF = os.environ.get("RSS_PNFILES", os.path.join(SRC, "PNfiles"))
+SRC = "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL/LlamawithLora"
+PNF = "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles"
 MODELS = os.path.join(SRC, "summary/Training_result_03/Models")
 
 if SRC not in sys.path:

@@ -1,0 +1,33 @@
+\begin{abstract}
+The flexible job-shop scheduling problem (FJSP) requires
+schedulers to construct high-quality solutions while adapting
+their decision logic to evolving production conditions.
+However, conventional scheduling feedback evaluates solution
+quality without necessarily revealing how the underlying
+scheduling decisions should be improved.
+We propose RSS, a recursive self-scheduling framework
+that turns accumulated scheduling experience into a source
+of continual policy improvement.
+RSS first employs trajectory-level self-distillation to
+equip a foundation large language model with initial
+scheduling knowledge through supervised fine-tuning.
+By exploiting the reachability structure of timed Petri nets,
+RSS incrementally constructs a trajectory tree, enabling
+the LLM to selectively retrieve relevant scheduling
+experience and reuse feasible execution segments according
+to its evolving reasoning needs.
+Furthermore, an intention-to-execution self-evolution
+mechanism derives coordinated resource-order intentions
+from historical experience and tests their effectiveness
+through guided and open schedule proposals, coupling
+intention refinement with policy
+optimization.
+% TODO: Verify the following existing result statement after
+% rerunning the revised RSS design; no new results are asserted here.
+Experiments on FJSP benchmarks demonstrate that RSS
+outperforms representative scheduling methods in terms of
+makespan and progressively improves its scheduling
+capabilities through successive rounds of self-evolution.
+The source code is provided via the anonymous repository:~
+\url{https://github.com/MartiniiiK/Recursive-Self-Scheduling}.
+\end{abstract}

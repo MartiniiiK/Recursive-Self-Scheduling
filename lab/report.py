@@ -1017,6 +1017,72 @@ def write_agent_report(runner) -> None:
         pass
 
 
+def intention_report(runner) -> str:
+    """The two tables §3.3 has to be able to show.
+
+    The first is what each round measured: which relation set was applied, how many
+    proposals stood on each side, and the contrast.  The second is what the system now
+    believes about each relation -- the appendix table that turns "the intention evolves"
+    into numbers a reader can check.
+    """
+    con = runner.store.con
+    try:
+        rounds = list(con.execute(
+            "select round_id, kind, hid, n_relations, guided, open, subgroups, delta, "
+            "applicable, fulfilled, f, f_old, z, evaluable, applied, updated, reason "
+            "from intention_round order by round_id"))
+        rels = list(con.execute(
+            "select key, alpha, beta, n_applicable, score, mean, last_round "
+            "from relation_stat order by n_applicable desc, score desc"))
+    except Exception:
+        return ""
+    if not rounds:
+        return ""
+
+    def num(x, nd=3):
+        return "-" if x is None else f"{float(x):+.{nd}f}"
+
+    evaluable = [r for r in rounds if r[13]]
+    applied = [r for r in rounds if r[14]]
+    L = ["## 意图与执行：每轮", ""]
+    L.append(f"- 本轮意图被实际注入的轮次：**{len(applied)}/{len(rounds)}**；"
+             f"可评估（两通道都有对照且关系适用）：**{len(evaluable)}**；"
+             f"关系后验更新过的轮次：{sum(int(r[15] or 0) > 0 for r in rounds)}")
+    if evaluable:
+        ds = [float(r[7]) for r in evaluable if r[7] is not None]
+        if ds:
+            L.append(f"- 可评估轮次的 Δ 均值 {sum(ds) / len(ds):+.4f}"
+                     f"（正值表示引导组的最高 U 更高），范围 "
+                     f"{min(ds):+.4f}…{max(ds):+.4f}")
+    L.append("")
+    L.append("| 轮 | 类型 | 意图 | 引导/开放提案 | 子组 | Δ（U 单位） | 兑现/适用 | f"
+             " | f（旧分母） | z | 可评估 | 后验更新 | 说明 |")
+    L.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---|")
+    for r in rounds:
+        L.append(f"| {r[0]} | {r[1]} | `{str(r[2])[:34] or '-'}` | {r[4]}/{r[5]} | {r[6]} | "
+                 f"{num(r[7], 4)} | {r[9]}/{r[8]} | "
+                 f"{'-' if r[10] is None else f'{float(r[10]):.3f}'} | "
+                 f"{'-' if r[11] is None else f'{float(r[11]):.3f}'} | "
+                 f"{num(r[12])} | {'是' if r[13] else '否'} | {r[15]} | {r[16] or '-'} |")
+    L.append("")
+
+    L.append("## 关系后验（系统现在相信什么）")
+    L.append("")
+    L.append("| 关系 | α | β | 观测轮数 | 后验均值 α/(α+β) | w = log(α/β) | 最近轮 |")
+    L.append("|---|---:|---:|---:|---:|---:|---:|")
+    for k, a, b, n, sc, mean, last in rels:
+        L.append(f"| `{k}` | {float(a):.2f} | {float(b):.2f} | {int(n)} | "
+                 f"{float(mean):.3f} | {float(sc):+.3f} | {int(last)} |")
+    if not rels:
+        L.append("| - | - | - | 0 | - | - | - |")
+    L.append("")
+    L.append("栏位约定：Δ 是两通道最高执行效用的差（`U = 1 + W/(W+C_max)`，本身落在 "
+             "[1,2]，故不另做缩放）；f 只在两个事件都出现的执行上计分母，旧分母连同未出现"
+             "的执行一起算，两列并列即可看出修正量；z 只作审计，不进入任何更新。")
+    L.append("")
+    return "\n".join(L)
+
+
 def write_agent_report_v2(runner) -> None:
     """Report for ``agent_proposal/v2``: what improved, where it came from, what trained.
 
@@ -1048,8 +1114,34 @@ def write_agent_report_v2(runner) -> None:
     L: List[str] = ["# RSS：递归自调度（生成 / 组合，来源与证据）", ""]
     L.append(f"- 协议：`{getattr(runner.cfg, 'protocol', 'agent_proposal/v2')}`；"
              f"实例 `{runner.net.name}`（H={runner.net.H}，{runner.net.n_t} 个变迁）")
+    # The arm belongs in the header: two runs of the same protocol on the same instance
+    # are different experiments if the replay backend differs, and a report that omits it
+    # invites comparing them.
+    arm = getattr(runner, "replay_backend", None)
+    if arm:
+        note = {"routes": "轮次区间目录 + 交汇点组合检索（已发表结果所用的臂）",
+                "tree": "可寻址前缀树 + 模型自选后缀复用",
+                "none": "不检索历史（对照臂）"}.get(str(arm), "")
+        L.append(f"- 回放臂：**`--replay {arm}`**{('（' + note + '）') if note else ''}")
+        stats = (runner.summary() or {}).get("replay_stats") or {}
+        if stats:
+            L.append(f"- 回放计数：查询 {stats.get('queries', 0)} 次，展示 "
+                     f"{stats.get('records_shown', 0)} 条 / 扫描 "
+                     f"{stats.get('records_inspected', 0)} 条；模板选中 "
+                     f"{stats.get('templates_selected', 0)} 个，执行后核验成立 "
+                     f"{stats.get('reuse_verified', 0)} 个、不成立 "
+                     f"{stats.get('reuse_failed', 0)} 个（跨前缀成立 "
+                     f"{stats.get('cross_prefix_verified', 0)} 个）")
     L.append(f"- 种子：{runner.cfg.seed}（OS 抽取，已写入 `seed.json`）；"
              f"起跑适配器 sha256：`{_init_sha(runner)}`")
+    if str(getattr(runner.cfg, "intention", "off")) == "on":
+        L.append(f"- 意图臂：**`--intention on`**（B_h {runner.cfg.relation_budget}，"
+                 f"|H_r| {runner.cfg.candidate_sets}，H_fb {runner.cfg.fb_window}，"
+                 f"ν {runner.cfg.fb_prior}，K {runner.cfg.subgroup_size}，"
+                 f"引导通道上限 {runner.cfg.guided_slots}；两通道提案数相等，"
+                 f"否则两次取最大值的比较会被样本数本身抬高）")
+    else:
+        L.append("- 意图臂：`--intention off`（单通道，与已发表结果同一路径）")
     chain = " → ".join([_fmt(B0)] + [f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）"
                                      for x in records])
     L.append(f"- 交付：B0 {chain}；最终 **{_fmt(final)}**，严格下降 {len(records)} 次")
@@ -1119,6 +1211,8 @@ def write_agent_report_v2(runner) -> None:
                  f"{(th.get('plan') or '-')[:90]} | {obs_txt} | {outcome} |")
     L.append("")
 
+    if str(getattr(runner.cfg, "intention", "off")) == "on":
+        L.append(intention_report(runner))
     L.append("## 每轮")
     L.append("")
     L.append("| 轮 | 生成/组合 | 生成最低 | 组合最低 | 本轮最低 | 本轮新路线最低 | 累计最低 | "
@@ -1213,6 +1307,36 @@ def write_agent_report_v2(runner) -> None:
         L.append(f"- 下一块首次采样所用的策略版本：{summary['blocks'][-1].get('next_block_first_version')}")
     else:
         L.append("（尚未到达第一个更新边界）")
+    L.append("")
+
+    L.append("## 复用记录（每一次都要经执行核验）")
+    L.append("")
+    reuse_rows = []
+    try:
+        reuse_rows = list(runner.store.con.execute(
+            "select round_id, tid, prefix_json, suffix_json, j_est, cross_prefix, "
+            "verified, executed, prefix_matched, state_matched, suffix_matched, "
+            "makespan, reason from replay_decision order by round_id, slot"))
+    except Exception:
+        reuse_rows = []
+    if reuse_rows:
+        L.append("| 轮 | 模板 | 已有前缀 | 复用后缀 | 记录估计 | 跨前缀 | 执行 | 前缀 | 状态 | 后缀 | 核验 | 实测 | 说明 |")
+        L.append("|---:|---|---:|---:|---:|---|---|---|---|---|---|---|---|")
+        for row in reuse_rows:
+            _r, tid, pre, suf, est, cross, ver, exe, pm, sm, sfx, ms, why = row
+            tick = {1: "✓", 0: "✗"}
+            L.append(f"| {_r} | `{tid}` | {len(json.loads(pre or '[]'))} | "
+                     f"{len(json.loads(suf or '[]'))} | {_fmt(est)} | "
+                     f"{'是' if cross else '否'} | {tick[1 if exe else 0]} | "
+                     f"{tick[1 if pm else 0]} | {tick[1 if sm else 0]} | "
+                     f"{tick[1 if sfx else 0]} | **{'成立' if ver else '不成立'}** | "
+                     f"{_fmt(ms)} | {why or ''} |")
+        L.append("")
+        L.append("「核验成立」是执行结果，不是模型的选择：前缀走完之后所在时序状态必须与锚点"
+                 "完全相同，接下来的动作必须是记录的后缀。被遮蔽器重排过的候选在这里会显示"
+                 "为不成立，那正是这张表存在的意义。")
+    else:
+        L.append("（本次运行没有执行复用候选。）")
     L.append("")
 
     L.append("## 离线对照（运行结束后只读计算）")

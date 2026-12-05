@@ -1,0 +1,626 @@
+diff --git a/lab/full_schedule.py b/lab/full_schedule.py
+--- a/lab/full_schedule.py
++++ b/lab/full_schedule.py
+@@ -324,7 +324,7 @@
+     #: Resource-clock vector after each firing, used as part of the exact state key when
+     #: two routes are compared (marking alone cannot tell "arrived earlier" from
+     #: "same marking, different clock").
+-    rs: List[Tuple[int, ...]] = field(default_factory=list)
++    rs: List[Tuple[float, ...]] = field(default_factory=list)
+     #: Cumulative clock after each firing (``g`` in the witness comparison).
+     g: List[float] = field(default_factory=list)
+ 
+@@ -360,7 +360,7 @@
+     marks: List[Tuple[int, ...]] = []
+     steps: List[dict] = []
+     deltas: List[float] = []
+-    rs: List[Tuple[int, ...]] = []
++    rs: List[Tuple[float, ...]] = []
+     clocks: List[float] = []
+     repairs = reordered = 0
+     first_dev: Optional[int] = None
+@@ -407,7 +407,7 @@
+                       "chosen": int(t), "delta": float(delta),
+                       "state_after": {"marking": [int(x) for x in M]}})
+         deltas.append(float(delta))
+-        rs.append(tuple(int(x) for x in np.asarray(R).ravel()))
++        rs.append(tuple(np.asarray(R).ravel().tolist()))
+         clocks.append(float(J))
+         if done or len(actions) >= cap:
+             break
+diff --git a/lab/witness.py b/lab/witness.py
+--- a/lab/witness.py
++++ b/lab/witness.py
+@@ -54,7 +54,7 @@
+     deltas: List[float]
+     g: List[float]                      # cumulative clock after each firing
+     states: List[Tuple[int, ...]]       # marking after each firing
+-    rs: List[Tuple[int, ...]]           # resource clock vector after each firing
++    rs: List[Tuple[float, ...]]         # resource clock vector after each firing
+     J: Optional[float]
+     outcome: str
+     moved: int = 0
+@@ -171,7 +171,7 @@
+                           g=[float(x) for x in getattr(dec, "g", [])],
+                           states=[tuple(int(y) for y in m)
+                                   for m in getattr(dec, "markings", [])],
+-                          rs=[tuple(int(y) for y in r)
++                          rs=[tuple(r)
+                               for r in getattr(dec, "rs", [])],
+                           J=(None if dec.J is None else float(dec.J)),
+                           outcome=str(dec.outcome), moved=int(dec.reordered),
+diff --git a/lab/observed_graph.py b/lab/observed_graph.py
+new file mode 100644
+--- /dev/null
++++ b/lab/observed_graph.py
+@@ -0,0 +1,237 @@
++"""Observed timed-state graph for one instance. Edge sources refer to actual firings."""
++from __future__ import annotations
++
++import math
++from dataclasses import dataclass
++
++import numpy as np
++
++
++def state_key(marking, clocks):
++    return tuple(marking), tuple(clocks)
++
++
++def pn_state(marking, clocks):
++    return state_key(np.asarray(marking).ravel().tolist(), np.asarray(clocks).ravel().tolist())
++
++
++@dataclass(frozen=True)
++class Edge:
++    dest: int
++    action: int
++    delta: float
++    draw: str
++    step: int
++    arrival: float
++
++
++class ObservedGraph:
++    """All supported nets advance one job level per firing (Net.phi)."""
++
++    def __init__(self, pn):
++        self.pn = pn
++        self.states = []
++        self.ids = {}
++        self.outgoing = []
++        self.depth = []
++        self.layers = []
++        self.root = self._intern(pn_state(*pn.get_initial_state()), 0)
++        self.goals = set()
++        self.edge_count = 0
++        self.new_edges = []
++        self.best = None
++        self.path = []
++
++    def _intern(self, key, depth):
++        if key in self.ids:
++            node = self.ids[key]
++            if self.depth[node] != depth:
++                raise ValueError("State occurs at different firing depths")
++            return node
++        node = len(self.states)
++        self.ids[key] = node
++        self.states.append(key)
++        self.outgoing.append({})
++        self.depth.append(depth)
++        if depth == len(self.layers):
++            self.layers.append([])
++        self.layers[depth].append(node)
++        return node
++
++    def add(self, trace):
++        """The caller supplies replay-verified completed executions only."""
++        if trace.J is None or trace.outcome != "completed":
++            raise ValueError("A verified completion is required")
++        n = len(trace.actions)
++        if any(len(v) != n for v in (trace.states, trace.rs, trace.deltas)):
++            raise ValueError("Incomplete per-firing evidence")
++        src = self.root
++        arrival = 0.
++        for i, (act, m, r, dt) in enumerate(zip(trace.actions, trace.states, trace.rs, trace.deltas)):
++            dest = self._intern(state_key(m, r), i + 1)
++            dt = float(dt)
++            if dt < 0 or not math.isfinite(dt):
++                raise ValueError("Invalid firing duration")
++            old = self.outgoing[src].get(act)
++            if old is None:
++                edge = Edge(dest, act, dt, trace.trace_id, i, arrival)
++                self.outgoing[src][act] = edge
++                self.new_edges.append((src, edge, trace.J))
++                self.edge_count += 1
++            elif old.dest != dest or old.delta != dt:
++                raise ValueError(f"Inconsistent observed successor for {trace.trace_id} step {i}")
++            arrival += dt
++            src = dest
++        if not math.isclose(arrival, trace.J, abs_tol=1e-6):
++            raise ValueError("Trace cost mismatch")
++        self.goals.add(src)
++
++    def _verify(self, path):
++        m, r = self.pn.get_initial_state()
++        for src, edge in path:
++            if pn_state(m, r) != self.states[src] or self.pn.is_goal(m, r):
++                raise ValueError("Graph candidate has an incorrect prefix")
++            if not self.pn.get_enabled_transitions(m)[edge.action]:
++                raise ValueError("Graph candidate contains a disabled transition")
++            m, r, dt = self.pn.step(m, r, edge.action)
++            if pn_state(m, r) != self.states[edge.dest] or float(dt) != edge.delta:
++                raise ValueError("Graph candidate failed independent transition replay")
++        if not self.pn.is_goal(m, r):
++            raise ValueError("Graph candidate did not finish")
++
++    def publish(self, round_id):
++        """Find the exact shortest observed route; retain a replayable discovery on improvements."""
++        report = dict(round=round_id, states=len(self.states), edges=self.edge_count,
++                      best_J=self.best, discovery=None)
++        if not self.goals:
++            return report, []
++        cost = {node: 0. for node in self.goals}
++        following = {}
++        for layer in reversed(self.layers):
++            for node in layer:
++                if node in self.goals:
++                    continue
++                edge = min(self.outgoing[node].values(),
++                           key=lambda e: (e.delta + cost[e.dest], e.action))
++                following[node] = edge
++                cost[node] = edge.delta + cost[edge.dest]
++        if self.best is None or cost[self.root] < self.best:
++            node = self.root
++            path = []
++            while node not in self.goals:
++                edge = following[node]
++                path.append((node, edge))
++                node = edge.dest
++            self._verify(path)
++            self.path, self.best = path, cost[self.root]
++            report.update(best_J=self.best, discovery=dict(
++                source="observed_graph", replay_ok=True, J=self.best,
++                actions=[e.action for _, e in path], deltas=[e.delta for _, e in path],
++                edge_sources=[[e.draw, e.step] for _, e in path]))
++        menu = self._queries(cost)
++        latest = self._new_connection(cost, following)
++        if latest:
++            menu.insert(0, latest)
++        report["new_edges"] = len(self.new_edges)
++        self.new_edges.clear()
++        return report, menu
++
++    def _new_connection(self, cost, following):
++        """Find a new edge whose source schedule benefits from other observed segments."""
++        if not self.new_edges:
++            return None
++        arrival = {self.root: 0.}
++        parent = {}
++        for layer in self.layers:
++            for node in layer:
++                for edge in self.outgoing[node].values():
++                    candidate = arrival[node] + edge.delta
++                    if candidate < arrival.get(edge.dest, math.inf):
++                        arrival[edge.dest] = candidate
++                        parent[edge.dest] = (node, edge)
++        choices = []
++        for node, edge, original in self.new_edges:
++            combined = arrival[node] + edge.delta + cost[edge.dest]
++            if combined < original:
++                choices.append((combined, combined - original, node, edge, original))
++        if not choices:
++            return None
++        total, _, node, edge, original = min(choices, key=lambda c: c[:3])
++        prefix, suffix = [], []
++        at = node
++        while at in parent and len(prefix) < 5:
++            at, prior = parent[at]
++            prefix.append(prior.action)
++        at = edge.dest
++        while at in following and len(suffix) < 5:
++            nxt = following[at]
++            suffix.append(nxt.action)
++            at = nxt.dest
++        window = " ".join(f"T{t}" for t in [*reversed(prefix), edge.action, *suffix])
++        return dict(kind="new_connection", node=node, step=self.depth[node], action=edge.action,
++                    title=f"Inspect new edge T{edge.action} at step {self.depth[node]} "
++                          f"on a combined route costing {total:g}",
++                    text=f"New edge from {edge.draw} step {edge.step} (original J={original:g}). "
++                         f"Observed paths reach S{node} at {arrival[node]:g}; T{edge.action} "
++                         f"costs {edge.delta:g}; best observed continuation costs {cost[edge.dest]:g}. "
++                         f"The graph sum through this edge is {total:g}. Around this edge: {window}.")
++
++    def _queries(self, cost):
++        path = self.path
++        if not path:
++            return []
++        arrivals = []
++        g = 0.
++        for _, e in path:
++            arrivals.append(g)
++            g += e.delta
++
++        def option(kind, k, title, detail):
++            node, e = path[k]
++            lo, hi = max(0, k - 4), min(len(path), k + 6)
++            window = " ".join(f"T{x.action}" for _, x in path[lo:hi])
++            return dict(kind=kind, node=node, step=k, action=e.action, title=title,
++                        text=(f"Verified combined J={self.best:g}. At step {k} "
++                              f"(zero-based) arrive at state S{node} at {arrivals[k]:g}; "
++                              f"remaining {cost[node]:g}. {detail} Actual route steps "
++                              f"[{lo},{hi}): {window}. At step {k} the edge T{e.action} "
++                              f"was observed in {e.draw} at step {e.step}."))
++
++        menu = []
++        joins = [k for k in range(1, len(path)) if path[k-1][1].draw != path[k][1].draw]
++        if joins:
++            k = max(joins, key=lambda j: path[j][1].arrival - arrivals[j])
++            prev, curr = path[k-1][1], path[k][1]
++            menu.append(option("join", k, f"Inspect joined prefix and continuation at step {k}",
++                               f"The incoming edge came from {prev.draw} step {prev.step}. "
++                               f"{curr.draw} reached this exact state at {curr.arrival:g}."))
++        k = max(range(len(path)), key=lambda j: path[j][1].delta)
++        menu.append(option("delay", k, f"Inspect largest firing time increment at step {k}",
++                           f"T{path[k][1].action} advances the clock by {path[k][1].delta:g}."))
++        forks = []
++        for k, (node, chosen) in enumerate(path):
++            for alt in self.outgoing[node].values():
++                if alt.action != chosen.action:
++                    forks.append((alt.delta + cost[alt.dest] - cost[node], k, alt))
++        if forks:
++            gap, k, alt = min(forks, key=lambda x: (x[0], x[1], x[2].action))
++            menu.append(option("branch", k, f"Compare two observed continuations at step {k}",
++                               f"Alternative T{alt.action} from {alt.draw} step {alt.step} "
++                               f"has best observed remaining cost {alt.delta + cost[alt.dest]:g} "
++                               f"(difference {gap:+g})."))
++        order = " ".join(f"T{edge.action}" for _, edge in path)
++        menu.append(dict(kind="whole_route", title=f"Read the full replayed {len(path)}-firing "
++                         f"order (J={self.best:g})", actions=[e.action for _, e in path],
++                         text=f"Complete independently replayed historical order, J={self.best:g}: "
++                              f"{order}. Propose a complete order; you may explore new connections."))
++        return menu
++
++    def followed(self, trace, option):
++        """Did this execution use the queried, exact state/action pair?"""
++        if option["kind"] == "whole_route":
++            return trace.actions == option["actions"]
++        k = option["step"]
++        if k >= len(trace.actions):
++            return False
++        key = self.states[self.root] if k == 0 else state_key(trace.states[k-1], trace.rs[k-1])
++        return key == self.states[option["node"]] and trace.actions[k] == option["action"]
+diff --git a/lab/record_search.py b/lab/record_search.py
+--- a/lab/record_search.py
++++ b/lab/record_search.py
+@@ -4,7 +4,7 @@
+ the deliverable, when was it found, and does it replay".  It therefore differs from the
+ earlier micro-round loop in three places, and only three:
+ 
+-1. **The evidence handed to the model is a witness pair, not a makespan list.**  Two
++1. **Guided proposals use agent-selected graph evidence and a witness pair.** Two
+    completed routes with a stated difference (``lab.witness``/``lab.evidence``), including a
+    window around the steps that actually differ, never a fixed "first ten labels".
+ 2. **The judgement is chosen, and remembered.**  A small set of drafts with resolvable
+@@ -41,6 +41,7 @@
+                          bounded_utility, claim_allowed, claim_from_tokens,
+                          drafts_from_evidence, evaluate_relation, round_weak_feedback)
+ from .ledger import InstanceLedger
++from .observed_graph import ObservedGraph
+ from .schedule_grpo import build_plan_block, plan_block_step
+ from .witness import WitnessIndex, WitnessTrace
+ 
+@@ -253,6 +254,9 @@
+         self.cost = {"model_calls": 0, "plans": 0, "sim_firings": 0, "seconds": 0.0}
+         self.t_start = time.time()
+         self.roller = None
++        self.graph = ObservedGraph(self._roll().pn)
++        self.published_graph = {}
++        self.graph_menu = []
+ 
+     # ------------------------------------------------------------------ grammar
+     def _grammar(self):
+@@ -448,6 +452,52 @@
+                 "trace": trace, "improved": bool(submit["improved"]),
+                 "duplicate_of": (None if dup is None or dup == draw["draw_id"] else dup)}
+ 
++    def _publish_graph(self, r, traces):
++        for trace in traces:
++            self.graph.add(trace)
++        snapshot, menu = self.graph.publish(r)
++        if r % max(1, self.cfg.publish_every) == 0:
++            self.published_graph = snapshot
++            self.graph_menu = menu
++        return snapshot
++
++    def _query_graph(self, packet, r):
++        """One bounded model choice, shared by all guided proposals in this round."""
++        snapshot = self.published_graph
++        options = self.graph_menu
++        query = {"through": snapshot.get("round"), "choice": None}
++        if not options:
++            return query, None
++        if snapshot["round"] >= r:
++            raise RuntimeError("Future evidence in graph prompt")
++        titles = [item["title"] for item in options] + ["Review the previous route comparison"]
++        menu = "\n".join(f"{chr(65+i)}) {title}" for i, title in enumerate(titles))
++        previous = (self.last_feedback or {}).get("summary", "no previous judgement")
++        messages = [{"role": "system", "content": "Choose which historical evidence to inspect "
++                     "before proposing complete schedules with a shorter makespan."},
++                    {"role": "user", "content": f"{self._instance_line()}\n"
++                     f"Through round {snapshot['round']}: verified graph best J={snapshot['best_J']:g}; "
++                     f"{snapshot['states']} observed states, {snapshot['edges']} edges.\n"
++                     f"Previous feedback: {previous}\n{menu}\nEmit one option label."}]
++        ids, sha = self._encode(messages, "graph_query")
++        n = len(titles)
++        picked = self.policy.sample_schedule_batch(
++            [ids], lambda prefix: list(range(n)), 1, n,
++            temperature=self.cfg.temperature, batch_size=1, label_ids=self.policy.schedule_labels(n))
++        i = picked[0]["plan"][0]
++        if not 0 <= i < n:
++            raise ValueError("Invalid graph query selection")
++        self.cost["model_calls"] += 1
++        item = options[i] if i < len(options) else None
++        query.update(prompt_sha=sha, options=titles, selected=i, title=titles[i],
++                     choice=item["kind"] if item else "previous_comparison",
++                     result=item)
++        if item:
++            packet.text = (f"# Requested graph evidence through round {snapshot['round']}\n"
++                           f"{item['text']}\nUse this evidence to propose a complete order "
++                           "from the initial state. You may change any part of it.\n\n" + packet.text)
++        return query, item
++
+     # --------------------------------------------------------------------- round
+     def round_once(self, r: int) -> dict:
+         t0 = time.time()
+@@ -461,6 +511,7 @@
+             self.last_feedback, claim=self.claim, snapshot_id=f"r{published:02d}",
+             evidence_id=f"ev{r:03d}", net=self.net, roller=self._roll(),
+             want_critical=(r == 1 or self._any_record_last_round))
++        query, anchor = self._query_graph(packet, r)
+         picked = self.choose_claim(packet, r)
+         self.claim = picked["claim"]
+ 
+@@ -480,6 +531,8 @@
+             draw["origin_reason"] = ("model proposal conditioned on the witness pair and "
+                                      "this round's judgement" if draw["lane"] == "guided"
+                                      else "model proposal on the open channel (no judgement)")
++            if anchor and draw["lane"] == "guided":
++                draw["origin_reason"] += f"; requested {query['choice']} through round {query['through']}"
+             best_before = self.ledger.best_J
+             row = self.execute(draw, r)
+             rows.append(row)
+@@ -513,6 +566,17 @@
+                                     decision_source="agent",
+                                     reason=str(picked["info"].get("draft_id", "")))
+         metrics = self._metrics(rows, end)
++        accepted = [x for x in rows if x["replay_ok"] and x["outcome"] == "completed"
++                    and x["J"] is not None]
++        if anchor:
++            query["match_criterion"] = ("identical_full_execution" if anchor["kind"] == "whole_route"
++                                        else "same_state_and_action")
++            query["matching_draw_ids"] = [
++                x["draw_id"] for x in accepted if self.graph.followed(x["witness"], anchor)]
++        graph_start = time.perf_counter()
++        metrics["graph"] = self._publish_graph(r, (x["witness"] for x in accepted))
++        metrics["graph"]["seconds"] = time.perf_counter() - graph_start
++        metrics["graph_query"] = query
+         metrics["feedback"] = feedback
+         update = None
+         if r % max(1, int(self.cfg.update_every)) == 0:
+@@ -653,8 +717,7 @@
+         m = rec["metrics"]
+         best = m["round_best"]
+         before, after = rec["incumbent_before"], rec["incumbent_after"]
+-        arrow = (f"{before:g} → {after:g}" if best is not None
+-                 else f"{before if before is not None else 'NA'} → unchanged")
++        arrow = f"{before if before is not None else 'NA'} → {after if after is not None else 'NA'}"
+         star = "*" if m["improved"] else " "
+         print(f"[r{rec['round']:02d}/{self.cfg.rounds}]{star} 本轮最低 "
+               f"{best if best is not None else 'NA'}"
+@@ -663,6 +726,7 @@
+               f"完工 {m['n_completed']}/{m['n_plans']} 中位 {m['round_median_completed']} ｜ "
+               f"判断 {rec['claim']['hypothesis_id']} {rec['claim']['validity']} ｜ "
+               f"ev {rec['evidence']['evidence_id']}({rec['evidence']['kind']}) ｜ "
++              f"已验证的图组合 {m['graph']['best_J']} ｜ 查询 {m['graph_query']['choice']} ｜ "
+               f"{rec['seconds']}s", flush=True)
+         if m["improved"]:
+             print(f"    新纪录 J={after:g}，来自 {m['round_best_draw']}（"
+@@ -678,6 +742,15 @@
+             self._register_bootstrap()
+         else:
+             self._rebuild_state()
++        # Reproduce the state IDs, tie breaks and last published menu using committed
++        # observations in their original order. No model calls or synthetic draws.
++        historical = {}
++        for rr, tid in self.store.con.execute(
++                "select round_id, draw_id from draw where replay_ok=1 and terminal='completed' "
++                "and J is not null and round_id < ? order by round_id, slot", (start,)):
++            historical.setdefault(rr, []).append(self.witness.traces[tid])
++        for rr in range(start):
++            self._publish_graph(rr, historical.get(rr, ()))
+         for r in range(start, int(cfg.rounds) + 1):
+             self.round_once(r)
+             if r % max(1, int(cfg.update_every)) == 0 or r == int(cfg.rounds):
+diff --git a/lab/report.py b/lab/report.py
+--- a/lab/report.py
++++ b/lab/report.py
+@@ -610,7 +610,7 @@
+                           "start after it"},
+         "open_channel": ("the validated open channel: instance line + published makespan "
+                          "summary + emit instruction; no witness pair, no claim"),
+-        "guided_channel": ("instance line + witness pair packet + this round's claim + "
++        "guided_channel": ("instance line + agent-requested historical evidence + witness pair + this round's claim + "
+                            "emit instruction"),
+         "policy_ids": sorted({d["policy_id"] for d in draws if d["policy_id"]}),
+         "cost": summary.get("cost"), "wall_seconds": summary.get("wall_seconds"),
+@@ -748,7 +748,25 @@
+              f"{'是' if (final is not None and final < 38) else ('否' if final is not None else 'NA')}。"
+              f"从日志可追溯的上轮证据是 {((rounds[-1]['evidence'] or {}).get('evidence_id') if rounds else 'NA')}。"
+              f"完整排程见 best_trace.json，逐轮曲线见 makespan_by_round.png。")
+-    with open(os.path.join(out, "report.md"), "w") as f:
++    graph_rounds = [r for r in rounds if "graph" in r["metrics"]]
++    if graph_rounds:
++        L.extend(["", "## 模型提案与可达图组合的逐轮工期", "",
++                  "| 轮次 | 本轮模型最低 | 截至本轮最好（含起点） | 已重放的组合最低 | 本轮查询 |",
++                  "|---:|---:|---:|---:|---|"])
++        for row in graph_rounds:
++            met = row["metrics"]
++            query = met["graph_query"]
++            L.append(f"| {row['round']} | {_fmt(met['round_best'])} | "
++                     f"{_fmt(row['incumbent_after'])} | {_fmt(met['graph']['best_J'])} | "
++                     f"{query.get('title') or '暂无历史'} |")
++        if runner.graph.best is not None:
++            with open(os.path.join(out, "best_graph_trace.json"), "w", encoding="utf-8") as f:
++                path = runner.graph.path
++                json.dump(dict(instance=runner.net.name, source="observed_graph",
++                               J=runner.graph.best, replay_ok=True,
++                               actions=[e.action for _, e in path], deltas=[e.delta for _, e in path],
++                               edge_sources=[[e.draw, e.step] for _, e in path]), f, indent=1)
++    with open(os.path.join(out, "report.md"), "w", encoding="utf-8") as f:
+         f.write("\n".join(L) + "\n")
+ 
+ 
+@@ -774,7 +792,11 @@
+     ax.plot(xs, [x if x is not None else float("nan") for x in best], "o", ms=4,
+             color="#1f77b4", label="round best")
+     ax.step(xs, [x if x is not None else float("nan") for x in inc], where="post",
+-            color="#d62728", lw=1.6, label="incumbent (deliverable)")
++            color="#d62728", lw=1.6, label="best verified proposal / initial schedule")
++    graph_js = [(r["metrics"].get("graph") or {}).get("best_J") for r in rounds]
++    if any(j is not None for j in graph_js):
++        ax.step(xs, [j if j is not None else float("nan") for j in graph_js], where="post",
++                color="#38764a", lw=1.5, label="best replayed graph combination")
+     for r in xs:
+         if r % max(1, int(update_every)) == 0:
+             ax.axvline(r, color="0.85", lw=0.8, zorder=0)
+diff --git a/tools/check_graph_feedback.py b/tools/check_graph_feedback.py
+new file mode 100644
+--- /dev/null
++++ b/tools/check_graph_feedback.py
+@@ -0,0 +1,77 @@
++"""Regression test for the cross-round evidence path with real PN execution on CPU."""
++import json
++import sys
++import tempfile
++from contextlib import ExitStack
++from pathlib import Path
++
++import numpy as np
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++import lab
++from lab.full_schedule import Net, build_index
++from lab.record_search import RecordConfig, RecordSearchRunner
++
++
++class TestPolicy:
++    version = "cpu-test"
++
++    def __init__(self):
++        self.rng = np.random.default_rng(15)
++
++    def schedule_labels(self, n):
++        return list(range(n))
++
++    def encode_schedule_prompt(self, messages):
++        return list(json.dumps(messages).encode())
++
++    def score_schedule_tokens(self, prompts, labels, *args, **kwargs):
++        return [np.zeros(len(row)) for row in labels]
++
++    def sample_schedule_batch(self, prompts, allowed, n_steps, n_trans, **kwargs):
++        rows = []
++        for ids in prompts:
++            plan = []
++            for _ in range(n_steps):
++                options = allowed(plan)
++                plan.append(int(options[0] if n_steps == 1 else self.rng.choice(options)))
++            rows.append(dict(prompt_ids=ids, label_ids=plan, plan=plan))
++        return rows
++
++
++def main():
++    net = Net.read("ChenFig5_77")
++    index = build_index(net)
++    with tempfile.TemporaryDirectory() as folder, ExitStack() as cleanup:
++        cfg = RecordConfig(instance=net.name, rounds=2, plans_per_round=4, guided_plans=2,
++                           update_every=8, seed=7, register_seed_library="", out_dir=folder)
++        runner = RecordSearchRunner(TestPolicy(), net, index, cfg)
++        cleanup.callback(runner.store.con.close)
++        runner.run()
++        rounds = runner.store.rounds()
++        q = rounds[1]["metrics"]["graph_query"]
++        assert rounds[0]["metrics"]["graph_query"]["choice"] is None
++        assert q["through"] == 1 and q["result"] and q["prompt_sha"]
++        draws = runner.store.draws()
++        for draw in (d for d in draws if d["round"] == 2):
++            prompt = runner.store.prompt_text(draw["context_sha"])
++            assert (q["result"]["text"] in prompt) == (draw["lane"] == "guided")
++            assert len(draw["plan"]) == net.H and draw["replay_ok"]
++        assert len(draws) == 8
++        assert Path(folder, "report.md").exists()
++        saved = json.loads(Path(folder, "best_graph_trace.json").read_text())
++        assert saved["J"] == runner.graph.best and len(saved["edge_sources"]) == net.H
++        before = runner.published_graph["best_J"], runner.graph_menu
++        runner.store.con.close()
++        cfg.resume = True
++        restored = RecordSearchRunner(TestPolicy(), net, index, cfg)
++        cleanup.callback(restored.store.con.close)
++        restored.run()
++        assert (restored.published_graph["best_J"], restored.graph_menu) == before
++        restored.store.con.close()
++    print("PASS: next-round selection, guided/open isolation, full plans, source IDs, "
++          "report and committed graph reconstruction")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/replay_observed_graph.py b/tools/replay_observed_graph.py
+new file mode 100644
+--- /dev/null
++++ b/tools/replay_observed_graph.py
+@@ -0,0 +1,42 @@
++"""Replay a previous record_search database chronologically on CPU, without a language model."""
++import argparse
++import itertools
++import json
++import sqlite3
++import sys
++from pathlib import Path
++from types import SimpleNamespace
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++import lab  # establish simulator import order
++from lab.observed_graph import ObservedGraph
++from rsi.rollout import Roller
++
++
++def replay(run, include_bootstrap=True):
++    instance = json.loads((run / "record_config.json").read_text(encoding="utf-8"))["instance"]
++    graph = ObservedGraph(Roller(instance).pn)
++    uri = (run / "record.sqlite").resolve().as_uri() + "?mode=ro&immutable=1"
++    with sqlite3.connect(uri, uri=True) as con:
++        cursor = con.execute(
++            "select round_id,draw_id,witness_json from draw where replay_ok=1 "
++            "and terminal='completed' and J is not null and round_id>=? order by round_id,slot",
++            (0 if include_bootstrap else 1,))
++        for rr, rows in itertools.groupby(cursor, key=lambda row: row[0]):
++            for _, tid, payload in rows:
++                w = json.loads(payload)
++                graph.add(SimpleNamespace(trace_id=tid, **w))
++            snapshot, menu = graph.publish(rr)
++            yield snapshot, menu
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("run", type=Path)
++    parser.add_argument("--formal-only", action="store_true",
++                        help="Use only the formal proposals, excluding round zero.")
++    args = parser.parse_args()
++    for snapshot, menu in replay(args.run, not args.formal_only):
++        print(json.dumps({"round": snapshot["round"], "best_J": snapshot["best_J"],
++                          "replayed_new_best": bool(snapshot["discovery"]),
++                          "query_options": [o["kind"] for o in menu]}))

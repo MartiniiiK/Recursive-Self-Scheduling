@@ -6,18 +6,14 @@ strictly larger than any feasible makespan, so feasibility always dominates.
 """
 from __future__ import annotations
 
-import os
 import sys
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-sys.path.insert(0, os.environ.get(
-    "RSS_ENV",
-    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                 "env")))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL/LlamawithLora")
+sys.path.insert(0, "/home/kyle/RSS")
 
 from core import Sim, make_agent, nn_logits  # noqa: E402
 from PN import PN  # noqa: E402

@@ -1,0 +1,64 @@
+\section{Introduction}
+The flexible job-shop scheduling problem (FJSP) is a canonical NP-hard optimization task that underpins operational efficiency in modern industries such as semiconductor fabrication and automotive assembly. FJSP seeks feasible schedules for a set of jobs across available machines to minimize the total completion time, or makespan. Given its complexity, traditional methods rely on heuristic algorithms, including $A^*$~\cite{xiao2026admissible} and priority dispatching rules (PDRs)~\cite{heuritsic_ICLR2024}. A substantial body of research has subsequently emerged with machine learning techniques~\cite{Amon2024}. Recently, several new scheduling paradigms have attracted research attention, including Monte Carlo tree search (MCTS)~\cite{MCTS2026ICRA} and deep reinforcement learning~\cite{Ni2026IROS}. These 
+alternatives have outperformed many traditional methods on standard FJSP benchmarks, delivering greater applicability. 
+
+However, the challenge in real-world manufacturing extends beyond finding high-quality schedules to maintaining an effective scheduler as production conditions evolve. Fluctuating production demands, unexpected disruptions, and changing resource constraints may introduce scenarios beyond those anticipated during algorithm design or training. In such cases, generating new schedules with unchanged decision logic may be insufficient, and the scheduler itself needs to adapt. Such adaptation requires identifying why scheduling decisions lead to suboptimal or infeasible solutions and determining how the underlying decision logic should be revised. Yet, conventional performance measures reveal the consequences of scheduling decisions without necessarily identifying their causes, particularly when the decision logic remains opaque. Consequently, improving the scheduler often relies on expert-driven diagnosis, algorithm redesign, and repeated validation, slowing continual improvement and increasing deployment costs.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig/seg-mo.png}
+\caption{A replay buffer can contain many redundant trajectory segments and a few sparse regions. Uniform replay inherits this imbalance, and TD priority scores pointwise prediction error. SecER uses local segment density to downweight dense neighborhoods and replay sparse neighborhoods more often, improving replay diversity and coverage.
+}
+\label{fig:rss_motivation}
+\end{figure}
+
+\textbf{\textit{Can we therefore develop a self-evolving scheduler for FJSP?}} Recent advances in the reasoning and programming capabilities of large language models (LLMs) offer a promising avenue toward this goal. Early efforts have demonstrated that agents can learn from unsuccessful attempts through verbal reflection~\cite{shinn2023reflexion} or multi-turn training~\cite{qu2024rise}. Subsequent research has extended the scope of improvement from individual solutions to the mechanisms that govern agent behavior, ranging from feedback-driven prompt evolution~\cite{agrawal2026gepa} to autonomous modification of the agent  code~\cite{zhang2026darwin}. In parallel, advances in combinatorial optimization have demonstrated the potential of LLMs to discover and refine executable heuristics through evolutionary search and performance feedback~\cite{liu2024eoh,ye2024reevo}. Inspired by these developments, we posit that scheduling feedback can serve not only to evaluate individual schedules but also to drive the continual evolution of the scheduler itself.
+
+Building on this insight, we propose
+\textbf{Recursive Self-Scheduling} (RSS) for the FJSP,
+a framework that couples schedule construction with the
+continual refinement of its scheduling policy.
+RSS acquires scheduling intuition from evaluated
+trajectories and progressively organizes accumulated
+experience into a reachability tree.
+Through dynamic replay, the scheduler selectively retrieves
+comparative evidence and reuses feasible execution segments
+according to its current reasoning needs.
+The retrieved experience informs testable hypotheses about
+coordinated resource-acquisition orders. Selected hypotheses
+become scheduling intentions that guide plan generation,
+while the resulting executions refine both the intentions
+and the underlying scheduling policy.
+This establishes a closed loop through which RSS continually
+improves its scheduling capabilities, as illustrated in
+Figure~\ref{fig:rss_motivation}.
+In summary, our key contributions are:
+
+\begin{enumerate}
+    \item \emph{To acquire scheduling knowledge},
+    we introduce a trajectory-level self-distillation
+    mechanism that distills scheduling knowledge from
+    rolled-out trajectories into a foundation LLM
+    through supervised fine-tuning, establishing
+    scheduling intuition for subsequent self-evolution.
+
+    \item \emph{To reuse scheduling experience},
+    we develop a reachability-structured dynamic replay
+    mechanism that incrementally organizes scheduling
+    trajectories into a prefix tree with cross-branch
+    timed-state indexing.
+    By enabling the LLM to selectively retrieve relevant
+    execution branches, this mechanism supports experience-driven schedule reutilization.
+
+    \item \emph{To evolve scheduling capabilities},
+    we develop an intention-to-execution
+    self-evolution mechanism that derives
+    structured scheduling intentions from retrieved
+    experience and evaluates their effectiveness through
+    guided and open schedule proposals.
+    By coupling execution-grounded intention refinement
+    with parametric policy optimization, RSS evolves
+    both its explicit scheduling preferences and its
+    underlying schedule-generation capability.
+\end{enumerate}
+

@@ -48,9 +48,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-DEFAULT_MODEL = (os.environ.get("RSS_MODEL")
-                 or os.environ.get("PNSPIRAL_MODEL")
-                 or "Qwen/Qwen3-4B-Instruct-2507")
+DEFAULT_MODEL = "/home/kyle/models/Qwen3-4B-Instruct-2507"
 TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 ATTN_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj")
 
@@ -189,6 +187,23 @@ class StepLoRAPolicy:
                                      lr=self.cfg.lr, betas=(0.9, 0.99), weight_decay=0.0)
 
     # ------------------------------------------------------------------ plumbing
+    def reset_optimizer(self, lr: Optional[float] = None) -> dict:
+        """Rebuild AdamW from scratch, discarding every momentum buffer.
+
+        The bootstrap SFT stage is a separate optimisation with its own objective; letting
+        its AdamW moments carry into the online loop would make the first online step depend
+        on how many SFT batches happened to run.  A restart from zero is the reproducible
+        choice, and it is reported so a reader can see the loop started clean.
+        """
+        old = None
+        if getattr(self, "opt", None) is not None and self.opt.param_groups:
+            old = float(self.opt.param_groups[0]["lr"])
+        self.opt = torch.optim.AdamW([p for p in self.model.parameters() if p.requires_grad],
+                                     lr=float(lr if lr is not None else (old or self.cfg.lr)),
+                                     betas=(0.9, 0.99), weight_decay=0.0)
+        return {"reset": True, "lr": float(self.opt.param_groups[0]["lr"]),
+                "params": sum(1 for _ in self.opt.param_groups[0]["params"])}
+
     def _refresh_trainable(self) -> None:
         for n, p in self.model.named_parameters():
             p.requires_grad_("lora_" in n)
@@ -1098,6 +1113,32 @@ class StepScheduleMixin:
         return [int(x) for x in ids[-self.cfg.max_prompt_tokens:]]
 
     @torch.no_grad()
+    def choice_distribution(self, prompt_ids: Sequence[int], allowed: Sequence[int],
+                            n_trans: int, temperature: float = 0.9,
+                            label_ids: Optional[Sequence[int]] = None) -> List[float]:
+        """Probability of each candidate label after one forward pass.
+
+        ``allowed`` holds candidate indices; the return value is aligned with that order.
+        This is the model prior ``P_r(h)`` over the intention menu, taken from the same
+        masked softmax that sampling uses, so the recorded probability and the recorded
+        choice are two views of one distribution rather than two separate estimates.
+        """
+        label_ids = list(label_ids or self.schedule_labels(n_trans))
+        opts = [int(x) for x in allowed]
+        if not opts:
+            return []
+        temp = max(float(temperature), 1e-3)
+        self.model.eval()
+        ids = [int(x) for x in list(prompt_ids)[-self.cfg.max_prompt_tokens:]]
+        input_ids = torch.tensor([ids], device=self.device)
+        attn = torch.ones_like(input_ids)
+        hidden = self.model.model(input_ids=input_ids, attention_mask=attn,
+                                  use_cache=False).last_hidden_state
+        logits = self.model.lm_head(hidden[0, -1, :]).float() / temp
+        idx = torch.tensor([label_ids[i] for i in opts], device=self.device)
+        return [float(x) for x in torch.softmax(logits[idx], dim=-1).tolist()]
+
+    @torch.no_grad()
     def sample_schedule_batch(self, prompt_ids_list: Sequence[Sequence[int]],
                               allowed, n_steps: int, n_trans: int,
                               temperature: float = 0.9,
@@ -1272,10 +1313,79 @@ class StepScheduleMixin:
         return out
 
 
+    @torch.no_grad()
+    def masked_distributions(self, prompt_ids_list: Sequence[Sequence[int]],
+                             label_lists: Sequence[Sequence[int]],
+                             allowed, n_trans: int, temperature: float = 0.9,
+                             batch_size: int = 8,
+                             label_ids: Optional[Sequence[int]] = None):
+        """The full masked next-token distribution at every step of every plan.
+
+        The post-step acceptance check needs ``KL(p_old || p_new)`` at each step, which
+        cannot be recovered from the log-probability of the sampled token alone: a step can
+        keep that token's probability while moving mass elsewhere.  Each entry is
+        ``(support, logprobs)`` on CPU in float32, where ``support`` is the list of candidate
+        indices the mask allowed and ``logprobs`` the log-softmax over exactly those.
+
+        The tensors are small (plans x steps x |support| floats), so the caller can hold the
+        pre-step distributions across the optimiser step and compare afterwards.
+        """
+        label_ids = list(label_ids or self.schedule_labels(n_trans))
+        reverse = {tid: i for i, tid in enumerate(label_ids)}
+        temp = max(float(temperature), 1e-3)
+        prev_mode = self.model.training
+        self.model.eval()
+        out = []
+        try:
+            for s0 in range(0, len(prompt_ids_list), max(1, batch_size)):
+                ps = [list(map(int, x)) for x in prompt_ids_list[s0:s0 + batch_size]]
+                ls = [list(map(int, x)) for x in label_lists[s0:s0 + batch_size]]
+                rows, labels = [], []
+                for p, l in zip(ps, ls):
+                    rows.append((p + l)[-(self.cfg.max_prompt_tokens + len(l)):])
+                    labels.append(l)
+                maxlen = max(len(x) for x in rows)
+                pad = self.tok.pad_token_id
+                input_ids = torch.full((len(rows), maxlen), pad, dtype=torch.long)
+                attn = torch.zeros((len(rows), maxlen), dtype=torch.long)
+                for i, x in enumerate(rows):
+                    input_ids[i, maxlen - len(x):] = torch.tensor(x)
+                    attn[i, maxlen - len(x):] = 1
+                hidden = self.model.model(
+                    input_ids=input_ids.to(self.device),
+                    attention_mask=attn.to(self.device),
+                    use_cache=False).last_hidden_state
+                for i, lab in enumerate(labels):
+                    k = len(lab)
+                    pos = torch.arange(maxlen - k - 1, maxlen - 1, device=self.device)
+                    logits = self.model.lm_head(hidden[i, pos, :]).float() / temp
+                    prefix: List[int] = []
+                    steps = []
+                    for j, tok in enumerate(lab):
+                        keep = [int(c) for c in allowed(prefix)]
+                        if not keep:
+                            keep = list(range(len(label_ids)))
+                        idx = torch.tensor([label_ids[c] for c in keep],
+                                           device=self.device)
+                        lp = torch.log_softmax(logits[j, idx], dim=-1)
+                        steps.append((keep, lp.detach().to("cpu", torch.float32)))
+                        if int(tok) not in reverse:
+                            break
+                        prefix.append(int(reverse[int(tok)]))
+                    out.append(steps)
+                del input_ids, attn, hidden
+            torch.cuda.empty_cache()
+        finally:
+            if prev_mode:
+                self.model.train()
+        return out
+
+
 # Bind the proposal protocol onto the policy.  They are written as a mixin body only so
 # that the whole-schedule protocol stays in one block of this file instead of being
 # interleaved with the action head it must not be confused with.
 for _name in ("schedule_labels", "encode_schedule_prompt", "sample_schedule_batch",
-              "score_schedule_tokens", "reference_schedule_tokens"):
+              "score_schedule_tokens", "reference_schedule_tokens",
+              "choice_distribution", "masked_distributions"):
     setattr(StepLoRAPolicy, _name, getattr(StepScheduleMixin, _name))
 del _name
