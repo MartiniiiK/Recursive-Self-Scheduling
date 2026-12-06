@@ -64,7 +64,10 @@ from rss.evolve.local_search import PrefixRollouts
 from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
+from rss.evolve.system_rollout import sample_system_rollouts
+from rss.evolve.system_training import system_samples
 from rss.intention.dispatch_experience import DispatchExperience
+from rss.intention.system_experience import SystemExperience
 from rss.intention.intention import (AnchoredPosterior, Candidate, Posterior, Relation, RelationSet,
                         anchored_relation_pool,
                         candidates as intention_candidates, realization,
@@ -89,6 +92,7 @@ COMPOSE = "compose"
 RECOMBINE = "recombine"
 PREFIX_ROLLOUT = "prefix_rollout"
 PLAN_TOKENS = "plan_tokens"
+SYSTEM_TOKENS = "system_tokens"
 SEGMENT_REFS = "segment_refs"
 SEGMENT_CHOICES = "segment_choices"
 
@@ -761,7 +765,8 @@ class AgentProposalRunner(RecordSearchRunner):
     def _publish_graph(self, r, rows):
         """Register this round's verified routes; publish the index (no shortest path)."""
         for row in rows:
-            if getattr(self, "_dispatch", None) is not None and not row.get("rss_proposed"):
+            if (getattr(self.cfg, "search_policy", "legacy") != "legacy"
+                    and not row.get("rss_proposed")):
                 continue
             wt = row.get("witness")
             if wt is None or wt.J is None or not row.get("replay_ok"):
@@ -980,7 +985,7 @@ INTERVALS = ("left_forward", "left_backward", "right_forward")
 @dataclass
 class AgentProposalV2Config(RecordConfig):
     slots: int = 16
-    search_policy: str = "legacy"   # dispatch uses one self-generated experience loop
+    search_policy: str = "legacy"
     segment_cap: int = 8            # cards per menu screen
     max_segments: int = 24          # pieces one composition may name
     max_choices: int = 32           # model choices per composition, navigation included
@@ -1116,16 +1121,19 @@ class AgentProposalV2Config(RecordConfig):
         if str(getattr(self, "mask_mode", "physical")) not in ("physical", "abstract"):
             raise ValueError("mask_mode must be 'physical' or 'abstract'")
         self.mask_mode = str(getattr(self, "mask_mode", "physical"))
-        if self.search_policy not in ("legacy", "dispatch"):
-            raise ValueError("search_policy must be 'legacy' or 'dispatch'")
-        if self.search_policy == "dispatch":
+        if self.search_policy not in ("legacy", "dispatch", "evolve"):
+            raise ValueError("search_policy must be 'legacy', 'dispatch' or 'evolve'")
+        if self.search_policy != "legacy":
             if (self.prefix_rollouts or self.own_fork_slots or self.replay_distill
                     or self.replay_distill_from or self.register_traces
                     or self.bootstrap_pool > 0 or self.save_bootstrap):
-                raise ValueError("dispatch uses its own online proposals; remove legacy "
-                                 "search, bootstrap and distillation inputs")
+                raise ValueError("self-generated search cannot use legacy search, bootstrap "
+                                 "or distillation inputs")
             if self.mask_mode != "physical":
-                raise ValueError("dispatch requires the physical action mask")
+                raise ValueError("self-generated search requires the physical action mask")
+            if self.search_policy == "evolve" and self.init_ckpt:
+                raise ValueError("evolve starts with the base policy; use --resume-from "
+                                 "to continue this run's learned weights")
             self.seed_rules = False
             self.bootstrap_rules = False
             self.register_seed_library = ""
@@ -1201,6 +1209,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                              if cfg.replay_distill or cfg.replay_distill_from else None)
         self._dispatch = (DispatchExperience(self.store, net, self._roll())
                           if cfg.search_policy == "dispatch" else None)
+        self._system = (SystemExperience(self.store, net, self._roll())
+                        if cfg.search_policy == "evolve" else None)
         # ---- replay layer (see lab/dynamic_replay.py).  ``routes`` is the shipped
         # catalogue retrieval, ``tree`` replaces it with the addressable prefix tree plus
         # model-chosen suffix reuse, ``none`` consults no history at all.
@@ -3547,12 +3557,16 @@ class AgentProposalV2Runner(AgentProposalRunner):
         published = self.last_published(r)
         t_ret = time.time()
         evidence, query = self._retrieve(r)
-        if self._dispatch is not None:
+        pure_search = self.cfg.search_policy != "legacy"
+        if self._system is not None:
+            evidence = "Resource decisions are learned from this run's exact executions."
+            query.update(choice="evolve", forced_reason=None)
+        elif self._dispatch is not None:
             evidence = ("Whole schedules supply new self-generated prefixes for "
                         "resource-order proposals in later rounds.")
             query.update(choice="dispatch", forced_reason=None)
         t_th = time.time()
-        if self._dispatch is not None or self.intention_on:
+        if pure_search or self.intention_on:
             # Production path.  The round-level free-text judgement is replaced by the
             # intention; the suffix prompt carries the relation set instead.
             thought = {"ok": False, "reason": "production path: no free-text judgement",
@@ -3572,7 +3586,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         # moves to generation, and it moves back as soon as the material exists.
         forced_reason = None
         generation_arm = "anchor" if self._ordinary_anchor_enabled() else "free"
-        if self._dispatch is None and not self._has_material():
+        if not pure_search and not self._has_material():
             budget[generation_arm] = (int(budget.get(generation_arm, 0))
                                       + int(budget.get("compose", 0)))
             budget["compose"] = 0
@@ -3586,6 +3600,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
         n_compose = int(budget["compose"])
         n_replay = int(budget["replay"])
         n_gen = max(1, n - n_compose - n_replay)
+        system_targets = {}
+        if self._system is not None:
+            early = self._system.targets(r, n_gen // 2, before)
+            system_targets = dict(zip(range(n_gen - len(early), n_gen), early))
         dispatch_targets = []
         if self._dispatch is not None:
             limit = max(0, n_gen - max(2, n_gen // 4))
@@ -3654,11 +3672,14 @@ class AgentProposalV2Runner(AgentProposalRunner):
         behaviour_version = self.policy.version
         digests = {i: hashlib.sha1(f"{r}|{i}|{behaviour_version}".encode()).hexdigest()[:8]
                    for i in gen_slots}
-        rows: List[dict] = []
-        rows.extend(self._run_generate(r, anchor_slots, free_slots, evidence, query,
-                                       digests, positions=self._picked_positions,
-                                       paired_cut=intention_sel.get("paired_cut"),
-                                       behaviour_version=behaviour_version))
+        if self._system is not None:
+            rows = sample_system_rollouts(self, r, list(range(n_gen)), system_targets,
+                                          behaviour_version, context=self._system.context(r))
+        else:
+            rows = self._run_generate(r, anchor_slots, free_slots, evidence, query,
+                                      digests, positions=self._picked_positions,
+                                      paired_cut=intention_sel.get("paired_cut"),
+                                      behaviour_version=behaviour_version)
         if fork is not None:
             rows.extend(sample_own_fork(self, r, fork_slots, fork, fork_stats))
         if dispatch_targets:
@@ -3683,7 +3704,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
         t_cmp = time.time()
         rows.extend(self._replay_candidates(r, query, replay_slots))
         # Reclaim empty slots by identity, including slots reserved for a structural arm.
-        self._reclaim_slots(r, rows, modes, mode_info, evidence, query)
+        if self._system is None:
+            self._reclaim_slots(r, rows, modes, mode_info, evidence, query)
+        elif sorted(int(x["slot"]) for x in rows) != list(range(n_gen)):
+            raise RuntimeError("system generation must record one outcome for every slot")
         t_rep = time.time()
         rollout, rollout_stats = self._run_prefix_rollouts(r)
         if rollout is not None:
@@ -3696,7 +3720,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         # record cannot depend on which branch ran first.
         settled = self._settle(rows, r, before)
         t_settle = time.time()
-        if self._dispatch is None:
+        if not pure_search:
             meta = self._meta_update(r, rows, settled)
             sat = self._observe_saturation(r, rows)
         else:
@@ -3711,6 +3735,21 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self.cfg.own_fork_slots:
             finish_fork_metrics(fork_stats, rows, before)
             metrics["own_fork"] = fork_stats
+        if self._system is not None:
+            roots = [row for row in rows if row["system"]["root"]]
+            repairs = [row for row in rows if not row["system"]["root"]]
+            metrics["system"] = dict(self._system.observe(r, rows, before),
+                                     experience_through=r - 1,
+                                     policy_version=behaviour_version,
+                                     root_slots=len(roots), repair_slots=len(repairs),
+                                     root_best=min((x["J"] for x in roots if x["rss_proposed"]),
+                                                   default=None),
+                                     repair_best=min((x["J"] for x in repairs
+                                                      if x["rss_proposed"]), default=None),
+                                     segments=sum(len(((row.get("anchor") or {}).get("system")
+                                                       or {}).get("segments", ())) for row in rows),
+                                     max_reused_prefix=max((len(row["anchor"]["prefix"])
+                                                            for row in repairs), default=0))
         if self._dispatch is not None:
             dispatch_stats = self._dispatch.observe(r, rows, before)
             metrics["dispatch"] = dict(dispatch_stats, experience_through=r - 1,
@@ -4008,7 +4047,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             # just must not be trained on, because its makespan came from firings the policy
             # did not write.  A window edit is attributed by its head alone: the tail is the
             # incumbent's own continuation, so the model's contribution is the window.
-            if self._dispatch is not None:
+            if self.cfg.search_policy != "legacy":
                 plan_attributed = bool(row.get("exact") and not row.get("inserted")
                                        and not row.get("moved")
                                        and list(row.get("plan") or []) == list(row["actual"]))
@@ -4030,7 +4069,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 exact_reuse = row["mode"] == COMPOSE or bool((row.get("reuse") or {})
                                                               .get("verified"))
                 row["rss_proposed"] = plan_attributed and not known and exact_reuse
-            if self._dispatch is None or row["rss_proposed"]:
+            if self.cfg.search_policy == "legacy" or row["rss_proposed"]:
                 self._register_route(row, r)
             search_proposed = row["mode"] == PREFIX_ROLLOUT and row.get("exact")
             if not (row["rss_proposed"] or search_proposed):
@@ -4141,6 +4180,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                        picked["menu"], picked["logq"])
             steps.append(picked)
         prompt_shas = [s["prompt_sha"] for s in steps if s.get("prompt_sha")]
+        if row.get("training_protocol") == SYSTEM_TOKENS:
+            segments = ((row.get("anchor") or {}).get("system") or {}).get("segments", ())
+            prompt_shas.extend(s["prompt_sha"] for s in segments)
         if picked or not prompt_shas:
             prompt_shas.append(row.get("context_sha", ""))
         choices = list(mode_info.get("choices") or [0] * self.n_slots)
@@ -4253,8 +4295,13 @@ class AgentProposalV2Runner(AgentProposalRunner):
             d = m["dispatch"]
             intent = (f"｜ 资源决策 {d['exact_attempts']}/{d['attempts']} 精确完工，"
                       f"同态胜出 {d['local_wins']}，条件 {d['patterns']} 种")
+        if "system" in m:
+            system = m["system"]
+            intent = (f"｜ 初态 {system['root_slots']} 条 / 早段 {system['repair_slots']} 条，"
+                      f"状态续写 {system['segments']} 段，"
+                      f"最长复用前缀 {system['max_reused_prefix']} 步")
         thought = ""
-        if "dispatch" not in m:
+        if "dispatch" not in m and "system" not in m:
             record = m.get("thought") or {}
             label = record.get("thought_id") or ("意图臂" if self.intention_on else "无有效判断")
             evidence = record.get("evidence") or []
@@ -4361,14 +4408,23 @@ class AgentProposalV2Runner(AgentProposalRunner):
         draws = self.store.draws(upto=r, since=lo)
         gen = [d for d in draws
                if d.get("training_protocol") in (PLAN_TOKENS, "anchor_suffix",
-                                                 SEGMENT_CHOICES)]
+                                                 SEGMENT_CHOICES, SYSTEM_TOKENS)]
         inexact = [d["draw_id"] for d in gen if not d.get("exact")]
         groups: Dict[tuple, List[dict]] = {}
         skipped: List[dict] = []
         dispatch_choices: Dict[str, dict] = {}
+        system_rows: List[dict] = []
+        system_masks = {}
         policy_version = self.policy.version
         for d in gen:
             if not d.get("exact"):
+                continue
+            if d.get("training_protocol") == SYSTEM_TOKENS:
+                segments = system_samples(self, d, policy_version, system_masks)
+                if not segments:
+                    skipped.append({"reason": "incomplete system rollout behaviour",
+                                    "draw": d["draw_id"]})
+                system_rows.extend(segments)
                 continue
             if d.get("lane") == "dispatch":
                 choice = self._dispatch_choice_sample(d, policy_version)
@@ -4473,10 +4529,14 @@ class AgentProposalV2Runner(AgentProposalRunner):
                             "update_key": key}
                            for m in members if m.get("label_ids"))
         samples.extend(dispatch_choices.values())
+        samples.extend(system_rows)
         samples.extend(self._recombine_samples(gen))
         positives = len({s.get("unit") or s["draw_id"] for s in samples
                         if s.get("parent_J") is not None and s.get("J") is not None
                         and float(s["J"]) < float(s["parent_J"]) - 1e-9})
+        system_groups = {}
+        for row in system_rows:
+            system_groups.setdefault(row["update_key"], set()).add(row["unit"])
         stats = {"block": int(r // every), "rounds": list(range(lo, r + 1)),
                  "policy_version": policy_version, "slots_total": len(draws),
                  "generated": len(gen), "inexact": len(inexact),
@@ -4487,14 +4547,18 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  "anchor_suffix_samples": sum(s["training_protocol"] == "anchor_suffix"
                                               for s in samples),
                  "dispatch_proposals": len(dispatch_choices),
+                 "system_proposals": len({row["unit"] for row in system_rows}),
+                 "system_segments": len(system_rows),
                  "composed": sum(1 for d in draws
                                  if d.get("training_protocol") == SEGMENT_REFS),
                  "recombine_rows": sum(d.get("training_protocol") == SEGMENT_CHOICES
                                        for d in gen),
                  "recombine_samples": sum(s["training_protocol"] == SEGMENT_CHOICES
                                           for s in samples),
-                 "group_sizes": sorted({len(m) for m in groups.values()}),
-                 "groups": len(groups), "singletons": singles, "skipped": skipped,
+                 "group_sizes": sorted({len(m) for m in groups.values()}
+                                       | {len(units) for units in system_groups.values()}),
+                 "groups": len(groups) + len(system_groups), "singletons": singles,
+                 "skipped": skipped,
                  "positives": int(positives),
                  "with_parent": sum(1 for s in samples if s.get("parent_J") is not None),
                  "masked_tokens": sum(sum(1 for w in (s.get("token_mask") or []) if w == 0)
@@ -4560,6 +4624,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "singletons", "skipped", "policy_version",
                                           "anchor_suffix_rows", "anchor_suffix_samples",
                                           "dispatch_proposals",
+                                          "system_proposals", "system_segments",
                                           "recombine_rows", "recombine_samples",
                                           "positives")})
         out["policy_version_after"] = self.policy.version
@@ -4607,7 +4672,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                         "tested_anchor_sets": sum(len(p.rows())
                                                   for p in self.anchored_posteriors.values()),
                        "last_round": self.intention_round},
-                   recombine=(self._recombine_stats() if self._dispatch is None else {}))
+                   recombine=(self._recombine_stats() if self.cfg.search_policy == "legacy" else {}))
         return out
 
     def _recombine_stats(self) -> dict:

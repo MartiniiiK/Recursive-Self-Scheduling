@@ -1117,9 +1117,24 @@ def write_agent_report_v2(runner) -> None:
     # The arm belongs in the header: two runs of the same protocol on the same instance
     # are different experiments if the replay backend differs, and a report that omits it
     # invites comparing them.
-    dispatch = getattr(runner.cfg, "search_policy", "legacy") == "dispatch"
+    search_policy = getattr(runner.cfg, "search_policy", "legacy")
+    dispatch = search_policy == "dispatch"
+    system = search_policy == "evolve"
+    pure = dispatch or system
     arm = getattr(runner, "replay_backend", None)
-    if dispatch:
+    if system:
+        history = [(row["metrics"] or {}).get("system") or {} for row in rounds]
+        latest = history[-1] if history else {}
+        updates = [row.get("update") or {} for row in rounds]
+        L.append("- 搜索模式：`evolve`，从基础策略启动，以 Petri 网状态反馈生成自有排程。")
+        L.append(f"- 初态提案 {sum(row.get('root_slots', 0) for row in history)} 条，"
+                 f"早段重构 {sum(row.get('repair_slots', 0) for row in history)} 条，"
+                 f"策略生成段 {sum(row.get('segments', 0) for row in history)} 段。")
+        L.append(f"- 档案保留 {latest.get('openings', 0)} 种早段资源顺序，"
+                 f"累计 {latest.get('comparisons', 0)} 条同态异动作比较。")
+        L.append(f"- 接受的系统策略更新 "
+                 f"{sum(bool(row.get('updated') and row.get('system_proposals')) for row in updates)} 次。")
+    elif dispatch:
         history = [(row["metrics"] or {}).get("dispatch") or {} for row in rounds]
         latest = history[-1] if history else {}
         updates = [row.get("update") or {} for row in rounds]
@@ -1156,7 +1171,7 @@ def write_agent_report_v2(runner) -> None:
                  f"ν {runner.cfg.fb_prior}，K {runner.cfg.subgroup_size}，"
                  f"引导通道上限 {runner.cfg.guided_slots}；两通道提案数相等，"
                  f"否则两次取最大值的比较会被样本数本身抬高）")
-    elif not dispatch:
+    elif not pure:
         L.append("- 意图臂：`--intention off`（单通道，与已发表结果同一路径）")
     chain = " → ".join(f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）" for x in records)
     L.append(f"- 初始经验 B0 {_fmt(B0)}，经验库最低 {_fmt(summary.get('archive_best_J'))}，"
@@ -1204,12 +1219,13 @@ def write_agent_report_v2(runner) -> None:
             L.append("- 播种时核验通过的规则：" + "，".join(
                 f"`{k}` {_fmt(v)}" for k, v in seed["rules"]))
     gen = [d["J"] for d in draws if d.get("training_protocol") in
-           ("plan_tokens", "anchor_suffix") and d["J"] is not None and d.get("replay_ok")]
+           ("plan_tokens", "anchor_suffix", "system_tokens")
+           and d["J"] is not None and d.get("replay_ok")]
     cmp_ = [d["J"] for d in draws if d.get("lane") == "compose" and d["J"] is not None]
     L.append(f"- 生成 {len(gen)} 条（中位 {_fmt(_med(gen))}，最好 {_fmt(min(gen) if gen else None)}）"
              f"；组合 {len(cmp_)} 条（中位 {_fmt(_med(cmp_))}，最好 "
              f"{_fmt(min(cmp_) if cmp_ else None)}）")
-    if not dispatch:
+    if not pure:
         thoughts = [(row["metrics"] or {}).get("thought") or {} for row in rounds]
         ok_th = [t for t in thoughts if t.get("ok")]
         authors = sorted({t.get("written_by") or "-" for t in thoughts})
@@ -1247,10 +1263,10 @@ def write_agent_report_v2(runner) -> None:
     # These are the quantities the algorithm is judged on, so they are read from the same
     # committed rows as everything else: exact execution, parent beats, which position arm
     # was chosen, and what the two structural channels produced.
-    L.append("## 资源决策与在线更新" if dispatch else "## 进化机制读数（AEPO v3）")
+    L.append("## 资源决策与在线更新" if pure else "## 进化机制读数（AEPO v3）")
     L.append("")
     budget = summary.get("slot_budget") or {}
-    slot_text = (f"每轮 {runner.cfg.slots} 个槽，按可用经验分配" if dispatch else
+    slot_text = (f"每轮 {runner.cfg.slots} 个槽，按可用经验分配" if pure else
                  f"锚定 {budget.get('anchor', 0)} / 组合 {budget.get('compose', 0)} / "
                  f"复用 {budget.get('replay', 0)}")
     L.append(f"- 槽位预算：{slot_text}；更新频率 `--update-every "
@@ -1271,11 +1287,11 @@ def write_agent_report_v2(runner) -> None:
         L.append("- 位置打分器被选中次数：" + "，".join(f"`{k}` {v}" for k, v in
                                                      sorted(arms.items())))
     bandit = summary.get("position_bandit") or {}
-    if not dispatch and bandit.get("mean"):
+    if not pure and bandit.get("mean"):
         L.append("- 位置打分器后验均值：" + "，".join(
             f"`{k}` {v:.3f}" for k, v in sorted((bandit.get("mean") or {}).items())))
     edits = summary.get("edit_memory") or {}
-    if not dispatch:
+    if not pure:
         L.append(f"- 编辑记忆：{edits.get('entries', 0)} 条，累计缩短 "
                  f"{_fmt(edits.get('total_gain'))}")
     for row in (edits.get("top") or [])[:3]:
@@ -1309,7 +1325,17 @@ def write_agent_report_v2(runner) -> None:
                  f"后段 {band.get('tail', 0)}；后段占比高说明重组退化成尾部修剪，"
                  "而不是跨周期换序")
     L.append("")
-    if dispatch:
+    if system:
+        L.append("| 轮 | 初态/早段 | 初态最优 | 早段最优 | 开局数 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for row, s in zip(rounds, history):
+            u = row.get("update") or {}
+            L.append(f"| {row['round']} | {s.get('root_slots', 0)}/{s.get('repair_slots', 0)} | "
+                     f"{_fmt(s.get('root_best'))} | {_fmt(s.get('repair_best'))} | "
+                     f"{s.get('openings', 0)} | "
+                     f"{s.get('max_reused_prefix', 0)} | {_fmt(row['incumbent_after'])} | "
+                     f"{u.get('system_proposals', 0)}/{u.get('system_segments', 0)} |")
+    elif dispatch:
         L.append("| 轮 | 资源决策 | 精确完工 | 跨状态经验 | 同态胜出 | 正式纪录 | 决策入训 |")
         L.append("|---:|---:|---:|---:|---:|---:|---:|")
         for row, d in zip(rounds, history):
@@ -1337,7 +1363,7 @@ def write_agent_report_v2(runner) -> None:
     for start in range(1, last_round + 1, 8):
         end = min(start + 7, last_round)
         batch = [d for d in draws if start <= d["round"] <= end
-                 and d.get("training_protocol") in ("plan_tokens", "anchor_suffix")]
+                 and d.get("training_protocol") in ("plan_tokens", "anchor_suffix", "system_tokens")]
         js = [d["J"] for d in batch if d["replay_ok"] and d["J"] is not None]
         hits = sum(j <= B0 for j in js) if B0 is not None else "NA"
         L.append(f"| {start}–{end} | {len(batch)} | {len(js)} | "
@@ -1359,7 +1385,7 @@ def write_agent_report_v2(runner) -> None:
                  f"{recs} | {obs}/{len(news)} 轮 |")
     L.append("")
 
-    if not dispatch:
+    if not pure:
         L.append("## 每轮的调度判断（事前写下，16 个槽共用）")
         L.append("")
         L.append("| 轮 | thought | 读了哪几轮的经验 | 判断 | 观察项是否可核对 | 本轮结果 |")

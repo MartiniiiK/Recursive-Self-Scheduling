@@ -57,9 +57,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--instance", default="Chen2011Big_11112")
-    ap.add_argument("--search-policy", choices=("dispatch", "legacy"), default="legacy",
-                    help="dispatch: learn resource-order decisions in one self-generated "
-                         "loop; legacy: reproduce existing run commands")
+    ap.add_argument("--search-policy", choices=("evolve", "dispatch", "legacy"), default="legacy",
+                    help="evolve: diversify complete schedules using timed PN feedback and "
+                         "self-generated experience; dispatch and legacy reproduce older runs")
     ap.add_argument("--index-cap", type=int, default=2_000_000,
                     help="marking-graph enumeration cap; the shielding guarantee "
                          "is void when the enumeration is truncated")
@@ -268,7 +268,12 @@ def main() -> int:
         ap.error("--rounds must be positive and --checkpoint-every non-negative")
     if resume and args.rounds <= resume["round"]:
         ap.error("--rounds must be later than the saved round")
-    if args.init_ckpt is None:
+    if args.search_policy == "evolve":
+        if args.init_ckpt:
+            ap.error("evolve starts from the base policy; use --resume-from to continue "
+                     "this run's learned weights")
+        args.init_ckpt = ""
+    elif args.init_ckpt is None:
         default_ckpt = Path("weights/sft/adapter.pt")
         args.init_ckpt = str(default_ckpt) if default_ckpt.is_file() else ""
     if not resume and not args.no_model and args.init_ckpt and not Path(args.init_ckpt).is_file():
@@ -279,8 +284,8 @@ def main() -> int:
         ap.error("--update-every must be non-negative")
     if args.save_final_adapter and args.no_model:
         ap.error("--save-final-adapter requires an LLM policy")
-    if args.search_policy == "dispatch" and args.register_seed_library:
-        ap.error("dispatch builds its experience in this run; omit --register-seed-library")
+    if args.search_policy != "legacy" and args.register_seed_library:
+        ap.error("self-generated search builds experience in this run; omit --register-seed-library")
 
     out = Path(args.out)
     if out.exists() and any(out.iterdir()):
@@ -316,7 +321,7 @@ def main() -> int:
               flush=True)
 
     if int(args.bootstrap_pool) < 0:
-        args.bootstrap_pool = 0 if args.no_model or args.search_policy == "dispatch" else 384
+        args.bootstrap_pool = 0 if args.no_model or args.search_policy != "legacy" else 384
     cfg = AgentProposalV2Config(
         instance=args.instance, rounds=int(args.rounds), slots=int(args.slots),
         search_policy=args.search_policy,
