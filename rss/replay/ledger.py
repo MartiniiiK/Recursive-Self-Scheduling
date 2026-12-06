@@ -51,6 +51,17 @@ class InstanceLedger:
         self.best_trace: Optional[Trace] = None
         self.best_round: Optional[int] = None
         self.best_source: str = ""
+        #: The reference dispatching rules that seeded the search.  They are a search
+        #: start, not a result: a run whose ``rss_best_*`` is still None has produced no
+        #: model record yet, and a report that prints ``best_J`` alone mixes the two up.
+        self.seed_best_J: Optional[float] = None
+        self.seed_best_trace: Optional[Trace] = None
+        self.seed_best_source: str = ""
+        #: Best candidate submitted by the model itself, ignoring everything seeded.
+        self.rss_best_J: Optional[float] = None
+        self.rss_best_trace: Optional[Trace] = None
+        self.rss_best_source: str = ""
+        self.rss_best_round: Optional[int] = None
         self.begin_source: str = ""
         self.begin_round: Optional[int] = None
         self.rows: List[RoundRow] = []
@@ -66,8 +77,12 @@ class InstanceLedger:
 
     # ---------------------------------------------------------------- submission
     def submit(self, trace: Trace, source: str, roller=None,
-               round_idx: Optional[int] = None) -> dict:
+               round_idx: Optional[int] = None, kind: str = "model") -> dict:
         """Fold one executed candidate into the round; never trusts its record.
+
+        ``kind`` separates a seeded rule from a model proposal.  Both can become the
+        schedule later edits are applied to, but only ``model`` candidates may set
+        ``rss_best_*`` -- the number a paper reports as this method's result.
 
         ``begin_J`` is only ever set by ``seed_baseline``: it is the rollout's own
         starting makespan.  When the rollout had no feasible trajectory, the start
@@ -78,7 +93,10 @@ class InstanceLedger:
         self.n_candidates += 1
         problems: List[str] = []
         if trace.outcome == "completed":
-            if trace.rejected_at is not None:
+            # ``rejected_at`` exists on the execution ``Trace`` but not on the compact
+            # witness record the runner also submits (seeded rules, recombinations), so it
+            # is read defensively rather than assumed.
+            if getattr(trace, "rejected_at", None) is not None:
                 problems.append(f"completed but rejected at {trace.rejected_at}")
             if roller is not None:
                 problems = verify_trace(trace, roller)
@@ -98,16 +116,41 @@ class InstanceLedger:
             self.best_source = source
             self.best_round = (round_idx if round_idx is not None
                                else len(self.rows))
+            if str(kind) == "seed":
+                self.seed_best_J = cand
+                self.seed_best_trace = trace
+                self.seed_best_source = source
+            else:
+                # A seeded rule can beat an older model record, but a model candidate
+                # never has to beat the seed to count as the run's own best.
+                if self.rss_best_J is None or cand < self.rss_best_J:
+                    self.rss_best_J = cand
+                    self.rss_best_trace = trace
+                    self.rss_best_source = source
+                    self.rss_best_round = self.best_round
             if self.first_feasible_J is None:
                 self.first_feasible_J = cand
                 self.first_feasible_round = self.best_round
         return {"candidate_J": cand, "improved": improved, "degraded": degraded,
                 "problems": problems}
 
+    def assign_seed(self, trace: Trace, source: str, round_idx: int = 0,
+                    roller=None) -> dict:
+        """Install a reference rule as the search start, attributed as a seed.
+
+        ``_seed_rules`` used to write ``best_J``/``best_source`` directly, which made a
+        one-line dispatching rule indistinguishable from a model result in every report
+        and, worse, made resume lose the seed entirely (``_rebuild_state`` only reads
+        model proposals).  Seeding goes through the same submission path now.
+        """
+        return self.submit(trace, source, roller=roller, round_idx=round_idx,
+                           kind="seed")
+
     def seed_baseline(self, trace: Trace, source: str, round_idx: int = 0,
                       roller=None) -> bool:
         """The rollout's own solution: it sets both the start and the best."""
-        r = self.submit(trace, source, roller=roller, round_idx=round_idx)
+        r = self.submit(trace, source, roller=roller, round_idx=round_idx,
+                        kind="seed")
         if self.best_trace is trace:
             self.begin_J = self.best_J
             self.begin_source = source

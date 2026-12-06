@@ -780,6 +780,27 @@ class StepLoRAPolicy:
         self._ref_state = {k: v.detach().clone() for k, v in
                            self.model.state_dict().items() if "lora_" in k}
 
+    def snapshot_improvement_reference(self) -> None:
+        """Freeze the adapter that just produced a record as the KL reference.
+
+        A KL against the post-SFT weights is a constraint toward the policy that writes
+        a median 3745-makespan order; it cannot make the run better, it can only slow it
+        down.  Anchoring to the last policy that actually shortened the schedule is the
+        only version of this term that has a direction worth defending, and it still
+        keeps the usual trust-region guarantee: the live policy may not drift far from
+        the last known-good one.
+        """
+        self._ref_improve = {k: v.detach().clone() for k, v in
+                             self.model.state_dict().items() if "lora_" in k}
+        self.reference_source = "record"
+
+    def _kl_reference(self) -> Optional[Dict[str, torch.Tensor]]:
+        """The frozen weights the KL term measures against."""
+        if getattr(self, "reference_source", "sft") == "record" \
+                and getattr(self, "_ref_improve", None) is not None:
+            return self._ref_improve
+        return getattr(self, "_ref_state", None)
+
     def _load_adapter_state(self, state: Dict[str, torch.Tensor]) -> None:
         sd = self.model.state_dict()
         for k, v in state.items():
@@ -1241,9 +1262,10 @@ class StepScheduleMixin:
                 return out
             return [float(x.sum()) for x in out]
 
-        ref = getattr(self, "_ref_state", None)
+        ref = self._kl_reference()
         if ref is None:
-            # No SFT snapshot: the base model is the reference, reached by switching LoRA off.
+            # No snapshot at all: the base model is the reference, reached by switching
+            # LoRA off, and that fact is reported rather than silently scoring zero.
             set_lora(self.model, False)
             try:
                 return _score()

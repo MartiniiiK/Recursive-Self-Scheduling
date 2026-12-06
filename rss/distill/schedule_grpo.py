@@ -503,12 +503,21 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     # recorded so the estimate can be reproduced.
     if not kl_coef:
         kl_rows = []
-    elif kl_max_rows and kl_max_rows < n_rows:
-        rng = np.random.default_rng(int(kl_seed))
-        kl_rows = sorted(int(i) for i in rng.choice(n_rows, size=int(kl_max_rows),
-                                                    replace=False))
     else:
-        kl_rows = list(range(n_rows))
+        # Constrain only where a gradient exists.  A KL term on a row whose advantage is
+        # zero contributes ``kl_coef * (log p - log p_ref)`` with nothing opposing it, which
+        # is not a trust region -- it is a pull back toward the reference applied to exactly
+        # the samples that taught the block nothing.  In the measured run 38 of 48 blocks
+        # had no positive advantage at all, so that pull was the only force present.
+        eligible = [i for i in range(n_rows) if abs(rows[i].advantage) >= 1e-12]
+        if not eligible:
+            eligible = list(range(n_rows))
+        if kl_max_rows and int(kl_max_rows) < len(eligible):
+            rng = np.random.default_rng(int(kl_seed))
+            kl_rows = sorted(int(i) for i in rng.choice(eligible, size=int(kl_max_rows),
+                                                       replace=False))
+        else:
+            kl_rows = list(eligible)
     kl_set = set(kl_rows)
     n_kl = float(max(1, len(kl_rows)))
     stats["kl_rows"] = len(kl_rows)
@@ -593,8 +602,25 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
             pg = torch.stack(pgs).sum() / N
             kl = (torch.stack(kls).sum().double() / n_kl) if kls else torch.zeros((),
                                                                                  dtype=torch.float64)
+            stats["kl_mean"] = float(kl.detach()) if kls else 0.0
+            # The coefficient follows the measured drift instead of being a constant nobody
+            # calibrated: above the target it tightens, well below it relaxes.  The scale
+            # lives on the policy so it survives across blocks of one run.
+            scale = 1.0
+            if target_kl_per_token and kls:
+                scale = float(getattr(policy, "_kl_scale", 1.0) or 1.0)
+                target = float(target_kl_per_token)
+                if stats["kl_mean"] > 1.5 * target:
+                    scale = min(8.0, scale * 1.5)
+                elif stats["kl_mean"] < 0.33 * target:
+                    scale = max(0.25, scale * 0.7)
+                try:
+                    policy._kl_scale = scale
+                except Exception:                          # noqa: BLE001
+                    pass
+                stats["kl_scale"] = scale
             if kl_coef and kl_mode in ("sample_corrected", "on_policy"):
-                loss = pg.double() + float(kl_coef) * kl
+                loss = pg.double() + float(kl_coef) * scale * kl
                 if not bool(torch.isfinite(loss)):
                     raise FloatingPointError("non-finite KL term")
             else:

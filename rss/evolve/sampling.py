@@ -755,11 +755,32 @@ class RecordSearchRunner:
                 active.append(f"p{p}=[{', '.join(f'{t:g}' for t in times)}]")
         residual = ", ".join(active) or "all zero"
         labels = ", ".join(f"{choice_label(t)}=T{t}" for t in range(self.net.n_t))
-        required = [self._instance_line(),
+        from rss.evolve import briefing
+        from rss.core.full_schedule import remaining_time_bound
+
+        state = spec["state"]
+        try:
+            bound = remaining_time_bound(self.net, state.marking, state.residual)
+        except Exception:                                  # noqa: BLE001
+            bound = None
+        record_J = getattr(self.ledger, "rss_best_J", None) or self.ledger.best_J
+        objective = briefing.objective_block(
+            instance=self.net.name, record_J=record_J, parent_J=anchor.get("J"),
+            budget=int(anchor.get("budget") or 0), window=int(anchor.get("window") or 0),
+            lane="anchored edit of a recorded schedule")
+        machines = briefing.resource_block(self.net, state, bound=bound, top=6)
+        candidates = briefing.candidate_block(self.net, state, self._roll(), k=5)
+        history = ""
+        if anchor.get("position") is not None:
+            history = briefing.failure_ledger(self.store,
+                                              position=int(anchor["position"]), k=4)
+        required = [self._instance_line(), objective,
                     f"# Executed prefix ({anchor['address']}, clock {anchor['clock']:g})\n"
                     f"{prefix_labels}\nCurrent nonzero marking: {marked}\n"
                     f"Active residual times: {residual}",
+                    machines, candidates, history,
                     f"# Transition labels\n{labels}"]
+        required = [b for b in required if b]
         if memory:
             required.append(memory)
         emit = (f"Emit only the remaining firing labels, at most {spec['budget']}, "
@@ -850,6 +871,25 @@ class RecordSearchRunner:
             self.cost["model_calls"] += 1
             for i, draw in zip(indices, batch):
                 out[i] = draw
+
+        # ``n_steps`` is ``budget + 1`` so there is room for the stop label, so a draw that
+        # never emits it comes back one firing longer than the window and the "keep the
+        # parent's continuation after k firings" contract silently became k+1.  Truncate
+        # before scoring: the tokens that are trained must be the tokens that are executed.
+        for i, draw in enumerate(out):
+            spec = specs[i]
+            if spec is None or not isinstance(draw, dict):
+                continue
+            budget = int(spec.get("budget") or 0)
+            if budget <= 0:
+                continue
+            plan = [int(t) for t in (draw.get("plan") or [])]
+            labels = [int(t) for t in (draw.get("label_ids") or [])]
+            if len(plan) > budget:
+                draw["window_overflow"] = len(plan) - budget
+                draw["plan"] = plan[:budget]
+                draw["label_ids"] = labels[:budget]
+                draw["valid_len"] = budget
 
         by_mask: Dict[object, List[int]] = {}
         for i, draw in enumerate(out):

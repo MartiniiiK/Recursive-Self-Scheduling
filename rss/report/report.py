@@ -1145,6 +1145,14 @@ def write_agent_report_v2(runner) -> None:
     chain = " → ".join(f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）" for x in records)
     L.append(f"- 初始经验 B0 {_fmt(B0)}，经验库最低 {_fmt(summary.get('archive_best_J'))}，"
              f"RSS 正式最优 **{_fmt(final)}**。")
+    # Two numbers, never one: the rules seed the search and a run whose model never beat
+    # them has produced no result of its own.  Mixing them is how a one-line dispatching
+    # rule ends up reported as the method's makespan.
+    L.append(f"- 规则种子 {_fmt(summary.get('seed_best_J'))}"
+             f"（`{summary.get('seed_best_source') or '-'}`）；模型自有最优 "
+             f"**{_fmt(summary.get('model_best_J'))}**"
+             + (f"（第 {summary.get('model_best_round')} 轮）"
+                if summary.get("model_best_round") is not None else "") )
     if chain:
         L.append(f"- RSS 正式纪录 {chain}")
     src = str(summary.get("rss_best_source") or "")
@@ -1231,6 +1239,17 @@ def write_agent_report_v2(runner) -> None:
                  f"（{row.get('heuristic')}）：{_fmt(row.get('old_J'))} → "
                  f"{_fmt(row.get('new_J'))}")
     rec = summary.get("recombine") or {}
+    sat = summary.get("saturation") or {}
+    dead = [a for a, v in sat.items() if v.get("saturated")]
+    if dead:
+        L.append("- 饱和通道（其最优提案连续 "
+                 f"{int((sat.get(dead[0]) or {}).get('rounds') or 0)} 轮未能胜过父代，槽位已转移）："
+                 + "，".join(f"`{a}` 胜出 {int((sat.get(a) or {}).get('beats') or 0)}"
+                            f"/{int((sat.get(a) or {}).get('rounds') or 0)} 轮" for a in dead))
+    slots = summary.get("slots") or {}
+    if int(slots.get("lost") or 0):
+        L.append(f"- 空槽回补：{slots.get('lost')} 个槽位没有产出提案，其中 "
+                 f"{slots.get('reclaimed')} 个改为整计划生成")
     if rec and str(rec.get("mode") or "off") != "off":
         band = rec.get("junction_band") or {}
         pf = float(rec.get("pivot_fraction") or 0.0)

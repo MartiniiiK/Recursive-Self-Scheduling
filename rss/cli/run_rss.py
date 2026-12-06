@@ -86,6 +86,21 @@ def main() -> int:
     ap.add_argument("--pivot-fraction", type=float, default=0.25,
                     help="a junction must be at least this fraction of the horizon from "
                          "either end, so a recombination spans several resource cycles")
+    ap.add_argument("--parent-mode", choices=("incumbent", "stratified"), default="incumbent",
+                    help="which schedule the edits rewrite: the record (old behaviour) or a "
+                         "route sampled by J rank, which is what gives the advantage a "
+                         "dense positive set")
+    ap.add_argument("--parent-rank-hi", type=int, default=30,
+                    help="with --parent-mode stratified, sample the edited schedule from "
+                         "J ranks 1..this (rank 0 is the record and is excluded)")
+    ap.add_argument("--kl-ref", choices=("record", "sft"), default="record",
+                    help="KL anchor: the last policy that produced a record, or the "
+                         "post-SFT snapshot")
+    ap.add_argument("--sat-rounds", type=int, default=10,
+                    help="rounds without beating the parent before a channel is declared "
+                         "saturated and its slots are reassigned")
+    ap.add_argument("--live-plot", choices=("on", "off"), default="on",
+                    help="rewrite live.png after every round")
     ap.add_argument("--replay-slots", type=int, default=3,
                     help="candidate reuses executed per round, charged against the budget")
     ap.add_argument("--meta", choices=("on", "off"), default="on",
@@ -261,6 +276,11 @@ def main() -> int:
         compose_slots=int(args.compose_slots),
         recombine=str(args.recombine),
         pivot_fraction=float(args.pivot_fraction),
+        parent_mode=str(args.parent_mode),
+        parent_rank_hi=int(args.parent_rank_hi),
+        kl_ref=str(args.kl_ref),
+        sat_rounds=int(args.sat_rounds),
+        live_plot=(str(args.live_plot) == "on"),
         replay_slots=int(args.replay_slots),
         edit_window=int(args.edit_window),
         seed_rules=(str(args.seed_rules) == "on"),

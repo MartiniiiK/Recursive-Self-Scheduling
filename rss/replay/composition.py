@@ -282,11 +282,21 @@ def legal_segments(view: RouteView, state: Tuple, partial: Sequence[int],
 
 
 def expand_segments(refs: Sequence[SegmentRef], view: RouteView) -> List[int]:
-    """Concatenate the segments, refusing any pair that does not meet exactly."""
+    """Concatenate the segments, refusing any pair that does not meet at a state.
+
+    The join is checked on the *timed state*, not on the step index.  Two routes can reach
+    the same ``(marking, residual)`` at different depths -- on a flexible net a zero-time
+    transition may be fired or skipped, so a job's route length varies between 96 and 112
+    firings -- and the previous index check (``ref.lo == prev.hi``) rejected every such
+    join even though the two pieces meet exactly.  The state is what makes the splice
+    executable; the depth is bookkeeping, and the composed length is simply the last
+    piece's end.
+    """
     if not refs:
         raise CompositionError("no segments")
     out: List[int] = []
     prev: Optional[SegmentRef] = None
+    prev_end: Optional[object] = None
     for i, ref in enumerate(refs):
         route = view.routes.get(ref.route_id)
         if route is None:
@@ -295,21 +305,16 @@ def expand_segments(refs: Sequence[SegmentRef], view: RouteView) -> List[int]:
             raise CompositionError(f"{ref.render()} exceeds route length {route.n}")
         here = route.state_at(ref.lo)
         if prev is not None:
-            there = view.routes[prev.route_id].state_at(prev.hi)
-            if here != there:
+            if here != prev_end:
                 raise CompositionError(
-                    f"{prev.render()} ends at a state {prev.route_id} never reached at "
-                    f"{prev.hi}, or the exact clocks differ; a marking match alone is not "
-                    f"a join")
-            if ref.lo != prev.hi:
-                raise CompositionError(
-                    f"{ref.render()} starts at step {ref.lo}, but the previous segment "
-                    f"ended at step {prev.hi}")
+                    f"{prev.render()} ends at {prev_end}, but {ref.render()} starts at "
+                    f"{here}; a marking match alone is not a join")
         else:
             if ref.lo != 0:
                 raise CompositionError("the first segment must start at step 0")
         out.extend(int(t) for t in route.actions[ref.lo:ref.hi])
         prev = ref
+        prev_end = route.state_at(ref.hi)
     return out
 
 
@@ -379,7 +384,7 @@ def trace_of(instance: str, replay: dict, work_total: float = 1.0):
                  work_total=float(work_total))
 
 
-def check_composition(view: RouteView, refs: Sequence[SegmentRef], pn, H: int,
+def check_composition(view: RouteView, refs: Sequence[SegmentRef], pn, H: Optional[int],
                       instance: str) -> dict:
     """Expand, replay and refuse in one place.
 
@@ -395,7 +400,7 @@ def check_composition(view: RouteView, refs: Sequence[SegmentRef], pn, H: int,
         out["reason"] = str(exc)
         return out
     out["actions"] = actions
-    if len(actions) != int(H):
+    if H is not None and len(actions) != int(H):
         out["reason"] = f"expanded to {len(actions)} firings, expected {H}"
         return out
     replay = replay_exact(pn, actions)
@@ -714,7 +719,7 @@ def fragments(view: RouteView, left_state: str, right_state: str, direction: str
     return _page(items, cursor, size, f"fragment/{direction}/{query}")
 
 
-def compose_exact(refs: Sequence[SegmentRef], view: RouteView, pn, H: int,
+def compose_exact(refs: Sequence[SegmentRef], view: RouteView, pn, H: Optional[int],
                   instance: str) -> dict:
     """Expand, replay and classify one composition the model actually specified.
 
@@ -737,7 +742,7 @@ def compose_exact(refs: Sequence[SegmentRef], view: RouteView, pn, H: int,
     out["actions"] = actions
     out["parents"] = [r.to_dict() for r in ordered]
     out["contents"] = len({r.route_id for r in ordered})
-    if len(actions) != int(H):
+    if H is not None and len(actions) != int(H):
         out["reason"] = f"expanded to {len(actions)} firings, expected {H}"
         return out
     replay = replay_exact(pn, actions)
