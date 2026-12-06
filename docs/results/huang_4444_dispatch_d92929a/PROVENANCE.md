@@ -54,6 +54,28 @@ python -m rss --search-policy dispatch \
   to the resource decision that produced it. Example (round 39, 2581 -> 2512):
   `draw r39-dispatch-13`, `global_gain = 69`.
 
+## Tracing one record end to end (r39: 2581 -> 2512)
+
+```bash
+gunzip -c record.sqlite.gz > /tmp/dispatch.sqlite
+sqlite3 -header /tmp/dispatch.sqlite "
+  select seq, round_id, draw_id, prev_record, old_J, new_J, replay_ok, source
+    from record where draw_id='r39-dispatch-13';"
+```
+
+| step | table | what it says |
+|---|---|---|
+| record | `record` | `seq 26`, `prev_record = r37-dispatch-6`, `2581 -> 2512`, `replay_ok = 1`, `evidence_id = ev039`, and the full 98-entry `actions_json` of the committed order |
+| decision | `dispatch_outcome` | `state_key 1a1053ed…`, `action 36`, `reference_J 2581`, `J 2512`, `local_gain 69`, `global_gain 69`, `exact 1` |
+| context | `dispatch_outcome.context_json` | `cut 89`, `arrival 2326`, `lower_bound 2495`, `historical_action 36`, `support 1864`, and the prompt the model saw: `prompt_sha e8957729…`, `label 362`, `logq -0.0065`, menu size 2 |
+| experience shown to the model | `context_json.card` | "Shares resource p37 with T18 … In 284 other timed state(s) with this resource pattern: 84 shorter, 480 slower … Shorter observed completion: r33-dispatch-11 (304 saved)" |
+| experience statistics | `dispatch_strategy` | that `(pattern, state)` had `n=3, wins=1, losses=1`; the pattern over the whole run `n=2416, wins=111, losses=611` |
+| retained rollout | `dispatch_parent` | one row for `r39-dispatch-13` with its `actions_json` / `cuts_json` |
+
+`prev_record` chains the records into one lineage (r39 -> r37 -> r36 -> r24 -> r22 …), and
+`draw.plan_json` holds the actual firing order of any proposal, so both the parent trace and
+the produced trace can be replayed independently.
+
 ## Files
 
 - `README.md` — exporter summary, `summary.json` — aggregates,
