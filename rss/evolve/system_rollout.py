@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -9,7 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from rss.core.full_schedule import State, feasible_deltas, remaining_bound
-from rss.evolve.briefing import resource_block
+from rss.evolve.briefing import system_status_block, system_status_topology
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.policy.llm import choice_label
 
@@ -18,11 +19,13 @@ SYSTEM_LANE = "system"
 SYSTEM_PROTOCOL = "system_tokens"
 _SEGMENT_LENGTH = 20
 _BRANCH_LENGTH = 4
+_OPENING_HORIZON = 8
 _VIEWS = (
-    "Track competing uses of each resource and where a job releases it.",
-    "Look across machines for work that can proceed concurrently.",
-    "Think ahead about the queues a firing will open up for downstream work.",
-    "Consider different routes and resource orders before settling the opening.",
+    "Follow a job through its next resource handoff; avoid holding a finished operation "
+    "while its successor is blocked.",
+    "Look across job families for a pipeline that keeps independent machines working together.",
+    "Consider whether an alternate process route can relieve the loaded downstream machine.",
+    "Watch the longest unfinished route and leave capacity for work that can start in parallel.",
 )
 
 
@@ -89,6 +92,7 @@ class _Episode:
     anchor: dict
     target: object
     branch: _BranchCohort | None = None
+    portfolio: str = "open"
     actions: list[int] = field(default_factory=list)
     segments: list[dict] = field(default_factory=list)
     branch_distinct: bool = False
@@ -100,6 +104,7 @@ class _Episode:
 def _resource_topology(net):
     machines = ", ".join(f"p{p} capacity {int(net.start[p])}" for p in net.resource_places)
     lines = []
+    groups = {}
     for t in range(net.n_t):
         incoming = ",".join(f"p{p}" for p in net.job_places if net.minus[p, t]) or "-"
         outgoing = ",".join(f"p{p}({int(net.op_time[p])})" for p in net.job_places
@@ -108,27 +113,65 @@ def _resource_topology(net):
                         if net.minus[p, t]) or "-"
         release = ",".join(f"p{p}×{int(net.plus[p, t])}" for p in net.resource_places
                            if net.plus[p, t]) or "-"
+        groups[t] = take, release
         lines.append(f"{choice_label(t)}=T{t} {incoming}→{outgoing}, "
                      f"acquire {take}, release {release}")
     lines.insert(0, "Numbers after job places are processing durations.")
-    return machines, "\n".join(lines)
+    return machines, "\n".join(lines), groups
 
 
-def _opening_subset(actions, group, slot, rng):
-    """Spread sibling strata over alternatives while keeping each policy choice free."""
-    if len(actions) <= 2 or len(group) < 2:
-        return tuple(actions)
-    options = list(actions)
-    rng.shuffle(options)
-    size = max(2, len(options) // 2)
-    start = (group.index(slot) * size) % len(options)
-    return tuple((options + options)[start:start + size])
+def _coverage_menu(legal, attempts, resource_groups, slot, rng):
+    """Rotate coverage proposals over less explored, physically different opportunities."""
+    ranked = list(legal)
+    rng.shuffle(ranked)
+    ranked.sort(key=lambda t: attempts.get(t, 0))
+    # Keep two model choices, with the earlier rotation visiting the least used actions.
+    pool = ranked[:max(2, (len(ranked) + 1) // 2)]
+    first = pool[slot % len(pool)]
+    partner = min((t for t in pool if t != first),
+                  key=lambda t: (resource_groups[t] == resource_groups[first],
+                                 attempts.get(t, 0)))
+    return first, partner
 
 
-def _messages(runner, episode, round_id, budget, opening, topology, context, branch):
+def _round_feedback(runner, r):
+    row = runner.store.con.execute(
+        "select round_id, incumbent_after, metrics_json from round where round_id<? "
+        "order by round_id desc limit 1", (r,)).fetchone()
+    if not row or row[1] is None:
+        return f"Round {r} of {runner.cfg.rounds}. No completed schedule has been verified yet."
+    last, best, result = row
+    system = (json.loads(result) or {}).get("system") or {}
+    last_record = runner.store.con.execute(
+        "select max(round_id) from record where round_id<?", (r,)).fetchone()[0]
+    comparisons = [f"{label} {system[key]:g}" for label, key in
+                   (("initial-state best", "root_best"), ("replayed-state best", "repair_best"))
+                   if system.get(key) is not None]
+    recent = (f" Round {last} produced {', '.join(comparisons)}." if comparisons else "")
+    elapsed = (f" The record was last improved {last - last_record} rounds ago."
+               if last_record is not None else "")
+    families = system.get("opening_families")
+    coverage = f" The verified archive represents {families} opening families." if families else ""
+    return (f"Round {r} of {runner.cfg.rounds}. Best verified schedule in this run {best:g}."
+            f"{recent}{elapsed}{coverage}")
+
+
+def _branch_grammar(base, previous, budget, stop_label, opening):
+    if opening is not None:
+        tried = {actions[0] for actions in previous if actions}
+        if set(opening) - tried:
+            # Pair alternatives at the actual contention before diversifying the rest of the window.
+            reused = tuple(t for t in opening if t in tried)
+            return (((), reused),) if reused else ()
+        base = OpeningGrammar(base, opening)
+    return _without_previous_windows(base, previous, budget, stop_label)
+
+
+def _messages(runner, episode, round_id, budget, opening, topology, status_topology,
+              feedback, context, branch):
     state = episode.state
     roller = runner._roll()
-    machines, links = topology
+    machines, links, _ = topology
     M = np.asarray(state.marking, dtype=np.int64)
     R = np.asarray(state.residual, dtype=float).reshape(roller.R0.shape)
     legal = dict(feasible_deltas(runner.net, M, R, roller))
@@ -139,23 +182,20 @@ def _messages(runner, episode, round_id, budget, opening, topology, context, bra
                                 prompt_slot, len(episode.segments)])
     rng.shuffle(offered)
     now = "  ".join(f"{choice_label(t)} advances clock by {legal[t]:g}" for t in offered)
-    active = " ".join(f"p{p}:[{','.join(f'{x:g}' for x in R[p, :int(M[p])])}]"
-                      for p in runner.net.job_places if M[p])
-    available = ", ".join(f"p{p} {M[p]}/{runner.net.start[p]}"
-                          for p in runner.net.resource_places)
     focus = _VIEWS[(prompt_slot + round_id - 1) % len(_VIEWS)]
-    required = (f"{runner._instance_line()} Resources: {machines}. "
-                f"Clock {state.clock:g}; completed firings {len(episode.actions)}. "
-                "Minimize the final completion time.\n"
-                f"Free machine units / capacity: {available}.\n"
-                f"Current job tokens (remaining times): {active or '-'}\n"
+    intent = {
+        "replay": "Reconstruct the rest of a verified self-generated opening.",
+        "coverage": "Explore a legal opening or route not well represented in this run.",
+        "open": "Build a complete schedule from the initial marking."
+    }[episode.portfolio]
+    required = (f"{runner._instance_line()} Resources: {machines}.\n"
+                f"Clock {state.clock:g}; executed firings {len(episode.actions)}; "
+                f"inherited firings {len(episode.prefix)}.\n"
+                f"Goal: minimize the completion time of all jobs. {intent}\n"
                 f"First legal choices (current wait): {now}\n"
-                f"Scheduling lens {focus} Compare firing an independently ready job "
-                "with advancing the clock to wait for another. Anticipate releases "
-                "that expose work on other machines.")
-    record = runner.ledger.best_J
-    objective = (f"# Objective\nBest schedule verified by this run: {record:g}."
-                 if record is not None else "")
+                f"{focus}")
+    if opening is not None and branch is not None:
+        required += "\nThe group compares these actual competing first operations."
     target_context = (getattr(episode.target, "evidence", "") if not episode.segments else "")
     local_context = context(round_id, state) if callable(context) else context
     prior = " ".join(choice_label(t) for t in episode.actions[-10:])
@@ -166,13 +206,12 @@ def _messages(runner, episode, round_id, budget, opening, topology, context, bra
         tail = ("Use these firings to decide the order of competing operations and start "
                 "compatible work on other machines. " + tail)
     sections = [
-        required, objective,
+        required, tail, feedback,
+        system_status_block(runner.net, state, legal, topology=status_topology),
         f"# Recent actual firings\n{prior}" if prior else "",
-        f"# Evidence from this run's schedules\n{local_context}" if local_context else "",
         f"# Evidence at this opening\n{target_context}" if target_context else "",
-        resource_block(runner.net, state, top=6),
         "# Transition labels\n" + links,
-        tail,
+        f"# Evidence from this run's schedules\n{local_context}" if local_context else "",
     ]
     return [{"role": "system", "content": "You construct schedules on a timed Petri net."},
             {"role": "user", "content": "\n\n".join(s for s in sections if s)}]
@@ -233,6 +272,7 @@ def _finish(runner, episode, r, behaviour_version):
         branch_length = first["stop"] - first["start"]
     branch_start = len(episode.prefix)
     system = {"root": target is None, "segments": episode.segments,
+              "portfolio": episode.portfolio,
               "state_key": getattr(target, "state_key", None),
               "parent_draw": getattr(target, "parent_draw", None),
               "historical_action": getattr(target, "historical_action", None),
@@ -243,6 +283,8 @@ def _finish(runner, episode, r, behaviour_version):
               "reference_cut": getattr(target, "reference_cut", None),
               "family": getattr(target, "family", None),
               "replay_kind": getattr(target, "replay_kind", None),
+              "contention_kind": getattr(target, "contention_kind", None),
+              "contention_actions": list(getattr(target, "contention_actions", ())),
               "branch_group": episode.branch.group_id if episode.branch is not None else None,
               "branch_actions": episode.actions[branch_start:branch_start + branch_length],
               "branch_length": branch_length,
@@ -287,6 +329,8 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
     if not slots:
         return []
     topology = _resource_topology(runner.net)
+    status_topology = system_status_topology(runner.net)
+    feedback = _round_feedback(runner, r)
     episodes = []
     cohorts = {}
     for slot in sorted(slots):
@@ -306,17 +350,16 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
             if key not in cohorts:
                 cohorts[key] = _BranchCohort(f"r{r:02d}-system-branch-{slot}", int(slot))
             branch = cohorts[key]
-        episodes.append(_Episode(int(slot), prefix, state, anchor, target, branch, actions=list(prefix)))
+        portfolio = "replay" if target is not None else ("coverage" if slot % 2 else "open")
+        episodes.append(_Episode(int(slot), prefix, state, anchor, target, branch,
+                                 portfolio, actions=list(prefix)))
     masks = {}
     base_grammars = {}
+    action_attempts = {}
     while True:
         active = [ep for ep in episodes if not ep.completed and not ep.failure]
         if not active:
             break
-        siblings = defaultdict(list)
-        for ep in active:
-            if ep.target is None and len(ep.actions) <= runner.net.H_bound // 3:
-                siblings[ep.state.marking, ep.state.residual].append(ep.slot)
         specs, grammars, branches_started = {}, {}, set()
         for ep in active:
             branch = ep.branch if not ep.segments else None
@@ -336,20 +379,27 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
             if marking not in base_grammars:
                 base_grammars[marking] = runner._grammar(marking, physical=True)
             base = base_grammars[marking]
-            group = siblings.get((ep.state.marking, ep.state.residual), ())
             if branch is not None:
                 budget = min(budget, _BRANCH_LENGTH)
-                blocked = _without_previous_windows(base, branch.plans, budget, runner.stop_label)
+                contention = tuple(t for t in getattr(ep.target, "contention_actions", ()) if t in legal)
+                if len(contention) >= 2:
+                    opening = contention
+                blocked = _branch_grammar(base, branch.plans, budget, runner.stop_label, opening)
                 ep.branch_exhausted = blocked is None
                 blocked = blocked or ()
-            elif len(group) > 1:
-                state_seed = int(dispatch_state_key(ep.state.marking, ep.state.residual)[:8], 16)
-                rng = np.random.default_rng([int(runner.cfg.seed or 0) % (2**32), r, state_seed])
-                if len(legal) >= 2:
-                    opening = _opening_subset(legal, group, ep.slot, rng)
-                else:
-                    # Reobserve early when siblings have yet to reach their first choice.
-                    budget = min(budget, 4)
+            elif ep.target is None and len(ep.actions) < _OPENING_HORIZON:
+                budget = min(budget, _OPENING_HORIZON - len(ep.actions))
+                if ep.portfolio == "coverage":
+                    budget = min(budget, _BRANCH_LENGTH)
+                    if len(legal) > 2:
+                        state_key = dispatch_state_key(marking, ep.state.residual)
+                        if state_key not in action_attempts:
+                            action_attempts[state_key] = dict(runner.store.con.execute(
+                                "select action,n from system_state_action where state_key=?", (state_key,)))
+                        state_seed = int(state_key[:8], 16)
+                        rng = np.random.default_rng([int(runner.cfg.seed or 0) % (2**32), r, state_seed])
+                        opening = _coverage_menu(legal, action_attempts[state_key], topology[2],
+                                                 ep.slot // 2, rng)
             key = marking, opening, blocked
             if key not in masks:
                 branch_blocks = [{"prefix": prefix, "actions": actions} for prefix, actions in blocked]
@@ -357,7 +407,8 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
             if branch is not None and branch.prompt:
                 ids, sha = branch.prompt
             else:
-                messages = _messages(runner, ep, r, budget, opening, topology, context, branch)
+                messages = _messages(runner, ep, r, budget, opening, topology, status_topology,
+                                     feedback, context, branch)
                 ids, sha = runner._encode(messages, "system_segment")
                 if branch is not None:
                     branch.prompt = ids, sha

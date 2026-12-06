@@ -59,11 +59,17 @@ def build(run: str) -> tuple[list[dict], dict]:
         rec = [d["J"] for d in mine if d["lane"] == "recombine"]
         system = (metrics.get("system") or {})
         credit = update.get("decision_credit") or {}
+        portfolio = system.get("portfolio") or {}
         rows.append({
             "round": rnd,
             "fresh": system.get("root_slots", system.get("fresh")),
             "repair": system.get("repair_slots"),
             "opening_families": system.get("opening_families"),
+            "fresh_coverage": system.get("coverage_slots"),
+            "coverage_opening_families": (portfolio.get("coverage") or {}).get("opening_families"),
+            "open_opening_families": (portfolio.get("open") or {}).get("opening_families"),
+            "early_contention_requested": system.get("early_contention_requested"),
+            "early_contention_selected": system.get("early_contention_selected"),
             "replay_groups": system.get("replay_groups"),
             "distinct_branch_groups": system.get("distinct_branch_groups"),
             "replayed_after_win": (system.get("replay_kinds") or {}).get("after_win"),

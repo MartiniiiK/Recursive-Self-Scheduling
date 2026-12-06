@@ -103,7 +103,10 @@ def main():
         assert credit["paired_states"] == 1 and credit["credited_proposals"] == 2
         assert credit["credited_tokens"] == 4
         assert phase[0]["decision_mask"] == [0.0, 1.0, 1.0]
-        assert phase[0]["decision_advantage"] == -phase[2]["decision_advantage"] > 0
+        assert phase[0]["decision_advantage"] == 20.0 / 89.0
+        assert phase[2]["decision_advantage"] == -18.0 / 89.0
+        winning_credit = next(row for row in credit["comparisons"] if row["draw"] == c["draw_id"])
+        assert winning_credit["sibling_gap"] == 38.0 and winning_credit["historical_delta"] == 20.0
         paired = build_plan_block(phase, 100.0, group_key=lambda s: s["update_key"], variant="v2")
         weights = system_pg_weights(paired.rows)
         assert weights[0][0] == 0.0 and weights[2][0] == 0.0
@@ -112,6 +115,29 @@ def main():
         assert weights[0][1] > weights[1][0] > 0
         stats = plan_block_step(policy, paired, {}, 4, kl_coef=0, update_mode="pg")
         assert stats["updated"] and stats["units"] == 2, stats
+
+        slow = deepcopy(rival)
+        slow["J"] = 10_000.0
+        test_rows = [row for d in (c, slow) for row in system_samples(runner, d, policy.version)]
+        slow_credit = add_system_decision_credit(test_rows)["decision_credit"]["comparisons"]
+        winner = next(row for row in slow_credit if row["draw"] == c["draw_id"])
+        loser = next(row for row in slow_credit if row["draw"] == slow["draw_id"])
+        assert winner["sibling_gap"] == 9930.0 and winner["historical_delta"] == 20.0
+        assert winner["advantage"] == winning_credit["advantage"]
+        assert loser["advantage"] == -winner["advantage"]
+
+        mediocre = fixture(runner, "slower-than-history", [0, 2, 3, 2, 1], 100.0,
+                           parent_id="self-parent", reference=90.0)
+        mediocre["anchor"]["system"].update(
+            branch_group="same-exact-decision", branch_length=3,
+            branch_actions=mediocre["actual"][1:4], reference_draw="self-parent", reference_cut=1)
+        # This branch shares the winner's timed endpoint and beats its only distinct rival
+        # 100 to 108. It has not beaten the historical completion at 90.
+        test_rows = [row for d in (c, rival, mediocre)
+                     for row in system_samples(runner, d, policy.version)]
+        credit = add_system_decision_credit(test_rows)["decision_credit"]
+        assert credit["paired_states"] == 1 and credit["credited_proposals"] == 2
+        assert all("decision_advantage" not in row for row in test_rows if row["unit"] == mediocre["draw_id"])
 
         inherited = fixture(runner, "sampled-parent-window", [0, 2, 1, 3, 2], 108.0,
                             parent_id="self-parent", reference=90.0)

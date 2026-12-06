@@ -64,19 +64,29 @@ SQLite store, so every number it prints traces back to a committed row.
 
 Set the simulator and model paths on the server. `evolve` starts from the base
 model with a fresh LoRA and an empty experience archive. At least half of
-every round starts at the initial marking. The remaining slots are assigned in
-groups of two or three to timed states reached by this run's verified prefixes.
-Each group samples distinct short decisions when available and continues each
-branch with the same Qwen policy. Qwen observes the updated clock, queues and
-resource state as it generates. Exact execution checks the whole schedule.
+every round starts at the initial marking. Fresh proposals include open
+generation and coverage of less-used legal opening decisions. The remaining
+slots are grouped at verified timed states. A 16-slot round can use four
+same-state pairs, with two reserved for early physical contention whenever
+eligible states are available. The other pairs can revisit earlier successes
+and explore different archived openings.
+
+Each group samples short decisions and continues each branch with the same
+Qwen policy. After each segment, the prompt describes the new clock, job
+progress, resource occupancy, blocked queues and legal actions. It includes
+the preceding round's results and matches relevant own experience to the
+current state. Exact execution checks the whole schedule.
 
 Online replay supplies the exact starting state, its best prior verified
 continuation, and decision evidence matched to the current state. The archive
-keeps several early resource occupancy orders, with priority for revisiting
-successful decisions and the states they reached. Full makespan scores the
-complete sampled schedule. Verified sibling comparisons give the changed
-decisions additional on-policy credit. Inherited firings contribute to the
-replay reference. Gradients apply to the new samples.
+keeps several early resource occupancy orders and records the realized opening
+families of the new proposals. Every round updates the replay archive with
+verified completions and decision results. Historical gains raise recall
+priority, and repeated misses reduce it. Full makespan scores the complete
+sampled schedule. For verified sibling comparisons, positive local credit
+scales with improvement over the best previously verified completion at that
+state. Inherited firings
+contribute to the replay reference. Gradients apply to the new samples.
 
 ```bash
 export RSS_PN_ROOT=/path/to/PN_SPIRAL
@@ -86,7 +96,7 @@ python -m rss --search-policy evolve --instance Huang2012Fig1Revised_4444 --inde
     --model "$RSS_MODEL" \
     --rounds 48 --slots 16 --seed 1 --update-every 1 \
     --sample-batch 4 --micro-batch 4 --checkpoint-every 8 --save-final-adapter \
-    --out runs/huang_evolve_branches_s1
+    --out runs/huang_evolve_loop_s1
 ```
 
 Each checkpoint contains the committed database and the training state for that
@@ -94,8 +104,8 @@ round. Resume in a new output directory. The checkpoint supplies the model and
 search configuration, and `--rounds` sets the final round number.
 
 ```bash
-python -m rss --resume-from runs/huang_evolve_branches_s1/checkpoints/round-0008 \
-    --rounds 48 --save-final-adapter --out runs/huang_evolve_branches_s1_continued
+python -m rss --resume-from runs/huang_evolve_loop_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang_evolve_loop_s1_continued
 ```
 
 For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
@@ -103,9 +113,9 @@ For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
 Keep `final_adapter.pt` to reuse the learned policy.
 The `draw` table retains the inherited prefix, reference witness, sampled
 branch, segment prompts and masks, and final action sequence and makespan.
-The `round` table records the initial-state budget, replayed states, verified
-distinct branches and decision credit. Compare LPT, DQN or other baselines
-after the run using the verified final makespan.
+The `round` table records the early contention quota, portfolio coverage,
+replayed states, verified distinct branches and decision credit. Compare
+LPT, DQN or other baselines after the run using the verified final makespan.
 The standalone `--replay tree` splice channel is available in legacy runs.
 Earlier experiments use `--search-policy dispatch` or `--search-policy legacy`.
 

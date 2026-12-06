@@ -228,9 +228,10 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
 def add_system_decision_credit(samples):
     """Credit the sampled part of a short decision using exact sibling completions.
 
-    Compare sequences only if they arrive at different timed states. The resulting
-    gap still depends on what each rollout did next. The ordinary makespan objective
-    stays on the entire newly generated continuation.
+    Compare sequences only if they arrive at different timed states. The credit for
+    an improvement is measured against the historical completion from the same state.
+    A regressing arm can receive negative contrast bounded by a rival's verified gain.
+    The ordinary makespan objective stays on the entire newly generated continuation.
     """
     cohorts = defaultdict(list)
     by_proposal = defaultdict(list)
@@ -254,27 +255,36 @@ def add_system_decision_credit(samples):
         if not any(other is not None for _, other in rivals):
             continue
         compared += 1
-        if arms[0]["J"] >= arms[0]["parent_J"] - 1e-9:
-            continue
         for row, rival in rivals:
             if rival is None:
                 continue
             branch = row["system_branch"]
-            gap = rival["J"] - row["J"]
+            arrival = branch["clock"]
+            delta = row["parent_J"] - row["J"]
+            rival_delta = rival["parent_J"] - rival["J"]
+            advantage = delta / max(1.0, row["parent_J"] - arrival)
+            if delta < -1e-9:
+                if rival_delta <= 1e-9:
+                    continue
+                rival_gain = rival_delta / max(1.0, rival["parent_J"] - arrival)
+                advantage = max(advantage, -rival_gain)
+            if abs(delta) <= 1e-9 or abs(advantage) <= 1e-12:
+                continue
             first_difference = _same_actions(branch["actions"], rival["system_branch"]["actions"], 0)
             cut = max(first_difference, branch["changed"] - branch["start"])
             active = [float(j >= cut and available) for j, available in enumerate(branch["trainable"])]
             n_active = sum(active)
-            if abs(gap) < 1e-9 or not n_active:
+            if not n_active:
                 continue
-            scale = max(1.0, max(row["J"], rival["J"]) - branch["clock"])
-            advantage = max(-1.0, min(1.0, gap / scale))
+            advantage = max(-1.0, min(1.0, advantage))
             for part in by_proposal[row["unit"]]:
                 part["decision_advantage"] = advantage
             row["decision_mask"] = active
             credited_tokens += int(n_active)
             details.append({"draw": row["unit"], "rival": rival["unit"], "J": row["J"],
                             "rival_J": rival["J"], "reference_J": row["parent_J"],
+                            "sibling_gap": rival["J"] - row["J"],
+                            "historical_delta": delta, "rival_historical_delta": rival_delta,
                             "state": branch["state_key"], "branch": list(branch["actions"]),
                             "credit_from": branch["start"] + active.index(1.0),
                             "credited_tokens": int(n_active), "advantage": advantage})

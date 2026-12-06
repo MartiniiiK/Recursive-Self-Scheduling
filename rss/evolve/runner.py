@@ -3603,12 +3603,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
         system_targets = {}
         repair_budget = n_gen // 2
         if self._system is not None and repair_budget >= 2:
-            targets = self._system.targets(r, (repair_budget + 2) // 3, before)
-            assigned = []
-            for i, target in enumerate(targets):
-                reserved = 2 * (len(targets) - i - 1)
-                siblings = min(3, repair_budget - len(assigned) - reserved)
-                assigned.extend([target] * siblings)
+            targets = self._system.targets(r, repair_budget // 2, before)
+            assigned = [target for target in targets for _ in range(2)]
+            if targets and repair_budget % 2:
+                assigned.append(targets[-1])
             system_targets = dict(zip(range(n_gen - len(assigned), n_gen), assigned))
         dispatch_targets = []
         if self._dispatch is not None:
@@ -3751,10 +3749,13 @@ class AgentProposalV2Runner(AgentProposalRunner):
                     verified_branches.setdefault(info["branch_group"], set()).add(
                         tuple(info["branch_actions"]))
             selected = {target.state_key: target for target in system_targets.values()}
+            coverage_roots = [row for row in roots if row["system"].get("portfolio") == "coverage"]
+            open_roots = [row for row in roots if row["system"].get("portfolio") == "open"]
             metrics["system"] = dict(self._system.observe(r, rows, before),
                                      experience_through=r - 1,
                                      policy_version=behaviour_version,
                                      root_slots=len(roots), repair_slots=len(repairs),
+                                     coverage_slots=len(coverage_roots),
                                      replay_groups=len(selected),
                                      replay_kinds=dict(Counter(t.replay_kind
                                                                for t in selected.values())),
@@ -3769,6 +3770,15 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                                        or {}).get("segments", ())) for row in rows),
                                      max_reused_prefix=max((len(row["anchor"]["prefix"])
                                                             for row in repairs), default=0))
+            portfolio = {}
+            for name, proposals in (("open", open_roots), ("coverage", coverage_roots),
+                                    ("replay", repairs)):
+                exact = [row for row in proposals if row["rss_proposed"]]
+                families = {row["system"].get("opening_family") for row in exact}
+                portfolio[name] = {"proposals": len(proposals), "exact": len(exact),
+                                   "opening_families": len(families - {None}),
+                                   "best": min((row["J"] for row in exact), default=None)}
+            metrics["system"]["portfolio"] = portfolio
         if self._dispatch is not None:
             dispatch_stats = self._dispatch.observe(r, rows, before)
             metrics["dispatch"] = dict(dispatch_stats, experience_through=r - 1,
@@ -4317,6 +4327,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if "system" in m:
             system = m["system"]
             intent = (f"｜ 初态 {system['root_slots']} 条 / 早段 {system['repair_slots']} 条，"
+                      f"早期争用 {system.get('early_contention_selected', 0)} 组，"
                       f"同态异分叉 {system['distinct_branch_groups']}/{system['replay_groups']} 组，"
                       f"状态续写 {system['segments']} 段，"
                       f"最长复用前缀 {system['max_reused_prefix']} 步")

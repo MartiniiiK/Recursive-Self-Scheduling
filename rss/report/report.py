@@ -1137,6 +1137,10 @@ def write_agent_report_v2(runner) -> None:
         L.append(f"- 自产赋时状态复放 {sum(row.get('replay_groups', 0) for row in history)} 组，"
                  f"其中 {sum(row.get('distinct_branch_groups', 0) for row in history)} "
                  f"组得到不同且精确完工的分叉。")
+        L.append(f"- 早期真实资源争用分叉 "
+                 f"{sum(row.get('early_contention_selected', 0) for row in history)}/"
+                 f"{sum(row.get('early_contention_requested', 0) for row in history)} 组，"
+                 f"开局覆盖提案 {sum(row.get('coverage_slots', 0) for row in history)} 条。")
         L.append(f"- 接受的系统策略更新 "
                  f"{sum(bool(row.get('updated') and row.get('system_proposals')) for row in updates)} 次。")
         L.append(f"- 已接受更新的局部改序信用覆盖 "
@@ -1334,13 +1338,16 @@ def write_agent_report_v2(runner) -> None:
                  "而不是跨周期换序")
     L.append("")
     if system:
-        L.append("| 轮 | 初态/早段 | 初态最优 | 早段最优 | 开局类别 | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
-        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        L.append("| 轮 | 初态/重构 | 初态最优 | 重构最优 | 覆盖/自由开局 | 早期争用 | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for row, s in zip(rounds, history):
             u = row.get("update") or {}
+            portfolio = s.get("portfolio") or {}
+            opening_counts = "/".join(str((portfolio.get(name) or {}).get("opening_families", "NA"))
+                                      for name in ("coverage", "open"))
             L.append(f"| {row['round']} | {s.get('root_slots', 0)}/{s.get('repair_slots', 0)} | "
                      f"{_fmt(s.get('root_best'))} | {_fmt(s.get('repair_best'))} | "
-                     f"{s.get('opening_families', 'NA')} | "
+                     f"{opening_counts} | {s.get('early_contention_selected', 0)} | "
                      f"{s.get('distinct_branch_groups', 0)}/{s.get('replay_groups', 0)} | "
                      f"{s.get('max_reused_prefix', 0)} | {_fmt(row['incumbent_after'])} | "
                      f"{u.get('system_proposals', 0)}/{u.get('system_segments', 0)} |")
