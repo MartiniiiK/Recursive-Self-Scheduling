@@ -17,6 +17,7 @@ sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_ga
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_4444_evolve_branches_4e0ce3b` | 13,337,669 B | `7f2e3cb236d795dee877aa304e86f268bb9bd4254aaf11773a13ac455af5e074` |
 | `huang_4444_evolve_43484c9` | 9,148,686 B | `c529f26fc896b73054f2c6bf1392bef9846e5d006e924ecd339eca6439f4ff35` |
 | `huang_4444_dispatch_d92929a` | 5,306,562 B | `b4133565a5f7280fff3f2b38705dc440ac0739a9c06e1c4a122e332c154e6b37` |
 | `huang_4444_own_fork_ab4545f_online` | 2,898,753 B | `6285371909802b8b4e0c09a311b7bda9242c2d63d804093962dd1f7cf910e8a8` |
@@ -31,6 +32,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_4444_evolve_branches_4e0ce3b` | [`4e0ce3b`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/4e0ce3b) | `Replay verified resource states to evolve paired scheduling decisions` | `evolve` + same-state branch replay | every round |
 | `huang_4444_evolve_43484c9` | [`43484c9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/43484c9) | `Evolve diverse self-generated schedules from timed resource feedback` | `evolve` (state-segment channel, no adapter) | every round |
 | `huang_4444_dispatch_d92929a` | [`d92929a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/d92929ab6d386ab5f72bf38e6ed522b64e18b8ac) | `Learn dispatch strategies from RSS rollouts` | `--search-policy dispatch` | every round |
 | `huang_4444_own_fork_ab4545f_online` | [`ab4545f`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/ab4545f474f4125ddf7b2f8fb1d730fbd5f2520e) | `Improve RSS self-discovery and make online runs resumable` | `legacy` (AEPO v3 + own forks) | every round |
@@ -39,34 +41,41 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 | `aepo_4444_abc` | [`a508d48`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a508d48) | A/B/C, all anchored slots on sampled parents | `legacy` | every round |
 | `aepo_4444_mix` | [`2ca8b84`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/2ca8b84) | A/B/C + `--parent-record-frac` | `legacy` | every round |
 
-`43484c9` descends from `d92929a`, and `d92929a`/`ab4545f` from `2ca8b84`, so all the
-runs share the same instance, seed (1), 48 rounds x 16 slots and 768 proposals. They differ
-in the code, the starting point and the update rule:
+`4e0ce3b` descends from `43484c9`, `43484c9` from `d92929a`, and `d92929a`/`ab4545f` from
+`2ca8b84`, so all the runs share the same instance, seed (1), 48 rounds x 16 slots and 768
+proposals. They differ in the code, the starting point and the update rule:
 
-- `43484c9` (evolve) starts from **base Qwen with a fresh zero-initialised LoRA** and an
-  empty experience archive;
+- `4e0ce3b` and `43484c9` (evolve) start from **base Qwen with a fresh zero-initialised
+  LoRA** and an empty experience archive;
 - `ab4545f` starts from the SFT adapter `huang_base_4444.pt` (lora=252,
   `e12ff60a7536206050e5e441`).
 
-### The four newest runs side by side
+### The five newest runs side by side
 
-| | `43484c9` evolve | `d92929a` dispatch | `ab4545f` online | `ab4545f` frozen |
-|---|---:|---:|---:|---:|
-| final makespan | **1627** | 2512 | 2435 | 2725 |
-| offline observed best (never read online) | **1620** | 2512 | 2236 | 2430 |
-| records | 16 | **26** | 23 | 18 |
-| records from the distinctive channel | 16 / 16 (`system`) | 24 / 26 (`dispatch`) | 11 / 23 | 8 / 18 |
-| exactly executed | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 |
-| update blocks run | 48 / 48 | 48 / 48 | 47 / 48 | 0 / 48 |
-| start | base model, fresh LoRA | SFT adapter | SFT adapter | SFT adapter |
-| wall clock | 4553 s | 1418 s | 1700 s | 1269 s |
+| | `4e0ce3b` evolve+branches | `43484c9` evolve | `d92929a` dispatch | `ab4545f` online | `ab4545f` frozen |
+|---|---:|---:|---:|---:|---:|
+| final makespan | 1726 | **1627** | 2512 | 2435 | 2725 |
+| offline observed best (never read online) | 1706 | **1620** | 2512 | 2236 | 2430 |
+| records | **19** | 16 | 26 | 23 | 18 |
+| records diverging within the first 8 firings | 0 / 19 | **8 / 16** | n/a | n/a | n/a |
+| exactly executed | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 |
+| update blocks run | 48 / 48 | 48 / 48 | 48 / 48 | 47 / 48 | 0 / 48 |
+| wall clock | 4323 s | 4553 s | 1418 s | 1700 s | 1269 s |
 
 Reading of that table:
 
-- **The evolve run is the first RSS configuration that leaves the earlier RSS regime
-  entirely: 1627, i.e. 808 shorter than any previous RSS run** (next best 2435). It is still **above every strong
-  baseline except MCTS**: LPT 1325, DQN 1195, PPO 1432, FIFO 1539, LRPT 1586; it beats
-  MCTS 1907 (and the weak rules SRPT 2619, SPT 4324).
+- The **branch-replay commit is 99 worse than its parent on this seed** (1726 vs 1627,
+  offline 1706 vs 1620). It leads for the first ~12 rounds, then loses the two
+  breakthroughs that carried `43484c9` at r14 and r26.
+- The mechanism works as described — every round completes 3 groups x ~3 draws with 8
+  distinct finishing branches, and 323 paired same-state comparisons accumulate at a
+  45.4 % win rate — but the states it replays sit **deep** in the schedule: none of the 19
+  records diverges within the first 8 firings, against 8 of 16 before. It delays the
+  plateau (records at r28, r29, r30, r33, r36, r44 instead of stopping at r26) without
+  moving the early resource order that this instance rewards.
+- **`43484c9` is still the best RSS result (1627)**, 808 shorter than any RSS run before
+  it and still above LPT 1325, DQN 1195, PPO 1432, FIFO 1539, LRPT 1586; it beats MCTS
+  1907.
 - Against the frozen control, **online update is worth 290** on the `ab4545f` code
   (2435 vs 2725) and produces more records (23 vs 18).
 - The **dispatch policy at `d92929a` is 77 worse than the `ab4545f` online arm**
