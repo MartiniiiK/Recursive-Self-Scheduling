@@ -1,0 +1,128 @@
+nohup: ignoring input
+[rss] seed 1
+[rss] Huang2012Fig1Revised_4444: H=96 transitions=38 markings=not compiled (index-mode none)
+[rss] replay arm: tree (page 8, budget cap 8, max reuse 4, cross-prefix True)
+[rss] intention arm: on (B_h 3, |H_r| 6, H_fb 4, nu 1.0, K 2, guided cap 8)
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 28764.74it/s]
+/home/kyle/anaconda3/lib/python3.14/site-packages/transformers/modeling_utils.py:3195: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[rss] adapter /home/kyle/RSS/runs/huang_sft/huang_base_4444.pt lora=252 version=e12ff60a7536206050e5e441
+/home/kyle/RSS_github/rss/report/live.py:174: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=6)
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_own_fork_s1_frozen/live.png (r1)
+[r01/48]* 本轮最低 3803.0（generate, r01-generate-3）｜ None → 3803.0 ｜ G16/C0 生成 3803.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 abstain（no_evidence） ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 3 ｜ 意图臂 读了 0 份(-) ｜ 17.43s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r2)
+[r02/48]* 本轮最低 3614.0（generate, r02-fork_guided-14）｜ 3803.0 → 3614.0 ｜ G16/C0 生成 3614.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ-0.002 z-0.002 ｜ gap 精确 16/16 超父 8 ｜ 完工 16/16 重复 3 ｜ 意图臂 读了 0 份(-) ｜ 24.78s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r3)
+[r03/48]* 本轮最低 3460.0（generate, r03-generate-0）｜ 3614.0 → 3460.0 ｜ G16/C0 生成 3460.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 abstain（model_abstained） ｜ contention 精确 16/16 超父 6 ｜ 完工 16/16 重复 0 ｜ 意图臂 读了 0 份(-) ｜ 23.73s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r4)
+[r04/48]* 本轮最低 3354.0（generate, r04-open-1）｜ 3460.0 → 3354.0 ｜ G16/C0 生成 3354.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.018 z-0.018 ｜ gap 精确 16/16 超父 6 ｜ 完工 16/16 重复 0 ｜ 意图臂 读了 0 份(-) ｜ 25.7s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r5)
+[r05/48]  本轮最低 3376.0（generate, r05-guided-1）｜ 3354.0 → 3354.0 ｜ G16/C0 生成 3376.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.028 z+0.028 ｜ slack 精确 16/16 超父 5 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 27.94s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r6)
+[r06/48]  本轮最低 3542.0（generate, r06-generate-7）｜ 3354.0 → 3354.0 ｜ G16/C0 生成 3542.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.003 z+0.000 ｜ contention 精确 16/16 超父 5 ｜ 完工 16/16 重复 0 ｜ 意图臂 读了 0 份(-) ｜ 24.1s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r7)
+[r07/48]* 本轮最低 3298.0（generate, r07-generate-3）｜ 3354.0 → 3298.0 ｜ G16/C0 生成 3298.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.005 z+0.000 ｜ slack 精确 16/16 超父 3 ｜ 完工 16/16 重复 1 ｜ 意图臂 读了 0 份(-) ｜ 27.69s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r8)
+[r08/48]* 本轮最低 3128.0（generate, r08-fork_guided-14）｜ 3298.0 → 3148.0 ｜ G16/C0 生成 3128.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/0 Δ+0.003 z+0.000 ｜ contention 精确 16/16 超父 7 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 22.59s
+[rss] checkpoint: runs/huang_own_fork_s1_frozen/checkpoints/round-0008
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_own_fork_s1_frozen/live.png (r9)
+[r09/48]  本轮最低 3199.0（generate, r09-generate-3）｜ 3148.0 → 3148.0 ｜ G16/C0 生成 3199.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.000 z+0.000 ｜ gap 精确 16/16 超父 3 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 23.21s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r10)
+[r10/48]* 本轮最低 3138.0（generate, r10-fork_open-15）｜ 3148.0 → 3138.0 ｜ G16/C0 生成 3138.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 abstain（model_abstained） ｜ contention 精确 16/16 超父 6 ｜ 完工 16/16 重复 3 ｜ 意图臂 读了 0 份(-) ｜ 24.13s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r11)
+[r11/48]* 本轮最低 2896.0（generate, r11-fork_guided-14）｜ 3138.0 → 2896.0 ｜ G16/C0 生成 2896.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.000 z+0.000 ｜ contention 精确 16/16 超父 4 ｜ 完工 16/16 重复 2 ｜ 意图臂 读了 0 份(-) ｜ 25.17s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r12)
+[r12/48]  本轮最低 3192.0（generate, r12-generate-9）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 3192.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.002 z+0.000 ｜ contention 精确 16/16 超父 1 ｜ 完工 16/16 重复 3 ｜ 意图臂 读了 0 份(-) ｜ 24.41s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r13)
+[r13/48]  本轮最低 3223.0（generate, r13-fork_guided-14）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 3223.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.009 z-0.009 ｜ gap 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 意图臂 读了 0 份(-) ｜ 24.64s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r14)
+[r14/48]  本轮最低 3108.0（generate, r14-generate-5）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 3108.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/0 Δ-0.008 z-0.008 ｜ slack 精确 16/16 超父 3 ｜ 完工 16/16 重复 2 ｜ 意图臂 读了 0 份(-) ｜ 26.04s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r15)
+[r15/48]  本轮最低 3070.0（generate, r15-generate-6）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 3070.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.016 z+0.016 ｜ contention 精确 16/16 超父 1 ｜ 完工 16/16 重复 2 ｜ 意图臂 读了 0 份(-) ｜ 24.45s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r16)
+[r16/48]  本轮最低 2900.0（generate, r16-fork_guided-14）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 2900.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.013 z+0.000 ｜ contention 精确 16/16 超父 1 ｜ 完工 16/16 重复 2 ｜ 意图臂 读了 0 份(-) ｜ 24.93s
+[rss] checkpoint: runs/huang_own_fork_s1_frozen/checkpoints/round-0016
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_own_fork_s1_frozen/live.png (r17)
+[r17/48]  本轮最低 2900.0（generate, r17-fork_guided-14）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 2900.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 2条 G1/O1 兑现 2/2 Δ-0.000 z-0.000 ｜ slack 精确 16/16 超父 2 ｜ 完工 16/16 重复 3 ｜ 意图臂 读了 0 份(-) ｜ 25.06s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r18)
+[r18/48]  本轮最低 3005.0（generate, r18-fork_guided-14）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 3005.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.001 z-0.001 ｜ gap 精确 16/16 超父 0 ｜ 完工 16/16 重复 2 ｜ 意图臂 读了 0 份(-) ｜ 23.88s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r19)
+[r19/48]  本轮最低 2820.0（generate, r19-fork_guided-14）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 2820.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.003 z+0.000 ｜ contention 精确 16/16 超父 1 ｜ 完工 16/16 重复 6 ｜ 意图臂 读了 0 份(-) ｜ 25.6s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r20)
+[r20/48]  本轮最低 3199.0（generate, r20-generate-7）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 3199.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/0 Δ-0.004 z-0.004 ｜ slack 精确 16/16 超父 0 ｜ 完工 16/16 重复 1 ｜ 意图臂 读了 0 份(-) ｜ 28.21s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r21)
+[r21/48]  本轮最低 3038.0（generate, r21-generate-9）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 3038.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ-0.005 z-0.005 ｜ contention 精确 16/16 超父 2 ｜ 完工 16/16 重复 3 ｜ 意图臂 读了 0 份(-) ｜ 25.92s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r22)
+[r22/48]  本轮最低 2975.0（generate, r22-generate-9）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 2975.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.004 z-0.004 ｜ contention 精确 16/16 超父 2 ｜ 完工 16/16 重复 5 ｜ 意图臂 读了 0 份(-) ｜ 26.76s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r23)
+[r23/48]  本轮最低 2966.0（generate, r23-fork_guided-14）｜ 2896.0 → 2896.0 ｜ G16/C0 生成 2966.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.012 z-0.012 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 意图臂 读了 0 份(-) ｜ 23.18s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r24)
+[r24/48]* 本轮最低 2871.0（generate, r24-generate-2）｜ 2896.0 → 2871.0 ｜ G16/C0 生成 2871.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ-0.004 z-0.004 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 8 ｜ 意图臂 读了 0 份(-) ｜ 23.15s
+[rss] checkpoint: runs/huang_own_fork_s1_frozen/checkpoints/round-0024
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_own_fork_s1_frozen/live.png (r25)
+[r25/48]  本轮最低 2975.0（generate, r25-fork_guided-14）｜ 2871.0 → 2871.0 ｜ G16/C0 生成 2975.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.036 z+0.000 ｜ slack 精确 16/16 超父 0 ｜ 完工 16/16 重复 6 ｜ 意图臂 读了 0 份(-) ｜ 26.05s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r26)
+[r26/48]  本轮最低 2890.0（generate, r26-fork_open-15）｜ 2871.0 → 2871.0 ｜ G16/C0 生成 2890.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.000 z+0.000 ｜ gap 精确 16/16 超父 2 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 25.93s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r27)
+[r27/48]  本轮最低 2910.0（generate, r27-fork_guided-14）｜ 2871.0 → 2871.0 ｜ G16/C0 生成 2910.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.004 z-0.004 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 26.54s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r28)
+[r28/48]  本轮最低 2938.0（generate, r28-fork_guided-14）｜ 2871.0 → 2871.0 ｜ G16/C0 生成 2938.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.016 z+0.000 ｜ gap 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 意图臂 读了 0 份(-) ｜ 25.45s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r29)
+[r29/48]* 本轮最低 2825.0（generate, r29-fork_open-15）｜ 2871.0 → 2825.0 ｜ G16/C0 生成 2825.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 abstain（model_abstained） ｜ slack 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 意图臂 读了 0 份(-) ｜ 28.26s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r30)
+[r30/48]  本轮最低 2805.0（generate, r30-fork_guided-14）｜ 2825.0 → 2825.0 ｜ G16/C0 生成 2805.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.006 z+0.000 ｜ contention 精确 16/16 超父 1 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 23.14s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r31)
+[r31/48]* 本轮最低 2804.0（generate, r31-generate-1）｜ 2825.0 → 2804.0 ｜ G16/C0 生成 2804.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 abstain（model_abstained） ｜ slack 精确 16/16 超父 1 ｜ 完工 16/16 重复 7 ｜ 意图臂 读了 0 份(-) ｜ 26.55s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r32)
+[r32/48]  本轮最低 2805.0（generate, r32-fork_guided-14）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2805.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 abstain（model_abstained） ｜ gap 精确 16/16 超父 0 ｜ 完工 16/16 重复 9 ｜ 意图臂 读了 0 份(-) ｜ 24.56s
+[rss] checkpoint: runs/huang_own_fork_s1_frozen/checkpoints/round-0032
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_own_fork_s1_frozen/live.png (r33)
+[r33/48]  本轮最低 2805.0（generate, r33-fork_open-15）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2805.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.000 z+0.000 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 2 ｜ 意图臂 读了 0 份(-) ｜ 24.34s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r34)
+[r34/48]  本轮最低 2890.0（generate, r34-fork_open-15）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2890.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.010 z-0.010 ｜ slack 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 意图臂 读了 0 份(-) ｜ 27.06s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r35)
+[r35/48]  本轮最低 2910.0（generate, r35-fork_guided-14）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2910.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.004 z-0.004 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 9 ｜ 意图臂 读了 0 份(-) ｜ 26.93s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r36)
+[r36/48]  本轮最低 2910.0（generate, r36-fork_guided-14）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2910.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.000 z+0.000 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 9 ｜ 意图臂 读了 0 份(-) ｜ 24.88s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r37)
+[r37/48]  本轮最低 2725.0（generate, r37-fork_guided-14）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2725.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.007 z-0.007 ｜ gap 精确 16/16 超父 1 ｜ 完工 16/16 重复 9 ｜ 意图臂 读了 0 份(-) ｜ 22.4s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r38)
+[r38/48]  本轮最低 3070.0（generate, r38-generate-2）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 3070.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.000 z+0.000 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 9 ｜ 意图臂 读了 0 份(-) ｜ 27.02s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r39)
+[r39/48]  本轮最低 2975.0（generate, r39-generate-9）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2975.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ-0.009 z-0.009 ｜ gap 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 意图臂 读了 0 份(-) ｜ 27.18s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r40)
+[r40/48]  本轮最低 2910.0（generate, r40-generate-9）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2910.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.001 z-0.001 ｜ contention 精确 16/16 超父 1 ｜ 完工 16/16 重复 6 ｜ 意图臂 读了 0 份(-) ｜ 27.42s
+[rss] checkpoint: runs/huang_own_fork_s1_frozen/checkpoints/round-0040
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_own_fork_s1_frozen/live.png (r41)
+[r41/48]  本轮最低 2946.0（generate, r41-generate-9）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2946.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.001 z+0.000 ｜ contention 精确 16/16 超父 1 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 26.31s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r42)
+[r42/48]  本轮最低 2975.0（generate, r42-guided-0）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2975.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.000 z+0.000 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 意图臂 读了 0 份(-) ｜ 27.54s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r43)
+[r43/48]  本轮最低 2907.0（generate, r43-generate-8）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2907.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.009 z+0.000 ｜ contention 精确 16/16 超父 2 ｜ 完工 16/16 重复 8 ｜ 意图臂 读了 0 份(-) ｜ 25.87s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r44)
+[r44/48]  本轮最低 2975.0（generate, r44-generate-3）｜ 2804.0 → 2804.0 ｜ G16/C0 生成 2975.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ-0.007 z-0.007 ｜ gap 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 意图臂 读了 0 份(-) ｜ 25.1s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r45)
+[r45/48]* 本轮最低 2725.0（generate, r45-generate-0）｜ 2804.0 → 2725.0 ｜ G16/C0 生成 2725.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 1/1 Δ+0.018 z+0.018 ｜ gap 精确 16/16 超父 0 ｜ 完工 16/16 重复 6 ｜ 意图臂 读了 0 份(-) ｜ 24.64s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r46)
+[r46/48]  本轮最低 2966.0（generate, r46-generate-3）｜ 2725.0 → 2725.0 ｜ G16/C0 生成 2966.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.004 z+0.000 ｜ slack 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 意图臂 读了 0 份(-) ｜ 26.92s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r47)
+[r47/48]  本轮最低 3146.0（generate, r47-generate-5）｜ 2725.0 → 2725.0 ｜ G16/C0 生成 3146.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 2条 G1/O1 兑现 1/2 Δ+0.007 z+0.000 ｜ slack 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 意图臂 读了 0 份(-) ｜ 26.58s
+[plot] runs/huang_own_fork_s1_frozen/live.png (r48)
+[r48/48]  本轮最低 2910.0（generate, r48-generate-2）｜ 2725.0 → 2725.0 ｜ G16/C0 生成 2910.0 组合 None 新路线 0｜ 复用 0/0(跨前缀 0) 最优 -｜ 意图 1条 G1/O1 兑现 0/1 Δ+0.006 z+0.000 ｜ contention 精确 16/16 超父 0 ｜ 完工 16/16 重复 4 ｜ 意图臂 读了 0 份(-) ｜ 24.08s
+[rss] checkpoint: runs/huang_own_fork_s1_frozen/checkpoints/round-0048
+[rss] done: B0=None final=2725.0 offline_best=2430.0 weight_files=7 1269s
+[rss] report: runs/huang_own_fork_s1_frozen/report.md

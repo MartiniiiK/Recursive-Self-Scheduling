@@ -1,0 +1,151 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "source": "generate",
+      "old_J": null,
+      "new_J": 3872.0
+    },
+    {
+      "round_id": 1,
+      "source": "generate",
+      "old_J": 3872.0,
+      "new_J": 3803.0
+    },
+    {
+      "round_id": 2,
+      "source": "guided",
+      "old_J": 3803.0,
+      "new_J": 3787.0
+    },
+    {
+      "round_id": 2,
+      "source": "open",
+      "old_J": 3787.0,
+      "new_J": 3749.0
+    },
+    {
+      "round_id": 2,
+      "source": "generate",
+      "old_J": 3749.0,
+      "new_J": 3709.0
+    },
+    {
+      "round_id": 2,
+      "source": "fork_guided",
+      "old_J": 3709.0,
+      "new_J": 3614.0
+    },
+    {
+      "round_id": 3,
+      "source": "generate",
+      "old_J": 3614.0,
+      "new_J": 3460.0
+    },
+    {
+      "round_id": 4,
+      "source": "open",
+      "old_J": 3460.0,
+      "new_J": 3354.0
+    },
+    {
+      "round_id": 7,
+      "source": "generate",
+      "old_J": 3354.0,
+      "new_J": 3298.0
+    },
+    {
+      "round_id": 8,
+      "source": "generate",
+      "old_J": 3298.0,
+      "new_J": 3292.0
+    },
+    {
+      "round_id": 8,
+      "source": "fork_open",
+      "old_J": 3292.0,
+      "new_J": 3148.0
+    },
+    {
+      "round_id": 10,
+      "source": "generate",
+      "old_J": 3148.0,
+      "new_J": 3146.0
+    },
+    {
+      "round_id": 10,
+      "source": "fork_open",
+      "old_J": 3146.0,
+      "new_J": 3138.0
+    },
+    {
+      "round_id": 11,
+      "source": "fork_guided",
+      "old_J": 3138.0,
+      "new_J": 2896.0
+    },
+    {
+      "round_id": 24,
+      "source": "generate",
+      "old_J": 2896.0,
+      "new_J": 2871.0
+    },
+    {
+      "round_id": 29,
+      "source": "fork_open",
+      "old_J": 2871.0,
+      "new_J": 2825.0
+    },
+    {
+      "round_id": 31,
+      "source": "generate",
+      "old_J": 2825.0,
+      "new_J": 2804.0
+    },
+    {
+      "round_id": 45,
+      "source": "generate",
+      "old_J": 2804.0,
+      "new_J": 2725.0
+    }
+  ],
+  "incumbents": [
+    2725.0,
+    2804.0,
+    2825.0,
+    2871.0,
+    2896.0,
+    3138.0,
+    3148.0,
+    3298.0,
+    3354.0,
+    3460.0,
+    3614.0,
+    3803.0
+  ],
+  "updates_run": 0,
+  "positives_total": 0,
+  "positives_median": 0.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    []
+  ],
+  "whole_plan": {
+    "n": 204,
+    "best": 3618.0,
+    "median": 3882.0
+  },
+  "anchored": {
+    "n": 564,
+    "best": 2725.0,
+    "beats_parent": 75
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  }
+}

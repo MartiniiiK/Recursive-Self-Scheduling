@@ -1,0 +1,214 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "source": "generate",
+      "old_J": null,
+      "new_J": 3872.0
+    },
+    {
+      "round_id": 1,
+      "source": "generate",
+      "old_J": 3872.0,
+      "new_J": 3803.0
+    },
+    {
+      "round_id": 2,
+      "source": "dispatch",
+      "old_J": 3803.0,
+      "new_J": 3623.0
+    },
+    {
+      "round_id": 3,
+      "source": "dispatch",
+      "old_J": 3623.0,
+      "new_J": 3619.0
+    },
+    {
+      "round_id": 3,
+      "source": "dispatch",
+      "old_J": 3619.0,
+      "new_J": 3456.0
+    },
+    {
+      "round_id": 4,
+      "source": "dispatch",
+      "old_J": 3456.0,
+      "new_J": 3413.0
+    },
+    {
+      "round_id": 4,
+      "source": "dispatch",
+      "old_J": 3413.0,
+      "new_J": 3326.0
+    },
+    {
+      "round_id": 7,
+      "source": "dispatch",
+      "old_J": 3326.0,
+      "new_J": 3269.0
+    },
+    {
+      "round_id": 7,
+      "source": "dispatch",
+      "old_J": 3269.0,
+      "new_J": 3254.0
+    },
+    {
+      "round_id": 8,
+      "source": "dispatch",
+      "old_J": 3254.0,
+      "new_J": 3184.0
+    },
+    {
+      "round_id": 9,
+      "source": "dispatch",
+      "old_J": 3184.0,
+      "new_J": 3119.0
+    },
+    {
+      "round_id": 10,
+      "source": "dispatch",
+      "old_J": 3119.0,
+      "new_J": 3041.0
+    },
+    {
+      "round_id": 10,
+      "source": "dispatch",
+      "old_J": 3041.0,
+      "new_J": 3036.0
+    },
+    {
+      "round_id": 11,
+      "source": "dispatch",
+      "old_J": 3036.0,
+      "new_J": 3007.0
+    },
+    {
+      "round_id": 13,
+      "source": "dispatch",
+      "old_J": 3007.0,
+      "new_J": 2873.0
+    },
+    {
+      "round_id": 14,
+      "source": "dispatch",
+      "old_J": 2873.0,
+      "new_J": 2868.0
+    },
+    {
+      "round_id": 15,
+      "source": "dispatch",
+      "old_J": 2868.0,
+      "new_J": 2813.0
+    },
+    {
+      "round_id": 16,
+      "source": "dispatch",
+      "old_J": 2813.0,
+      "new_J": 2787.0
+    },
+    {
+      "round_id": 19,
+      "source": "dispatch",
+      "old_J": 2787.0,
+      "new_J": 2761.0
+    },
+    {
+      "round_id": 20,
+      "source": "dispatch",
+      "old_J": 2761.0,
+      "new_J": 2741.0
+    },
+    {
+      "round_id": 21,
+      "source": "dispatch",
+      "old_J": 2741.0,
+      "new_J": 2738.0
+    },
+    {
+      "round_id": 22,
+      "source": "dispatch",
+      "old_J": 2738.0,
+      "new_J": 2715.0
+    },
+    {
+      "round_id": 24,
+      "source": "dispatch",
+      "old_J": 2715.0,
+      "new_J": 2616.0
+    },
+    {
+      "round_id": 36,
+      "source": "dispatch",
+      "old_J": 2616.0,
+      "new_J": 2610.0
+    },
+    {
+      "round_id": 37,
+      "source": "dispatch",
+      "old_J": 2610.0,
+      "new_J": 2581.0
+    },
+    {
+      "round_id": 39,
+      "source": "dispatch",
+      "old_J": 2581.0,
+      "new_J": 2512.0
+    }
+  ],
+  "incumbents": [
+    2512.0,
+    2581.0,
+    2610.0,
+    2616.0,
+    2715.0,
+    2738.0,
+    2741.0,
+    2761.0,
+    2787.0,
+    2813.0,
+    2868.0,
+    2873.0,
+    3007.0,
+    3036.0,
+    3119.0,
+    3184.0,
+    3254.0,
+    3326.0,
+    3456.0,
+    3623.0,
+    3803.0
+  ],
+  "updates_run": 48,
+  "positives_total": 92,
+  "positives_median": 1.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1,
+      4
+    ],
+    [
+      16
+    ]
+  ],
+  "whole_plan": {
+    "n": 204,
+    "best": 3551.0,
+    "median": 3803.0
+  },
+  "anchored": {
+    "n": 564,
+    "best": 2512.0,
+    "beats_parent": 92
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  }
+}

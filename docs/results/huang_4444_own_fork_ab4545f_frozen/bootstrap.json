@@ -1,0 +1,14 @@
+{
+ "registered": [
+  {
+   "source": "init_ckpt",
+   "path": "/home/kyle/RSS/runs/huang_sft/huang_base_4444.pt",
+   "sha256": "5d7988e0c4e12293e5e8d36c3bc7ef9507b2c9e38fecb3c1a07765669d82f330",
+   "note": "pre-micro self-distilled adapter; only its weights are loaded, its stored sequences are not used as witnesses"
+  }
+ ],
+ "init_sha": "5d7988e0c4e12293e5e8d36c3bc7ef9507b2c9e38fecb3c1a07765669d82f330",
+ "B0": null,
+ "B0_draw": null,
+ "iqr": 0.05
+}

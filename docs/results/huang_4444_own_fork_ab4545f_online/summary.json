@@ -1,0 +1,208 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "source": "generate",
+      "old_J": null,
+      "new_J": 3872.0
+    },
+    {
+      "round_id": 1,
+      "source": "generate",
+      "old_J": 3872.0,
+      "new_J": 3803.0
+    },
+    {
+      "round_id": 2,
+      "source": "open",
+      "old_J": 3803.0,
+      "new_J": 3749.0
+    },
+    {
+      "round_id": 2,
+      "source": "generate",
+      "old_J": 3749.0,
+      "new_J": 3737.0
+    },
+    {
+      "round_id": 2,
+      "source": "generate",
+      "old_J": 3737.0,
+      "new_J": 3725.0
+    },
+    {
+      "round_id": 2,
+      "source": "generate",
+      "old_J": 3725.0,
+      "new_J": 3594.0
+    },
+    {
+      "round_id": 3,
+      "source": "generate",
+      "old_J": 3594.0,
+      "new_J": 3423.0
+    },
+    {
+      "round_id": 5,
+      "source": "guided",
+      "old_J": 3423.0,
+      "new_J": 3237.0
+    },
+    {
+      "round_id": 6,
+      "source": "generate",
+      "old_J": 3237.0,
+      "new_J": 3222.0
+    },
+    {
+      "round_id": 7,
+      "source": "generate",
+      "old_J": 3222.0,
+      "new_J": 3123.0
+    },
+    {
+      "round_id": 8,
+      "source": "fork_guided",
+      "old_J": 3123.0,
+      "new_J": 2970.0
+    },
+    {
+      "round_id": 8,
+      "source": "fork_open",
+      "old_J": 2970.0,
+      "new_J": 2964.0
+    },
+    {
+      "round_id": 11,
+      "source": "fork_guided",
+      "old_J": 2964.0,
+      "new_J": 2939.0
+    },
+    {
+      "round_id": 12,
+      "source": "guided",
+      "old_J": 2939.0,
+      "new_J": 2857.0
+    },
+    {
+      "round_id": 12,
+      "source": "fork_guided",
+      "old_J": 2857.0,
+      "new_J": 2831.0
+    },
+    {
+      "round_id": 15,
+      "source": "generate",
+      "old_J": 2831.0,
+      "new_J": 2806.0
+    },
+    {
+      "round_id": 16,
+      "source": "generate",
+      "old_J": 2806.0,
+      "new_J": 2786.0
+    },
+    {
+      "round_id": 16,
+      "source": "fork_guided",
+      "old_J": 2786.0,
+      "new_J": 2698.0
+    },
+    {
+      "round_id": 16,
+      "source": "fork_open",
+      "old_J": 2698.0,
+      "new_J": 2605.0
+    },
+    {
+      "round_id": 19,
+      "source": "guided",
+      "old_J": 2605.0,
+      "new_J": 2467.0
+    },
+    {
+      "round_id": 36,
+      "source": "generate",
+      "old_J": 2467.0,
+      "new_J": 2446.0
+    },
+    {
+      "round_id": 47,
+      "source": "fork_open",
+      "old_J": 2446.0,
+      "new_J": 2441.0
+    },
+    {
+      "round_id": 48,
+      "source": "generate",
+      "old_J": 2441.0,
+      "new_J": 2435.0
+    }
+  ],
+  "incumbents": [
+    2435.0,
+    2441.0,
+    2446.0,
+    2467.0,
+    2605.0,
+    2806.0,
+    2831.0,
+    2939.0,
+    2964.0,
+    3123.0,
+    3222.0,
+    3237.0,
+    3423.0,
+    3594.0,
+    3803.0
+  ],
+  "updates_run": 47,
+  "positives_total": 81,
+  "positives_median": 1.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      2,
+      3,
+      4,
+      5
+    ],
+    [
+      2,
+      3,
+      4,
+      7
+    ],
+    [
+      2,
+      4,
+      7
+    ],
+    [
+      2,
+      4,
+      8
+    ],
+    [
+      16
+    ]
+  ],
+  "whole_plan": {
+    "n": 204,
+    "best": 3299.0,
+    "median": 3803.0
+  },
+  "anchored": {
+    "n": 564,
+    "best": 2435.0,
+    "beats_parent": 81
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  }
+}

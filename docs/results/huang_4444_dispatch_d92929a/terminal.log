@@ -1,0 +1,127 @@
+nohup: ignoring input
+[rss] seed 1
+[rss] Huang2012Fig1Revised_4444: H=96 transitions=38 markings=not compiled (index-mode none)
+[rss] search policy: dispatch
+[rss] replay arm: none
+[rss] intention arm: off
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 22840.04it/s]
+/home/kyle/anaconda3/lib/python3.14/site-packages/transformers/modeling_utils.py:3195: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[rss] adapter /home/kyle/RSS/runs/huang_sft/huang_base_4444.pt lora=252 version=e12ff60a7536206050e5e441
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_dispatch_s1/live.png (r1)
+[r01/48]* 本轮最低 3803.0（generate, r01-generate-5）｜ None → 3803.0 ｜ G16/C0 生成 3803.0 组合 None 新路线 0｜ 资源决策 0/0 精确完工，同态胜出 0，条件 0 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 3 ｜ 18.83s
+[plot] runs/huang_dispatch_s1/live.png (r2)
+[r02/48]* 本轮最低 3623.0（generate, r02-dispatch-4）｜ 3803.0 → 3623.0 ｜ G16/C0 生成 3623.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 11，条件 6 种 ｜ - 精确 16/16 超父 11 ｜ 完工 16/16 重复 0 ｜ 38.43s
+[plot] runs/huang_dispatch_s1/live.png (r3)
+[r03/48]* 本轮最低 3456.0（generate, r03-dispatch-7）｜ 3623.0 → 3456.0 ｜ G16/C0 生成 3456.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 8，条件 6 种 ｜ - 精确 16/16 超父 8 ｜ 完工 16/16 重复 3 ｜ 36.08s
+[plot] runs/huang_dispatch_s1/live.png (r4)
+[r04/48]* 本轮最低 3326.0（generate, r04-dispatch-7）｜ 3456.0 → 3326.0 ｜ G16/C0 生成 3326.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 4，条件 6 种 ｜ - 精确 16/16 超父 4 ｜ 完工 16/16 重复 4 ｜ 36.23s
+[plot] runs/huang_dispatch_s1/live.png (r5)
+[r05/48]  本轮最低 3334.0（generate, r05-dispatch-5）｜ 3326.0 → 3326.0 ｜ G16/C0 生成 3334.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 7 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 2 ｜ 36.67s
+[plot] runs/huang_dispatch_s1/live.png (r6)
+[r06/48]  本轮最低 3413.0（generate, r06-dispatch-5）｜ 3326.0 → 3326.0 ｜ G16/C0 生成 3413.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 7 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 3 ｜ 38.11s
+[plot] runs/huang_dispatch_s1/live.png (r7)
+[r07/48]* 本轮最低 3254.0（generate, r07-dispatch-14）｜ 3326.0 → 3254.0 ｜ G16/C0 生成 3254.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 7 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 2 ｜ 35.78s
+[plot] runs/huang_dispatch_s1/live.png (r8)
+[r08/48]* 本轮最低 3184.0（generate, r08-dispatch-6）｜ 3254.0 → 3184.0 ｜ G16/C0 生成 3184.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 4，条件 8 种 ｜ - 精确 16/16 超父 4 ｜ 完工 16/16 重复 3 ｜ 35.75s
+[rss] checkpoint: runs/huang_dispatch_s1/checkpoints/round-0008
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_dispatch_s1/live.png (r9)
+[r09/48]* 本轮最低 3119.0（generate, r09-dispatch-15）｜ 3184.0 → 3119.0 ｜ G16/C0 生成 3119.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 2，条件 8 种 ｜ - 精确 16/16 超父 2 ｜ 完工 16/16 重复 4 ｜ 34.72s
+[plot] runs/huang_dispatch_s1/live.png (r10)
+[r10/48]* 本轮最低 3036.0（generate, r10-dispatch-10）｜ 3119.0 → 3036.0 ｜ G16/C0 生成 3036.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 5，条件 8 种 ｜ - 精确 16/16 超父 5 ｜ 完工 16/16 重复 2 ｜ 33.23s
+[plot] runs/huang_dispatch_s1/live.png (r11)
+[r11/48]* 本轮最低 3007.0（generate, r11-dispatch-13）｜ 3036.0 → 3007.0 ｜ G16/C0 生成 3007.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 4，条件 8 种 ｜ - 精确 16/16 超父 4 ｜ 完工 16/16 重复 3 ｜ 32.45s
+[plot] runs/huang_dispatch_s1/live.png (r12)
+[r12/48]  本轮最低 3009.0（generate, r12-dispatch-11）｜ 3007.0 → 3007.0 ｜ G16/C0 生成 3009.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 4，条件 9 种 ｜ - 精确 16/16 超父 4 ｜ 完工 16/16 重复 1 ｜ 29.69s
+[plot] runs/huang_dispatch_s1/live.png (r13)
+[r13/48]* 本轮最低 2873.0（generate, r13-dispatch-6）｜ 3007.0 → 2873.0 ｜ G16/C0 生成 2873.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 9 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 3 ｜ 30.22s
+[plot] runs/huang_dispatch_s1/live.png (r14)
+[r14/48]* 本轮最低 2868.0（generate, r14-dispatch-5）｜ 2873.0 → 2868.0 ｜ G16/C0 生成 2868.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 4，条件 9 种 ｜ - 精确 16/16 超父 4 ｜ 完工 16/16 重复 4 ｜ 27.0s
+[plot] runs/huang_dispatch_s1/live.png (r15)
+[r15/48]* 本轮最低 2813.0（generate, r15-dispatch-12）｜ 2868.0 → 2813.0 ｜ G16/C0 生成 2813.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 2，条件 9 种 ｜ - 精确 16/16 超父 2 ｜ 完工 16/16 重复 1 ｜ 26.06s
+[plot] runs/huang_dispatch_s1/live.png (r16)
+[r16/48]* 本轮最低 2787.0（generate, r16-dispatch-12）｜ 2813.0 → 2787.0 ｜ G16/C0 生成 2787.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 4，条件 9 种 ｜ - 精确 16/16 超父 4 ｜ 完工 16/16 重复 1 ｜ 27.19s
+[rss] checkpoint: runs/huang_dispatch_s1/checkpoints/round-0016
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_dispatch_s1/live.png (r17)
+[r17/48]  本轮最低 2882.0（generate, r17-dispatch-9）｜ 2787.0 → 2787.0 ｜ G16/C0 生成 2882.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 3 ｜ 25.71s
+[plot] runs/huang_dispatch_s1/live.png (r18)
+[r18/48]  本轮最低 2845.0（generate, r18-dispatch-8）｜ 2787.0 → 2787.0 ｜ G16/C0 生成 2845.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 9 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 4 ｜ 22.72s
+[plot] runs/huang_dispatch_s1/live.png (r19)
+[r19/48]* 本轮最低 2761.0（generate, r19-dispatch-7）｜ 2787.0 → 2761.0 ｜ G16/C0 生成 2761.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 9 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 3 ｜ 24.37s
+[plot] runs/huang_dispatch_s1/live.png (r20)
+[r20/48]* 本轮最低 2741.0（generate, r20-dispatch-5）｜ 2761.0 → 2741.0 ｜ G16/C0 生成 2741.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 9 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 4 ｜ 24.39s
+[plot] runs/huang_dispatch_s1/live.png (r21)
+[r21/48]* 本轮最低 2738.0（generate, r21-dispatch-12）｜ 2741.0 → 2738.0 ｜ G16/C0 生成 2738.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 2，条件 9 种 ｜ - 精确 16/16 超父 2 ｜ 完工 16/16 重复 4 ｜ 22.18s
+[plot] runs/huang_dispatch_s1/live.png (r22)
+[r22/48]* 本轮最低 2715.0（generate, r22-dispatch-6）｜ 2738.0 → 2715.0 ｜ G16/C0 生成 2715.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 3，条件 9 种 ｜ - 精确 16/16 超父 3 ｜ 完工 16/16 重复 5 ｜ 21.99s
+[plot] runs/huang_dispatch_s1/live.png (r23)
+[r23/48]  本轮最低 2727.0（generate, r23-dispatch-14）｜ 2715.0 → 2715.0 ｜ G16/C0 生成 2727.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 2 ｜ 24.19s
+[plot] runs/huang_dispatch_s1/live.png (r24)
+[r24/48]* 本轮最低 2616.0（generate, r24-dispatch-4）｜ 2715.0 → 2616.0 ｜ G16/C0 生成 2616.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 2，条件 9 种 ｜ - 精确 16/16 超父 2 ｜ 完工 16/16 重复 5 ｜ 24.07s
+[rss] checkpoint: runs/huang_dispatch_s1/checkpoints/round-0024
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_dispatch_s1/live.png (r25)
+[r25/48]  本轮最低 2674.0（generate, r25-dispatch-15）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2674.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 4 ｜ 22.04s
+[plot] runs/huang_dispatch_s1/live.png (r26)
+[r26/48]  本轮最低 2698.0（generate, r26-dispatch-14）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2698.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 2，条件 9 种 ｜ - 精确 16/16 超父 2 ｜ 完工 16/16 重复 5 ｜ 26.34s
+[plot] runs/huang_dispatch_s1/live.png (r27)
+[r27/48]  本轮最低 2624.0（generate, r27-dispatch-13）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2624.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 3 ｜ 28.62s
+[plot] runs/huang_dispatch_s1/live.png (r28)
+[r28/48]  本轮最低 2629.0（generate, r28-dispatch-5）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2629.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 2，条件 9 种 ｜ - 精确 16/16 超父 2 ｜ 完工 16/16 重复 5 ｜ 23.89s
+[plot] runs/huang_dispatch_s1/live.png (r29)
+[r29/48]  本轮最低 2624.0（generate, r29-dispatch-8）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2624.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 7 ｜ 26.05s
+[plot] runs/huang_dispatch_s1/live.png (r30)
+[r30/48]  本轮最低 2624.0（generate, r30-dispatch-7）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2624.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 6 ｜ 28.64s
+[plot] runs/huang_dispatch_s1/live.png (r31)
+[r31/48]  本轮最低 2698.0（generate, r31-dispatch-7）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2698.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 30.45s
+[plot] runs/huang_dispatch_s1/live.png (r32)
+[r32/48]  本轮最低 2629.0（generate, r32-dispatch-6）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2629.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 6 ｜ 28.93s
+[rss] checkpoint: runs/huang_dispatch_s1/checkpoints/round-0032
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_dispatch_s1/live.png (r33)
+[r33/48]  本轮最低 2629.0（generate, r33-dispatch-5）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2629.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 6 ｜ 28.28s
+[plot] runs/huang_dispatch_s1/live.png (r34)
+[r34/48]  本轮最低 2686.0（generate, r34-dispatch-5）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2686.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 8 ｜ 26.99s
+[plot] runs/huang_dispatch_s1/live.png (r35)
+[r35/48]  本轮最低 2629.0（generate, r35-dispatch-6）｜ 2616.0 → 2616.0 ｜ G16/C0 生成 2629.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 8 ｜ 29.24s
+[plot] runs/huang_dispatch_s1/live.png (r36)
+[r36/48]* 本轮最低 2610.0（generate, r36-dispatch-4）｜ 2616.0 → 2610.0 ｜ G16/C0 生成 2610.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 6 ｜ 27.83s
+[plot] runs/huang_dispatch_s1/live.png (r37)
+[r37/48]* 本轮最低 2581.0（generate, r37-dispatch-6）｜ 2610.0 → 2581.0 ｜ G16/C0 生成 2581.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 7 ｜ 27.5s
+[plot] runs/huang_dispatch_s1/live.png (r38)
+[r38/48]  本轮最低 2624.0（generate, r38-dispatch-5）｜ 2581.0 → 2581.0 ｜ G16/C0 生成 2624.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 27.08s
+[plot] runs/huang_dispatch_s1/live.png (r39)
+[r39/48]* 本轮最低 2512.0（generate, r39-dispatch-13）｜ 2581.0 → 2512.0 ｜ G16/C0 生成 2512.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 8 ｜ 27.34s
+[plot] runs/huang_dispatch_s1/live.png (r40)
+[r40/48]  本轮最低 2638.0（generate, r40-dispatch-5）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2638.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 4 ｜ 28.39s
+[rss] checkpoint: runs/huang_dispatch_s1/checkpoints/round-0040
+/home/kyle/RSS_github/rss/report/live.py:204: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/huang_dispatch_s1/live.png (r41)
+[r41/48]  本轮最低 2629.0（generate, r41-dispatch-7）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2629.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 28.8s
+[plot] runs/huang_dispatch_s1/live.png (r42)
+[r42/48]  本轮最低 2549.0（generate, r42-dispatch-4）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2549.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 27.25s
+[plot] runs/huang_dispatch_s1/live.png (r43)
+[r43/48]  本轮最低 2549.0（generate, r43-dispatch-5）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2549.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 27.31s
+[plot] runs/huang_dispatch_s1/live.png (r44)
+[r44/48]  本轮最低 2549.0（generate, r44-dispatch-5）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2549.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 30.34s
+[plot] runs/huang_dispatch_s1/live.png (r45)
+[r45/48]  本轮最低 2512.0（generate, r45-dispatch-4）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2512.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 9 ｜ 28.72s
+[plot] runs/huang_dispatch_s1/live.png (r46)
+[r46/48]  本轮最低 2624.0（generate, r46-dispatch-8）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2624.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 7 ｜ 27.97s
+[plot] runs/huang_dispatch_s1/live.png (r47)
+[r47/48]  本轮最低 2602.0（generate, r47-dispatch-8）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2602.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 1，条件 9 种 ｜ - 精确 16/16 超父 1 ｜ 完工 16/16 重复 6 ｜ 29.94s
+[plot] runs/huang_dispatch_s1/live.png (r48)
+[r48/48]  本轮最低 2549.0（generate, r48-dispatch-5）｜ 2512.0 → 2512.0 ｜ G16/C0 生成 2549.0 组合 None 新路线 0｜ 资源决策 12/12 精确完工，同态胜出 0，条件 9 种 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 5 ｜ 28.47s
+[rss] checkpoint: runs/huang_dispatch_s1/checkpoints/round-0048
+[rss] done: B0=None final=2512.0 offline_best=2512.0 weight_files=7 1418s
+[rss] report: runs/huang_dispatch_s1/report.md

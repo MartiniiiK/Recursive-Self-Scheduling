@@ -1,7 +1,54 @@
 # Runs on Huang 2012 Fig 1 (4444), 48 rounds x 16 slots
 
 Every number here is derived from the run's `record.sqlite` by `tools/export_run.py`; the
-database stays out of git (70 MB), the exported artifacts are a few hundred KB.
+database stays out of git (50-60 MB per run), the exported artifacts are a few hundred KB.
+Each run directory carries a `PROVENANCE.md` with the exact commit, command, environment
+and artifact list.
+
+## Which code produced which run
+
+| run directory | commit | code state | search policy | update |
+|---|---|---|---|---|
+| `huang_4444_dispatch_d92929a` | [`d92929a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/d92929ab6d386ab5f72bf38e6ed522b64e18b8ac) | `Learn dispatch strategies from RSS rollouts` | `--search-policy dispatch` | every round |
+| `huang_4444_own_fork_ab4545f_online` | [`ab4545f`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/ab4545f474f4125ddf7b2f8fb1d730fbd5f2520e) | `Improve RSS self-discovery and make online runs resumable` | `legacy` (AEPO v3 + own forks) | every round |
+| `huang_4444_own_fork_ab4545f_frozen` | [`ab4545f`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/ab4545f474f4125ddf7b2f8fb1d730fbd5f2520e) | same code, control arm | `legacy` | **never** |
+| `aepo_4444_mcr_baseline` | [`a508d48`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a508d48) | A/B/C change set, pre-split anchored budget | `legacy` | every round |
+| `aepo_4444_abc` | [`a508d48`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a508d48) | A/B/C, all anchored slots on sampled parents | `legacy` | every round |
+| `aepo_4444_mix` | [`2ca8b84`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/2ca8b84) | A/B/C + `--parent-record-frac` | `legacy` | every round |
+
+`d92929a` and `ab4545f` both descend from `2ca8b84`, so the three newest runs share the
+same instance, seed (1), start adapter (`huang_base_4444.pt`, lora=252,
+`e12ff60a7536206050e5e441`), 48 rounds x 16 slots and 768 proposals, and differ only in
+the code and the update rule.
+
+### The three newest runs side by side
+
+| | `d92929a` dispatch | `ab4545f` online | `ab4545f` frozen |
+|---|---:|---:|---:|
+| records | **26** | 23 | 18 |
+| final makespan | 2512 | **2435** | 2725 |
+| records from the targeted channel | 24 / 26 (`dispatch`) | 11 / 23 (forks + guided/open edits) | 8 / 18 |
+| exactly executed | 768 / 768 | 768 / 768 | 768 / 768 |
+| update blocks run | 48 / 48 | 47 / 48 | 0 / 48 |
+| best whole plan in one pass | 3551 | 3299 | 3618 |
+| offline observed best (never read online) | 2512 | **2236** | 2430 |
+| wall clock | 1418 s | 1700 s | 1269 s |
+
+Reading of that table:
+
+- Against the frozen control, **online update is worth 290** on the same code
+  (2435 vs 2725) and produces more records (23 vs 18).
+- The **dispatch policy at `d92929a` is 77 worse than the `ab4545f` online arm**
+  (2512 vs 2435) while producing *more* records (26 vs 23): it gains faster early and
+  then stalls, and it has no separate whole-plan channel to fall back on (best one-pass
+  plan 3551 vs 3299). Its final 2512 is also exactly its `offline_best`, i.e. the offline
+  observation channel found nothing the committed record did not already have.
+- So on this instance the dispatch rewrite is **not yet an improvement over
+  `ab4545f`**; the honest reading is that it changes where the gains come from (24 of 26
+  records are now attributable to a single resource decision) without yet beating the
+  earlier record.
+
+## A/B/C change set (`a508d48`, `2ca8b84`)
 
 | run | setting | record | gradient steps | positive samples | edits beating their parent | recombination mean |
 |---|---|---:|---:|---:|---:|---:|

@@ -1,0 +1,73 @@
+# Provenance — `runs/huang_dispatch_s1`
+
+| | |
+|---|---|
+| commit | `d92929ab6d386ab5f72bf38e6ed522b64e18b8ac` |
+| subject | `Learn dispatch strategies from RSS rollouts` |
+| branch | `RSS-V2` |
+| commit date | 2026-12-06 19:16:48 +0800 |
+| search policy | `dispatch` (`--search-policy dispatch`) |
+| machine | RTX 4090 24 GB, conda `base`, Python 3.14.4, torch 2.13.0+cu130 |
+| model | `/home/kyle/models/Qwen3-4B-Instruct-2507` |
+| start adapter | `huang_base_4444.pt`, lora=252, version `e12ff60a7536206050e5e441` |
+| instance | `Huang2012Fig1Revised_4444`, H=96, 38 transitions, `--index-mode none` |
+| seed | 1 |
+| wall clock | 1418 s (1372 s summed over rounds) |
+
+## Command
+
+```bash
+export RSS_PN_ROOT=/home/kyle/PN_SPIRAL_ext/PN_SPIRAL
+export RSS_MODEL=/home/kyle/models/Qwen3-4B-Instruct-2507
+export RSS_ADAPTER=/home/kyle/RSS/runs/huang_sft/huang_base_4444.pt
+
+python -m rss --search-policy dispatch \
+  --instance Huang2012Fig1Revised_4444 --index-mode none \
+  --model "$RSS_MODEL" --init-ckpt "$RSS_ADAPTER" \
+  --rounds 48 --slots 16 --seed 1 --update-every 1 \
+  --sample-batch 4 --micro-batch 4 --checkpoint-every 8 \
+  --save-final-adapter --out runs/huang_dispatch_s1
+```
+
+## Result
+
+- 48 rounds x 16 slots, **768 / 768 proposals executed exactly**, 48 / 48 update blocks.
+- **26 records**, 24 of them `source = dispatch`, 2 from whole-plan generation.
+- Record path: 3803 -> 3623 -> 3456 -> 3326 -> ... -> 2616 (r24) -> 2512 (r39) -> **2512**.
+- Best whole plan written in one pass: 3551. Best anchored/dispatch edit: **2512**.
+- `offline_best = 2512`: the offline observation channel adds nothing beyond the
+  committed record in this run.
+
+## Dispatch experience (this is what the commit added)
+
+| table | rows | meaning |
+|---|---:|---|
+| `dispatch_state` | 14,684 | resource-contention states visited (`remaining` x `draw_id`) |
+| `dispatch_action` | 4,517 | legal choice at each state, with counts |
+| `dispatch_strategy` | 1,529 | per (pattern, state) wins / losses / failures / relative gain |
+| `dispatch_outcome` | 564 | one row per targeted proposal: `exact`, `reference_J`, `J`, `local_gain`, `global_gain`, `context_json` |
+| `dispatch_parent` | 12 | retained rollouts with their action and cut sequences |
+
+- 564 / 564 targeted proposals replayed exactly; **92** have `local_gain > 0`, **38** have
+  `global_gain > 0`, over **237** distinct contention states and **8** distinct patterns.
+- Every dispatch record carries its own `dispatch_outcome` row, so a record can be traced
+  to the resource decision that produced it. Example (round 39, 2581 -> 2512):
+  `draw r39-dispatch-13`, `global_gain = 69`.
+
+## Files
+
+- `README.md` — exporter summary, `summary.json` — aggregates,
+  `rounds.csv` — per-round table behind `live.png`,
+  `report.md` — the run's own Chinese report,
+  `record_config.json` — full config (`search_policy: dispatch`),
+  `live.png` — figure at the last round, `terminal.log` — complete stdout (18 KB).
+- `record.sqlite` (54 MB) and `final_adapter.pt` (64 MB) are **not** in git; they stay in
+  `runs/huang_dispatch_s1/` on the server.
+
+Verify against the database:
+
+```bash
+sqlite3 runs/huang_dispatch_s1/record.sqlite \
+  "select round_id, state_key, action, pattern, reference_J, J, global_gain
+     from dispatch_outcome where global_gain > 0 order by global_gain desc limit 10;"
+```
