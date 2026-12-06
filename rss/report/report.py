@@ -1117,8 +1117,24 @@ def write_agent_report_v2(runner) -> None:
     # The arm belongs in the header: two runs of the same protocol on the same instance
     # are different experiments if the replay backend differs, and a report that omits it
     # invites comparing them.
+    dispatch = getattr(runner.cfg, "search_policy", "legacy") == "dispatch"
     arm = getattr(runner, "replay_backend", None)
-    if arm:
+    if dispatch:
+        history = [(row["metrics"] or {}).get("dispatch") or {} for row in rounds]
+        latest = history[-1] if history else {}
+        updates = [row.get("update") or {} for row in rounds]
+        L.append("- 搜索模式：`dispatch`，使用本轮运行产生并精确重放的自有轨迹。")
+        L.append(f"- 调度经验：保留 {latest.get('resource_orders', 0)} 种资源顺序，"
+                 f"{latest.get('timed_states', 0)} 个赋时状态，"
+                 f"{latest.get('patterns', 0)} 种资源决策条件。")
+        L.append(f"- 资源竞争提案：{sum(row.get('attempts', 0) for row in history)} 条，"
+                 f"精确完工 {sum(row.get('exact_attempts', 0) for row in history)} 条，"
+                 f"所选动作有跨状态经验 {sum(row.get('transferred', 0) for row in history)} 条，"
+                 f"打破同态最快续写 {sum(row.get('local_wins', 0) for row in history)} 次，"
+                 f"刷新正式纪录 {sum(row.get('record_wins', 0) for row in history)} 次。")
+        L.append(f"- 含资源菜单选择且被接受的在线更新 "
+                 f"{sum(bool(row.get('updated') and row.get('dispatch_proposals')) for row in updates)} 次。")
+    elif arm:
         note = {"routes": "轮次区间目录 + 交汇点组合检索（已发表结果所用的臂）",
                 "tree": "可寻址前缀树 + 模型自选后缀复用",
                 "none": "不检索历史（对照臂）"}.get(str(arm), "")
@@ -1140,7 +1156,7 @@ def write_agent_report_v2(runner) -> None:
                  f"ν {runner.cfg.fb_prior}，K {runner.cfg.subgroup_size}，"
                  f"引导通道上限 {runner.cfg.guided_slots}；两通道提案数相等，"
                  f"否则两次取最大值的比较会被样本数本身抬高）")
-    else:
+    elif not dispatch:
         L.append("- 意图臂：`--intention off`（单通道，与已发表结果同一路径）")
     chain = " → ".join(f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）" for x in records)
     L.append(f"- 初始经验 B0 {_fmt(B0)}，经验库最低 {_fmt(summary.get('archive_best_J'))}，"
@@ -1193,14 +1209,15 @@ def write_agent_report_v2(runner) -> None:
     L.append(f"- 生成 {len(gen)} 条（中位 {_fmt(_med(gen))}，最好 {_fmt(min(gen) if gen else None)}）"
              f"；组合 {len(cmp_)} 条（中位 {_fmt(_med(cmp_))}，最好 "
              f"{_fmt(min(cmp_) if cmp_ else None)}）")
-    thoughts = [(row["metrics"] or {}).get("thought") or {} for row in rounds]
-    ok_th = [t for t in thoughts if t.get("ok")]
-    authors = sorted({t.get("written_by") or "-" for t in thoughts})
-    L.append(f"- 轮级判断：{len(ok_th)}/{len(thoughts)} 轮写出了有效判断"
-             + (f"（作者：{', '.join(authors)}；判断不进梯度）" if thoughts else ""))
-    if len(ok_th) < len(thoughts):
-        L.append(f"- **有 {len(thoughts) - len(ok_th)} 轮没有有效判断**，这些轮次只凭证据提案，"
-                 f"原文与失败原因记在 `round.claim_json` 与 `rounds.jsonl`。")
+    if not dispatch:
+        thoughts = [(row["metrics"] or {}).get("thought") or {} for row in rounds]
+        ok_th = [t for t in thoughts if t.get("ok")]
+        authors = sorted({t.get("written_by") or "-" for t in thoughts})
+        L.append(f"- 轮级判断：{len(ok_th)}/{len(thoughts)} 轮写出了有效判断"
+                 + (f"（作者：{', '.join(authors)}；判断不进梯度）" if thoughts else ""))
+        if len(ok_th) < len(thoughts):
+            L.append(f"- **有 {len(thoughts) - len(ok_th)} 轮没有有效判断**，这些轮次只凭证据提案，"
+                     f"原文与失败原因记在 `round.claim_json` 与 `rounds.jsonl`。")
     L.append(f"- 本次运行写出的模型文件：**{len(model_files)}** 个，共 {model_bytes} 字节"
              + (f"（{model_files}）" if model_files else ""))
     boot_path = os.path.join(out, "bootstrap.json")
@@ -1230,11 +1247,13 @@ def write_agent_report_v2(runner) -> None:
     # These are the quantities the algorithm is judged on, so they are read from the same
     # committed rows as everything else: exact execution, parent beats, which position arm
     # was chosen, and what the two structural channels produced.
-    L.append("## 进化机制读数（AEPO v3）")
+    L.append("## 资源决策与在线更新" if dispatch else "## 进化机制读数（AEPO v3）")
     L.append("")
     budget = summary.get("slot_budget") or {}
-    L.append(f"- 槽位预算：锚定 {budget.get('anchor', 0)} / 组合 {budget.get('compose', 0)} / "
-             f"复用 {budget.get('replay', 0)}；更新频率 `--update-every "
+    slot_text = (f"每轮 {runner.cfg.slots} 个槽，按可用经验分配" if dispatch else
+                 f"锚定 {budget.get('anchor', 0)} / 组合 {budget.get('compose', 0)} / "
+                 f"复用 {budget.get('replay', 0)}")
+    L.append(f"- 槽位预算：{slot_text}；更新频率 `--update-every "
              f"{runner.cfg.update_every}`，KL `{runner.cfg.kl_mode}`")
     per_round = [(row.get("metrics") or {}) for row in rounds]
     n_plan = sum(int(m.get("n_plans") or 0) for m in per_round)
@@ -1252,12 +1271,13 @@ def write_agent_report_v2(runner) -> None:
         L.append("- 位置打分器被选中次数：" + "，".join(f"`{k}` {v}" for k, v in
                                                      sorted(arms.items())))
     bandit = summary.get("position_bandit") or {}
-    if bandit.get("mean"):
+    if not dispatch and bandit.get("mean"):
         L.append("- 位置打分器后验均值：" + "，".join(
             f"`{k}` {v:.3f}" for k, v in sorted((bandit.get("mean") or {}).items())))
     edits = summary.get("edit_memory") or {}
-    L.append(f"- 编辑记忆：{edits.get('entries', 0)} 条，累计缩短 "
-             f"{_fmt(edits.get('total_gain'))}")
+    if not dispatch:
+        L.append(f"- 编辑记忆：{edits.get('entries', 0)} 条，累计缩短 "
+                 f"{_fmt(edits.get('total_gain'))}")
     for row in (edits.get("top") or [])[:3]:
         L.append(f"  - 第 {row.get('round')} 轮步 {row.get('position')}"
                  f"（{row.get('heuristic')}）：{_fmt(row.get('old_J'))} → "
@@ -1289,15 +1309,24 @@ def write_agent_report_v2(runner) -> None:
                  f"后段 {band.get('tail', 0)}；后段占比高说明重组退化成尾部修剪，"
                  "而不是跨周期换序")
     L.append("")
-    L.append("| 轮 | 精确/总数 | 优于父代 | 臂 | 锚定 | 组合 | 重组 | 复用 | 纪录 |")
-    L.append("|---:|---:|---:|---|---:|---:|---:|---:|---:|")
-    for row in rounds:
-        m = row.get("metrics") or {}
-        L.append(f"| {row['round']} | {m.get('n_exact', 0)}/{m.get('n_plans', 0)} | "
-                 f"{m.get('n_beats_parent', 0)} | `{m.get('arm') or '-'}` | "
-                 f"{m.get('n_generate', 0)} | {m.get('n_compose', 0)} | "
-                 f"{m.get('n_recombine', 0)} | "
-                 f"{m.get('n_reuse', 0)} | {len(m.get('records') or [])} |")
+    if dispatch:
+        L.append("| 轮 | 资源决策 | 精确完工 | 跨状态经验 | 同态胜出 | 正式纪录 | 决策入训 |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|")
+        for row, d in zip(rounds, history):
+            u = row.get("update") or {}
+            L.append(f"| {row['round']} | {d.get('attempts', 0)} | {d.get('exact_attempts', 0)} | "
+                     f"{d.get('transferred', 0)} | {d.get('local_wins', 0)} | "
+                     f"{_fmt(row['incumbent_after'])} | {u.get('dispatch_proposals', 0)} |")
+    else:
+        L.append("| 轮 | 精确/总数 | 优于父代 | 臂 | 锚定 | 组合 | 重组 | 复用 | 纪录 |")
+        L.append("|---:|---:|---:|---|---:|---:|---:|---:|---:|")
+        for row in rounds:
+            m = row.get("metrics") or {}
+            L.append(f"| {row['round']} | {m.get('n_exact', 0)}/{m.get('n_plans', 0)} | "
+                     f"{m.get('n_beats_parent', 0)} | `{m.get('arm') or '-'}` | "
+                     f"{m.get('n_generate', 0)} | {m.get('n_compose', 0)} | "
+                     f"{m.get('n_recombine', 0)} | "
+                     f"{m.get('n_reuse', 0)} | {len(m.get('records') or [])} |")
     L.append("")
 
     L.append("## 每八轮完整生成的质量")
@@ -1330,25 +1359,27 @@ def write_agent_report_v2(runner) -> None:
                  f"{recs} | {obs}/{len(news)} 轮 |")
     L.append("")
 
-    L.append("## 每轮的调度判断（事前写下，16 个槽共用）")
-    L.append("")
-    L.append("| 轮 | thought | 读了哪几轮的经验 | 判断 | 观察项是否可核对 | 本轮结果 |")
-    L.append("|---:|---|---|---|---|---|")
-    for row in rounds:
-        met = row["metrics"] or {}
-        th = met.get("thought") or {}
-        ret = met.get("retrieval") or {}
-        mats = ret.get("materials") or []
-        cited = ", ".join(f"r{m['round']}/{m['route_id'][:8]}" for m in mats) or "-"
-        obs = (th.get("observation") or {})
-        obs_txt = ("可核对：" + str(obs.get("measured")) if obs.get("checked")
-                   else (obs.get("note") or "无"))
-        rc = met.get("recap") or {}
-        outcome = (f"本轮新路线最低 {_fmt(rc.get('new_route_best'))}，累计 {_fmt(rc.get('cumulative_best'))}，"
-                   f"新完整路线 {rc.get('new_complete_routes')}")
-        L.append(f"| {row['round']} | `{th.get('thought_id') or '-'}` | {cited} | "
-                 f"{(th.get('plan') or '-')[:90]} | {obs_txt} | {outcome} |")
-    L.append("")
+    if not dispatch:
+        L.append("## 每轮的调度判断（事前写下，16 个槽共用）")
+        L.append("")
+        L.append("| 轮 | thought | 读了哪几轮的经验 | 判断 | 观察项是否可核对 | 本轮结果 |")
+        L.append("|---:|---|---|---|---|---|")
+        for row in rounds:
+            met = row["metrics"] or {}
+            th = met.get("thought") or {}
+            ret = met.get("retrieval") or {}
+            mats = ret.get("materials") or []
+            cited = ", ".join(f"r{m['round']}/{m['route_id'][:8]}" for m in mats) or "-"
+            obs = (th.get("observation") or {})
+            obs_txt = ("可核对：" + str(obs.get("measured")) if obs.get("checked")
+                       else (obs.get("note") or "无"))
+            rc = met.get("recap") or {}
+            outcome = (f"本轮新路线最低 {_fmt(rc.get('new_route_best'))}，"
+                       f"累计 {_fmt(rc.get('cumulative_best'))}，"
+                       f"新完整路线 {rc.get('new_complete_routes')}")
+            L.append(f"| {row['round']} | `{th.get('thought_id') or '-'}` | {cited} | "
+                     f"{(th.get('plan') or '-')[:90]} | {obs_txt} | {outcome} |")
+        L.append("")
 
     if str(getattr(runner.cfg, "intention", "off")) == "on":
         L.append(intention_report(runner))

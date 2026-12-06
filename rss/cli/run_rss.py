@@ -57,6 +57,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--instance", default="Chen2011Big_11112")
+    ap.add_argument("--search-policy", choices=("dispatch", "legacy"), default="legacy",
+                    help="dispatch: learn resource-order decisions in one self-generated "
+                         "loop; legacy: reproduce existing run commands")
     ap.add_argument("--index-cap", type=int, default=2_000_000,
                     help="marking-graph enumeration cap; the shielding guarantee "
                          "is void when the enumeration is truncated")
@@ -253,6 +256,7 @@ def main() -> int:
     if resume:
         saved = resume["config"]
         args.instance, args.model, args.seed = saved["instance"], saved["model"], saved["seed"]
+        args.search_policy = saved.get("search_policy", "legacy")
         args.no_model, args.index_mode, args.index_cap = (resume["no_model"], resume["index_mode"],
                                                          resume["index_cap"])
     if args.rounds is None:
@@ -275,6 +279,8 @@ def main() -> int:
         ap.error("--update-every must be non-negative")
     if args.save_final_adapter and args.no_model:
         ap.error("--save-final-adapter requires an LLM policy")
+    if args.search_policy == "dispatch" and args.register_seed_library:
+        ap.error("dispatch builds its experience in this run; omit --register-seed-library")
 
     out = Path(args.out)
     if out.exists() and any(out.iterdir()):
@@ -310,9 +316,10 @@ def main() -> int:
               flush=True)
 
     if int(args.bootstrap_pool) < 0:
-        args.bootstrap_pool = 0 if args.no_model else 384
+        args.bootstrap_pool = 0 if args.no_model or args.search_policy == "dispatch" else 384
     cfg = AgentProposalV2Config(
         instance=args.instance, rounds=int(args.rounds), slots=int(args.slots),
+        search_policy=args.search_policy,
         plans_per_round=int(args.slots), publish_every=int(args.publish_every),
         update_every=int(args.update_every), report_every=int(args.report_every),
         temperature=float(args.temperature),
@@ -372,6 +379,7 @@ def main() -> int:
         copy_checkpoint_output(args.resume_from, out)
     with open(out / "record_config.json", "w", encoding="utf-8") as f:
         json.dump(cfg.__dict__, f, indent=1, default=str)
+    print(f"[rss] search policy: {cfg.search_policy}", flush=True)
     print(f"[rss] replay arm: {cfg.replay}"
           + (f" (page {cfg.replay_page}, budget cap {cfg.replay_budget_cap}, "
              f"max reuse {cfg.replay_max_reuse}, cross-prefix "

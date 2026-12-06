@@ -268,7 +268,7 @@ class Store:
                         "update": json.loads(r[9]) if r[9] else None})
         return out
 
-    def draws(self, upto: Optional[int] = None) -> List[dict]:
+    def draws(self, upto: Optional[int] = None, *, since: Optional[int] = None) -> List[dict]:
         anchor_column = "anchor_json" if "anchor_json" in self._draw_columns else "null"
         source_column = "rss_proposed" if "rss_proposed" in self._draw_columns else "null"
         q = ("select round_id, slot, draw_id, lane, policy_id, hyp_id, evidence_id, "
@@ -276,10 +276,15 @@ class Store:
              "replay_ok, J, moved, inserted, logq, relation_json, duplicate_of, label_json, "
              f"training_protocol, group_id, {anchor_column}, {source_column}, "
              "parent_j, exact, lcp, position, heuristic, delta_j, is_record from draw")
-        args: Tuple = ()
+        conditions, args = [], []
+        if since is not None:
+            conditions.append("round_id >= ?")
+            args.append(int(since))
         if upto is not None:
-            q += " where round_id <= ?"
-            args = (int(upto),)
+            conditions.append("round_id <= ?")
+            args.append(int(upto))
+        if conditions:
+            q += " where " + " and ".join(conditions)
         q += " order by round_id, slot"
         out = []
         for r in self.con.execute(q, args):
@@ -1245,6 +1250,7 @@ class RecordSearchRunner:
 
     def _commit_draw(self, row: dict, r: int) -> None:
         wt = row.get("witness")
+        version = row["policy_id"] if "policy_id" in row else self.policy.version
         witness = ({"actions": wt.actions, "plan": wt.plan, "deltas": wt.deltas,
                     "g": wt.g, "states": [list(s) for s in wt.states],
                     "rs": [list(x) for x in wt.rs], "J": wt.J,
@@ -1256,7 +1262,7 @@ class RecordSearchRunner:
             "label_json, training_protocol, group_id, anchor_json, rss_proposed, "
             "parent_j, exact, lcp, position, heuristic, delta_j, is_record) "
             "values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (r, row["slot"], row["draw_id"], row["lane"], row.get("policy_id", self.policy.version),
+            (r, row["slot"], row["draw_id"], row["lane"], version,
              self.claim.hypothesis_id if self.claim else None, f"ev{r:03d}",
              row.get("context_sha", ""), row.get("origin_reason", ""),
              json.dumps([int(t) for t in row["plan"]]),

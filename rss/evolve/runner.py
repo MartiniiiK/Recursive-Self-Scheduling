@@ -57,12 +57,14 @@ from rss.replay.dynamic_replay import (BACKENDS as REPLAY_BACKENDS, BRANCH as RE
 from rss.replay.exec import run_plan, verify_trace
 from rss.core.full_schedule import (State, advance, as_trace, decode, decode_from,
                                     remaining_bound, tail_time)
+from rss.evolve.dispatch_proposals import sample_dispatch_proposals
 from rss.evolve.edit_replay import EditReplay
 from rss.evolve.fork_search import finish_fork_metrics, sample_own_fork, select_own_fork
 from rss.evolve.local_search import PrefixRollouts
 from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
+from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.intention import (AnchoredPosterior, Candidate, Posterior, Relation, RelationSet,
                         anchored_relation_pool,
                         candidates as intention_candidates, realization,
@@ -759,6 +761,8 @@ class AgentProposalRunner(RecordSearchRunner):
     def _publish_graph(self, r, rows):
         """Register this round's verified routes; publish the index (no shortest path)."""
         for row in rows:
+            if getattr(self, "_dispatch", None) is not None and not row.get("rss_proposed"):
+                continue
             wt = row.get("witness")
             if wt is None or wt.J is None or not row.get("replay_ok"):
                 continue
@@ -976,6 +980,7 @@ INTERVALS = ("left_forward", "left_backward", "right_forward")
 @dataclass
 class AgentProposalV2Config(RecordConfig):
     slots: int = 16
+    search_policy: str = "legacy"   # dispatch uses one self-generated experience loop
     segment_cap: int = 8            # cards per menu screen
     max_segments: int = 24          # pieces one composition may name
     max_choices: int = 32           # model choices per composition, navigation included
@@ -1111,6 +1116,25 @@ class AgentProposalV2Config(RecordConfig):
         if str(getattr(self, "mask_mode", "physical")) not in ("physical", "abstract"):
             raise ValueError("mask_mode must be 'physical' or 'abstract'")
         self.mask_mode = str(getattr(self, "mask_mode", "physical"))
+        if self.search_policy not in ("legacy", "dispatch"):
+            raise ValueError("search_policy must be 'legacy' or 'dispatch'")
+        if self.search_policy == "dispatch":
+            if (self.prefix_rollouts or self.own_fork_slots or self.replay_distill
+                    or self.replay_distill_from or self.register_traces
+                    or self.bootstrap_pool > 0 or self.save_bootstrap):
+                raise ValueError("dispatch uses its own online proposals; remove legacy "
+                                 "search, bootstrap and distillation inputs")
+            if self.mask_mode != "physical":
+                raise ValueError("dispatch requires the physical action mask")
+            self.seed_rules = False
+            self.bootstrap_rules = False
+            self.register_seed_library = ""
+            self.replay = REPLAY_NONE
+            self.intention = INTENTION_OFF
+            self.anchor_mode = "off"
+            self.compose_slots = self.replay_slots = self.edit_window = 0
+            self.recombine = "off"
+            self.meta = "off"
 
 
 def build_round_feedback(result: dict) -> dict:
@@ -1175,6 +1199,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
         self._edit_replay = (EditReplay(self.store.con, net, self._roll().pn,
                                         max(0, int(cfg.edit_window)))
                              if cfg.replay_distill or cfg.replay_distill_from else None)
+        self._dispatch = (DispatchExperience(self.store, net, self._roll())
+                          if cfg.search_policy == "dispatch" else None)
         # ---- replay layer (see lab/dynamic_replay.py).  ``routes`` is the shipped
         # catalogue retrieval, ``tree`` replaces it with the addressable prefix tree plus
         # model-chosen suffix reuse, ``none`` consults no history at all.
@@ -2873,7 +2899,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                       free_slots: Sequence[int], evidence: str, query: dict,
                       digests: Dict[int, str],
                       positions: Optional[Sequence] = None,
-                      paired_cut: Optional[int] = None) -> List[dict]:
+                      paired_cut: Optional[int] = None,
+                      behaviour_version: Optional[str] = None) -> List[dict]:
         """Anchored edits plus whole-plan samples, one settlement for both."""
         anchor_slots = [int(s) for s in anchor_slots]
         free_slots = [int(s) for s in free_slots]
@@ -2926,8 +2953,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
             return []
         raw = self.sample_plans(prompts, lane_order, slot_order, r,
                                 anchor_specs=specs)
+        version = behaviour_version if behaviour_version is not None else self.policy.version
         rows: List[dict] = []
         for i, draw in enumerate(raw):
+            draw["policy_id"] = version
             draw["context_sha"] = draw.get("prompt_sha") or shas[i]
             if not draw.get("anchor"):
                 draw["origin_reason"] = (
@@ -2948,7 +2977,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             # happened to share a channel would enter the contrast with a different parent.
             row["paired_anchor"] = bool(draw.get("anchor")) and channel in (GUIDED, OPEN)
             row["group_key"] = (int(r), str(draw.get("prompt_sha") or ""),
-                                str(self.policy.version), float(self.cfg.temperature))
+                                str(version), float(self.cfg.temperature))
             row["parents"] = []
             rows.append(row)
         return rows
@@ -3014,8 +3043,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if repairs is not None:
             dec.repairs = repairs
             dec.reordered = suffix.reordered
+        version = draw["policy_id"] if "policy_id" in draw else self.policy.version
         wt = self.witness.add_decoded(draw["draw_id"], r, draw["lane"], plan, dec,
-                                      policy_id=draw.get("policy_id", self.policy.version))
+                                      policy_id=version)
         # Exact execution: the sequence the model wrote *is* the sequence that ran.  In a
         # window edit only the generated head is graded: the tail is the incumbent's own
         # continuation, and the decoder is allowed to repair it after the window.  In a
@@ -3517,8 +3547,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
         published = self.last_published(r)
         t_ret = time.time()
         evidence, query = self._retrieve(r)
+        if self._dispatch is not None:
+            evidence = ("Whole schedules supply new self-generated prefixes for "
+                        "resource-order proposals in later rounds.")
+            query.update(choice="dispatch", forced_reason=None)
         t_th = time.time()
-        if self.intention_on:
+        if self._dispatch is not None or self.intention_on:
             # Production path.  The round-level free-text judgement is replaced by the
             # intention; the suffix prompt carries the relation set instead.
             thought = {"ok": False, "reason": "production path: no free-text judgement",
@@ -3538,7 +3572,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         # moves to generation, and it moves back as soon as the material exists.
         forced_reason = None
         generation_arm = "anchor" if self._ordinary_anchor_enabled() else "free"
-        if not self._has_material():
+        if self._dispatch is None and not self._has_material():
             budget[generation_arm] = (int(budget.get(generation_arm, 0))
                                       + int(budget.get("compose", 0)))
             budget["compose"] = 0
@@ -3552,6 +3586,11 @@ class AgentProposalV2Runner(AgentProposalRunner):
         n_compose = int(budget["compose"])
         n_replay = int(budget["replay"])
         n_gen = max(1, n - n_compose - n_replay)
+        dispatch_targets = []
+        if self._dispatch is not None:
+            limit = max(0, n_gen - max(2, n_gen // 4))
+            dispatch_targets = self._dispatch.targets(r, limit, before)
+        dispatch_slots = list(range(n_gen - len(dispatch_targets), n_gen))
         fork, fork_stats, fork_slots = None, {}, []
         if self.cfg.own_fork_slots:
             available = max(0, min(self.cfg.own_fork_slots, n_gen - 2))
@@ -3565,7 +3604,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                     fork_slots = list(range(n_gen - 2 * (available // 2), n_gen))
             else:
                 fork_stats = {"reason": "fewer than two spare generation slots"}
-        ordinary = n_gen - len(fork_slots)
+        ordinary = n_gen - len(fork_slots) - len(dispatch_slots)
         # Keep two whole-plan slots when the ordinary generation budget permits.
         n_anchor = min(int(budget["anchor"]), max(1, ordinary - 2))
         anchor_slots = list(range(n_anchor))
@@ -3612,14 +3651,19 @@ class AgentProposalV2Runner(AgentProposalRunner):
             mode_info["own_fork"] = len(fork_slots)
         t_mode = time.time()
         gen_slots = anchor_slots + free_slots
-        digests = {i: hashlib.sha1(f"{r}|{i}|{self.policy.version}".encode()).hexdigest()[:8]
+        behaviour_version = self.policy.version
+        digests = {i: hashlib.sha1(f"{r}|{i}|{behaviour_version}".encode()).hexdigest()[:8]
                    for i in gen_slots}
         rows: List[dict] = []
         rows.extend(self._run_generate(r, anchor_slots, free_slots, evidence, query,
                                        digests, positions=self._picked_positions,
-                                       paired_cut=intention_sel.get("paired_cut")))
+                                       paired_cut=intention_sel.get("paired_cut"),
+                                       behaviour_version=behaviour_version))
         if fork is not None:
             rows.extend(sample_own_fork(self, r, fork_slots, fork, fork_stats))
+        if dispatch_targets:
+            rows.extend(sample_dispatch_proposals(self, r, dispatch_slots, dispatch_targets,
+                                                  behaviour_version))
         mode_info["arm"] = self._round_arm
         mode_info["positions"] = len(self._round_positions)
         mode_info["positions_picked"] = sum(1 for p in self._round_positions
@@ -3652,8 +3696,11 @@ class AgentProposalV2Runner(AgentProposalRunner):
         # record cannot depend on which branch ran first.
         settled = self._settle(rows, r, before)
         t_settle = time.time()
-        meta = self._meta_update(r, rows, settled)
-        sat = self._observe_saturation(r, rows)
+        if self._dispatch is None:
+            meta = self._meta_update(r, rows, settled)
+            sat = self._observe_saturation(r, rows)
+        else:
+            meta, sat = {}, {}
         intention_fb = self._intention_feedback(r, rows, intention_sel)
         self.intention_round = intention_fb
         t_fb = time.time()
@@ -3664,6 +3711,17 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self.cfg.own_fork_slots:
             finish_fork_metrics(fork_stats, rows, before)
             metrics["own_fork"] = fork_stats
+        if self._dispatch is not None:
+            dispatch_stats = self._dispatch.observe(r, rows, before)
+            metrics["dispatch"] = dict(dispatch_stats, experience_through=r - 1,
+                                       policy_version=behaviour_version,
+                                       scheduled=len(dispatch_targets),
+                                       attempts=sum(bool(row.get("dispatch")) for row in rows),
+                                       transferred=sum((row.get("dispatch") or {}).get("support", 0)
+                                                       > 0 for row in rows),
+                                       record_wins=sum(bool(row.get("dispatch")
+                                                            and row.get("is_record"))
+                                                       for row in rows))
         if self._prefix_rollouts is not None:
             metrics["prefix_rollout"] = rollout_stats
         if self._edit_replay is not None:
@@ -3945,19 +4003,23 @@ class AgentProposalV2Runner(AgentProposalRunner):
             if known:
                 row["duplicate_of"] = row["duplicate_of"] or cid
             seen.add(cid)
-            self._register_route(row, r)
             # ``exact`` gates the *update*, not the search.  A schedule the decoder reached
             # by reordering is still a verified schedule and may become the incumbent; it
             # just must not be trained on, because its makespan came from firings the policy
             # did not write.  A window edit is attributed by its head alone: the tail is the
             # incumbent's own continuation, so the model's contribution is the window.
-            if row.get("window"):
+            if self._dispatch is not None:
+                plan_attributed = bool(row.get("exact") and not row.get("inserted")
+                                       and not row.get("moved")
+                                       and list(row.get("plan") or []) == list(row["actual"]))
+            elif row.get("window"):
                 plan_attributed = bool(row.get("exact"))
             else:
                 plan_attributed = (bool(row.get("plan")) and not row.get("inserted")
                                    and Counter(row["plan"]) == Counter(row["actual"]))
             if row["mode"] == GENERATE:
-                row["rss_proposed"] = plan_attributed and bool(row.get("label_ids"))
+                choice = (row.get("dispatch") or {}).get("choice")
+                row["rss_proposed"] = plan_attributed and bool(row.get("label_ids") or choice)
                 if row.get("own_fork"):
                     row["rss_proposed"] = row["rss_proposed"] and bool(row["own_fork_novel"])
             elif row["mode"] == RECOMBINE:
@@ -3968,6 +4030,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 exact_reuse = row["mode"] == COMPOSE or bool((row.get("reuse") or {})
                                                               .get("verified"))
                 row["rss_proposed"] = plan_attributed and not known and exact_reuse
+            if self._dispatch is None or row["rss_proposed"]:
+                self._register_route(row, r)
             search_proposed = row["mode"] == PREFIX_ROLLOUT and row.get("exact")
             if not (row["rss_proposed"] or search_proposed):
                 continue
@@ -4070,6 +4134,15 @@ class AgentProposalV2Runner(AgentProposalRunner):
 
     def _commit_decision_v2(self, row: dict, r: int, mode_info: dict, query: dict) -> None:
         stage = (row.get("compose") or {})
+        steps = list(stage.get("stages") or [])
+        picked = (row.get("dispatch") or {}).get("choice")
+        if picked and picked.get("prompt_sha"):
+            self.store.put_choice_step(row["draw_id"], 0, picked["prompt_sha"], picked["label"],
+                                       picked["menu"], picked["logq"])
+            steps.append(picked)
+        prompt_shas = [s["prompt_sha"] for s in steps if s.get("prompt_sha")]
+        if picked or not prompt_shas:
+            prompt_shas.append(row.get("context_sha", ""))
         choices = list(mode_info.get("choices") or [0] * self.n_slots)
         slot = int(row["slot"])
         choice = int(choices[slot]) if 0 <= slot < len(choices) else 0
@@ -4082,10 +4155,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
              mode_info.get("prompt_sha", ""), json.dumps(mode_info.get("options") or []),
              choice,
              mode_info.get("forced_reason") or "",
-             json.dumps(stage.get("stages") or [], default=str),
+             json.dumps(steps, default=str),
              json.dumps(stage.get("segments") or []),
-             json.dumps([s.get("prompt_sha") for s in stage.get("stages") or []
-                         if s.get("prompt_sha")] or [row.get("context_sha", "")]),
+             json.dumps(prompt_shas),
              row.get("training_protocol", ""), (row.get("group_id") or ""),
              ((getattr(self, "thought", None) or {}).get("thought_id") or ""),
              time.time()))
@@ -4177,6 +4249,16 @@ class AgentProposalV2Runner(AgentProposalRunner):
                           f"z{(f.get('z') or 0.0):+.3f}")
             else:
                 intent = f"｜ 意图 abstain（{f.get('reason') or '-'}）"
+        if "dispatch" in m:
+            d = m["dispatch"]
+            intent = (f"｜ 资源决策 {d['exact_attempts']}/{d['attempts']} 精确完工，"
+                      f"同态胜出 {d['local_wins']}，条件 {d['patterns']} 种")
+        thought = ""
+        if "dispatch" not in m:
+            record = m.get("thought") or {}
+            label = record.get("thought_id") or ("意图臂" if self.intention_on else "无有效判断")
+            evidence = record.get("evidence") or []
+            thought = f"｜ {label} 读了 {len(evidence)} 份({','.join(evidence) or '-'}) "
         print(f"[r{rec['round']:02d}/{self.cfg.rounds}]{star} 本轮最低 "
               f"{m['round_best'] if m['round_best'] is not None else 'NA'}"
               f"（{m['round_best_lane'] or '-'}, {m['round_best_draw'] or '-'}）｜ "
@@ -4185,11 +4267,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
               f"{m['compose_best']} 新路线 {m['n_new_routes']}{reuse}{seg}{intent} ｜ "
               f"{m.get('arm') or '-'} 精确 {m.get('n_exact', 0)}/{m.get('n_plans', 0)} "
               f"超父 {m.get('n_beats_parent', 0)} ｜ 完工 "
-              f"{m['n_completed']}/{m['n_plans']} 重复 {m['n_duplicate']} ｜ "
-              f"{((m.get('thought') or {}).get('thought_id') or ('意图臂' if self.intention_on else '无有效判断'))} 读了 "
-              f"{len((m.get('thought') or {}).get('evidence') or [])} 份"
-              f"({','.join((m.get('thought') or {}).get('evidence') or []) or '-'}) ｜ "
-              f"{rec['seconds']}s",
+              f"{m['n_completed']}/{m['n_plans']} 重复 {m['n_duplicate']} "
+              f"{thought}｜ {rec['seconds']}s",
               flush=True)
 
     # ------------------------------------------------------------------- update
@@ -4226,6 +4305,46 @@ class AgentProposalV2Runner(AgentProposalRunner):
         self._edit_replay.mark_attempted(stats["pair_ids"], r, bool(stats.get("updated")))
         return stats
 
+    def _dispatch_choice_sample(self, draw: dict, policy_version: str) -> Optional[dict]:
+        """Recover the sampled choice made before an exact, self-generated suffix."""
+        anchor = draw.get("anchor") or {}
+        decision = anchor.get("dispatch") or {}
+        plan = draw.get("plan") or []
+        baseline, score = draw.get("parent_J"), draw.get("J")
+        if (not draw.get("exact") or not draw.get("replay_ok") or not draw.get("rss_proposed")
+                or draw.get("terminal") != "completed" or draw.get("policy_id") != policy_version
+                or plan != draw.get("actual") or draw.get("moved") or draw.get("inserted")
+                or baseline is None or not math.isfinite(baseline)
+                or score is None or not math.isfinite(score)):
+            return None
+        cut = decision.get("cut")
+        actions = decision.get("actions") or []
+        action = decision.get("action")
+        state_key = decision.get("state_key")
+        if (not isinstance(cut, int) or not 0 <= cut < len(plan)
+                or not state_key or action != plan[cut] or action not in actions
+                or list(anchor.get("prefix") or []) != plan[:cut + 1]):
+            return None
+        recorded = self.store.con.execute(
+            "select prompt_sha, label, menu_size, logq from choice_step "
+            "where draw_id=? and step=0", (str(draw["draw_id"]),)).fetchone()
+        if recorded is None:
+            return None
+        sha, label, menu, logq = recorded
+        idx = actions.index(action)
+        ids = self.store.prompt_ids(sha)
+        if (not ids or not 2 <= menu <= self.net.n_t or menu != len(actions)
+                or label != int(self.labels[idx]) or not math.isfinite(logq)):
+            return None
+        return {"draw_id": f"{draw['draw_id']}#dispatch", "unit": draw["draw_id"],
+                "prompt_ids": ids, "label_ids": [int(label)], "plan": [idx],
+                "temperature": draw["temperature"], "logq_old": float(logq),
+                "J": score, "parent_J": baseline, "outcome": "completed", "repairs": 0,
+                "allowed": _MenuMask(menu), "token_mask": [1.0],
+                "training_protocol": "dispatch_choice",
+                "update_key": (int(draw["round"]), f"dispatch:{state_key}:{baseline}",
+                               policy_version, float(draw["temperature"]), "anchor_suffix")}
+
     def _update_block(self, r: int) -> Optional[dict]:
         """One on-policy update over the exact draws of the last ``update_every`` rounds.
 
@@ -4239,15 +4358,34 @@ class AgentProposalV2Runner(AgentProposalRunner):
         """
         every = max(1, int(self.cfg.update_every))
         lo = max(1, r - every + 1)
-        draws = [d for d in self.store.draws(upto=r) if int(d["round"]) >= lo]
+        draws = self.store.draws(upto=r, since=lo)
         gen = [d for d in draws
                if d.get("training_protocol") in (PLAN_TOKENS, "anchor_suffix",
                                                  SEGMENT_CHOICES)]
         inexact = [d["draw_id"] for d in gen if not d.get("exact")]
         groups: Dict[tuple, List[dict]] = {}
         skipped: List[dict] = []
+        dispatch_choices: Dict[str, dict] = {}
+        policy_version = self.policy.version
         for d in gen:
             if not d.get("exact"):
+                continue
+            if d.get("lane") == "dispatch":
+                choice = self._dispatch_choice_sample(d, policy_version)
+                anchor = d.get("anchor") or {}
+                continuation = d["plan"][len(anchor.get("prefix") or []):]
+                labels = d.get("label_ids") or []
+                if (choice is None
+                        or (continuation and (not d.get("prompt_ids")
+                                              or d.get("logq") is None
+                                              or not math.isfinite(d["logq"])))
+                        or any(not 0 <= t < self.net.n_t for t in continuation)
+                        or [int(self.labels[t]) for t in continuation] != labels):
+                    skipped.append({"reason": "incomplete dispatch decision or suffix record",
+                                    "draw": d["draw_id"]})
+                    continue
+                dispatch_choices[d["draw_id"]] = choice
+                groups.setdefault(choice["update_key"], []).append(d)
                 continue
             if d.get("training_protocol") == SEGMENT_CHOICES:
                 # One row per menu choice, built by ``_recombine_samples``; the draw row
@@ -4328,15 +4466,19 @@ class AgentProposalV2Runner(AgentProposalRunner):
                             "logq_old": m["logq"],
                             "parent_J": m.get("parent_J"),
                             "allowed": grammar_for(m) if suffix else None,
-                            "token_mask": m.get("token_mask"),
+                            # Dispatch executed its changed decision before this suffix;
+                            # a copied-looking suffix is still a sample at the new state.
+                            "token_mask": (None if m.get("lane") == "dispatch"
+                                           else m.get("token_mask")),
                             "update_key": key}
-                           for m in members)
+                           for m in members if m.get("label_ids"))
+        samples.extend(dispatch_choices.values())
         samples.extend(self._recombine_samples(gen))
-        positives = sum(1 for s in samples
+        positives = len({s.get("unit") or s["draw_id"] for s in samples
                         if s.get("parent_J") is not None and s.get("J") is not None
-                        and float(s["J"]) < float(s["parent_J"]) - 1e-9)
+                        and float(s["J"]) < float(s["parent_J"]) - 1e-9})
         stats = {"block": int(r // every), "rounds": list(range(lo, r + 1)),
-                 "policy_version": self.policy.version, "slots_total": len(draws),
+                 "policy_version": policy_version, "slots_total": len(draws),
                  "generated": len(gen), "inexact": len(inexact),
                  "exact_rate": (sum(1 for d in gen if d.get("exact")) / len(gen)
                                 if gen else None),
@@ -4344,6 +4486,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                            for d in gen),
                  "anchor_suffix_samples": sum(s["training_protocol"] == "anchor_suffix"
                                               for s in samples),
+                 "dispatch_proposals": len(dispatch_choices),
                  "composed": sum(1 for d in draws
                                  if d.get("training_protocol") == SEGMENT_REFS),
                  "recombine_rows": sum(d.get("training_protocol") == SEGMENT_CHOICES
@@ -4416,6 +4559,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "composed", "group_sizes", "groups",
                                           "singletons", "skipped", "policy_version",
                                           "anchor_suffix_rows", "anchor_suffix_samples",
+                                          "dispatch_proposals",
                                           "recombine_rows", "recombine_samples",
                                           "positives")})
         out["policy_version_after"] = self.policy.version
@@ -4428,7 +4572,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
     def summary(self) -> dict:
         """The arm is part of the result: two runs are comparable only if it matches."""
         out = super().summary()
-        out.update(replay=self.replay_backend,
+        out.update(search_policy=self.cfg.search_policy, replay=self.replay_backend,
                    rss_best_J=self.ledger.best_J,
                    rss_best_source=str(self.ledger.best_source or ""),
                    seed_best_J=self.ledger.seed_best_J,
@@ -4463,14 +4607,15 @@ class AgentProposalV2Runner(AgentProposalRunner):
                         "tested_anchor_sets": sum(len(p.rows())
                                                   for p in self.anchored_posteriors.values()),
                        "last_round": self.intention_round},
-                   recombine=self._recombine_stats())
+                   recombine=(self._recombine_stats() if self._dispatch is None else {}))
         return out
 
     def _recombine_stats(self) -> dict:
         """What the recombination channel actually did, including where its menus pointed."""
         draws = [d for d in self.store.draws() if d.get("lane") == RECOMBINE]
         steps = list(self.store.con.execute(
-            "select count(*), avg(menu_size), count(distinct draw_id) from choice_step"))
+            "select count(*), avg(s.menu_size), count(distinct s.draw_id) from choice_step s "
+            "join draw d on d.draw_id=s.draw_id where d.lane=?", (RECOMBINE,)))
         chosen = [d for d in draws if d.get("J") is not None]
         best = min(chosen, key=lambda d: d["J"], default=None)
         buckets = {"head": 0, "middle": 0, "tail": 0}

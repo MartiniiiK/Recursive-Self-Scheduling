@@ -62,26 +62,25 @@ SQLite store, so every number it prints traces back to a committed row.
 
 ### 4090 run using only RSS's own proposals
 
-Set the model and adapter paths on the server. Start with `RSS_ROUNDS=6` and
-a separate output directory to check sampling, optimization, and checkpointing.
-Set `RSS_UPDATE_EVERY=0` for a frozen-policy control with the same replay and
-proposal budget. Keep `RSS_UPDATE_EVERY=1` and set `RSS_FORK_SLOTS=0` to measure
-the contribution of fork replay under online training. Give each run its own
-output directory.
+Set the simulator, model and starting LoRA paths on the server. The dispatch
+policy uses the run's own completed, exactly replayed schedules to build a
+small archive of distinct resource orders. A round assigns its existing slots
+to untried or promising resource decisions and to fresh schedules. Qwen
+chooses a legal order at the conflict, receives the updated timed state,
+and generates the remainder. The verified result updates both the evidence
+for that resource pattern and the online LoRA. An initial adapter supplies
+weights. The resource-order experience starts empty.
 
 ```bash
 export RSS_PN_ROOT=/path/to/PN_SPIRAL
 export RSS_MODEL=/path/to/Qwen3-4B-Instruct-2507
 export RSS_ADAPTER=/path/to/huang_base_4444.pt
 
-python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \
+python -m rss --search-policy dispatch --instance Huang2012Fig1Revised_4444 --index-mode none \
     --model "$RSS_MODEL" --init-ckpt "$RSS_ADAPTER" \
-    --rounds "${RSS_ROUNDS:-48}" --slots 16 --seed 1 --update-every "${RSS_UPDATE_EVERY:-1}" \
+    --rounds 48 --slots 16 --seed 1 --update-every 1 \
     --sample-batch 4 --micro-batch 4 --checkpoint-every 8 --save-final-adapter \
-    --anchor-mode both --edit-window 0 --replay tree --intention on \
-    --compose-slots 0 --replay-slots 0 --seed-rules off --bootstrap-rules off \
-    --bootstrap-pool 0 --prefix-rollouts 0 --replay-distill off \
-    --own-fork-slots "${RSS_FORK_SLOTS:-2}" --out "${RSS_RUN_DIR:-runs/huang_own_fork_s1}"
+    --out runs/huang_dispatch_s1
 ```
 
 Each checkpoint contains the committed database and the training state for that
@@ -89,13 +88,16 @@ round. Resume in a new output directory. The checkpoint supplies the model and
 search configuration, and `--rounds` sets the final round number.
 
 ```bash
-python -m rss --resume-from runs/huang_own_fork_s1/checkpoints/round-0008 \
-    --rounds 48 --save-final-adapter --out runs/huang_own_fork_s1_continued
+python -m rss --resume-from runs/huang_dispatch_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang_dispatch_s1_continued
 ```
 
 For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
 `report.md`, and `best_trace.json` when the run produced a verified schedule.
-Keep `final_adapter.pt` locally for evaluation on fixed prefixes.
+Keep `final_adapter.pt` to reuse the learned policy.
+The `dispatch_outcome` table joins each targeted proposal to its resource
+pattern, the exact same-state reference, and the round-start record. The old
+experiment flags are available with `--search-policy legacy`.
 
 ## Check
 
@@ -103,7 +105,7 @@ Run these before any GPU work; they need no model and no GPU.
 
 ```bash
 for t in check_plan_step check_replay_backend check_intention check_flexible \
-         check_checkpoint check_briefing check_own_forks check_edit_preferences \
+         check_checkpoint check_dispatch_training check_briefing check_own_forks check_edit_preferences \
          check_dynamic_replay check_graph_feedback check_agent_proposal_v2; do
   printf '%-28s' "$t"
   python tools/$t.py > /dev/null 2>&1 && echo OK || echo FAIL
