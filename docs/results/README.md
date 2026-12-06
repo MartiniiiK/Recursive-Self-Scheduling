@@ -1,9 +1,29 @@
 # Runs on Huang 2012 Fig 1 (4444), 48 rounds x 16 slots
 
 Every number here is derived from the run's `record.sqlite` by `tools/export_run.py`; the
-database stays out of git (50-60 MB per run), the exported artifacts are a few hundred KB.
-Each run directory carries a `PROVENANCE.md` with the exact commit, command, environment
-and artifact list.
+exported artifacts are a few hundred KB. Each run directory carries a `PROVENANCE.md` with
+the exact commit, command, environment and artifact list.
+
+The three newest runs (`d92929a`, `ab4545f` online, `ab4545f` frozen) also ship the full
+database as `record.sqlite.gz` (2.7-5.1 MB compressed, 54-60 MB restored), so every record
+can be traced to its parent trace, its chosen resource action and the experience the run
+had at that moment:
+
+```bash
+gunzip -c docs/results/huang_4444_dispatch_d92929a/record.sqlite.gz > /tmp/record.sqlite
+sqlite3 /tmp/record.sqlite "select * from dispatch_outcome where global_gain > 0 limit 5;"
+```
+
+| run directory | `record.sqlite.gz` | sha256 |
+|---|---:|---|
+| `huang_4444_dispatch_d92929a` | 5,306,562 B | `b4133565a5f7280fff3f2b38705dc440ac0739a9c06e1c4a122e332c154e6b37` |
+| `huang_4444_own_fork_ab4545f_online` | 2,898,753 B | `6285371909802b8b4e0c09a311b7bda9242c2d63d804093962dd1f7cf910e8a8` |
+| `huang_4444_own_fork_ab4545f_frozen` | 2,772,619 B | `c6d68b9b041b7d88504f6f29c86bc7c240346ac9b7ab7f73ad0ffd762291bdcc` |
+
+Each archive was gunzipped again and checked with `pragma integrity_check` (ok) and its
+row counts before being committed: 48 rounds, 768 draws, 768 exactly executed, and the
+record count stated in the table below. `runs/` stays out of git only for the 64 MB
+`final_adapter.pt` files.
 
 ## Which code produced which run
 

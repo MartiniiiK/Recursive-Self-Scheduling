@@ -54,4 +54,9 @@ python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \
 - The raw stdout of this arm was **not** captured: it was launched through `| tail -25`.
   Everything in `terminal_reconstructed.txt` comes from committed rows (`round`), so it is
   reproducible but it is not the original console text.
-- `record.sqlite` (54 MB) and `final_adapter.pt` (64 MB) are not in git.
+- `record.sqlite.gz` — the complete 55 MB database, gzip level 9, **2,898,753 bytes**,
+  sha256 `6285371909802b8b4e0c09a311b7bda9242c2d63d804093962dd1f7cf910e8a8`.
+  Restore with `gunzip -c record.sqlite.gz > record.sqlite`; verified after compression
+  (`integrity_check` ok, 48 rounds, 768 draws, 768 exactly executed, 23 records, final
+  2435). The per-record source and `edit` rows are in this database.
+- `final_adapter.pt` (64 MB) is not in git.

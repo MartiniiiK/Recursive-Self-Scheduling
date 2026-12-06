@@ -61,8 +61,12 @@ python -m rss --search-policy dispatch \
   `report.md` — the run's own Chinese report,
   `record_config.json` — full config (`search_policy: dispatch`),
   `live.png` — figure at the last round, `terminal.log` — complete stdout (18 KB).
-- `record.sqlite` (54 MB) and `final_adapter.pt` (64 MB) are **not** in git; they stay in
-  `runs/huang_dispatch_s1/` on the server.
+- `record.sqlite.gz` — the complete 60 MB database, gzip level 9, **5,306,562 bytes**,
+  sha256 `b4133565a5f7280fff3f2b38705dc440ac0739a9c06e1c4a122e332c154e6b37`.
+  Restore with `gunzip -c record.sqlite.gz > record.sqlite`. After compression the archive
+  was gunzipped again and verified: `pragma integrity_check` = ok, 17 tables, 48 rounds,
+  768 draws, 768 exactly executed, 26 records, final 2512.
+- `final_adapter.pt` (64 MB) is not in git; it stays in `runs/huang_dispatch_s1/`.
 
 Verify against the database:
 

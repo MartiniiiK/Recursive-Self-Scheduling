@@ -44,4 +44,9 @@ budget, so the only difference is whether the policy is updated between rounds.
   `record_config.json` — full config, `live.png` — figure at the last round,
   `terminal.log` — complete original stdout (21 KB, ends with
   `[rss] done: final=2725.0 offline_best=2430.0 weight_files=7 1269s`).
-- `record.sqlite` (55 MB) and `final_adapter.pt` (64 MB) are not in git.
+- `record.sqlite.gz` — the complete 54 MB database, gzip level 9, **2,772,619 bytes**,
+  sha256 `c6d68b9b041b7d88504f6f29c86bc7c240346ac9b7ab7f73ad0ffd762291bdcc`.
+  Restore with `gunzip -c record.sqlite.gz > record.sqlite`; verified after compression
+  (`integrity_check` ok, 48 rounds, 768 draws, 768 exactly executed, 18 records, final
+  2725). `update` rows are empty for every round, which is the point of this arm.
+- `final_adapter.pt` (64 MB) is not in git.
