@@ -46,7 +46,8 @@ def build(run: str) -> tuple[list[dict], dict]:
                      "metrics_json, update_json from round order by round_id")
     draws = _q(con, "select round_id, lane, training_protocol, J, parent_j, exact "
                     "from draw where J is not null")
-    records = _q(con, "select round_id, source, old_J, new_J from record order by seq")
+    records = _q(con, "select round_id, draw_id, source, old_J, new_J from record "
+                      "order by seq")
     rows: list[dict] = []
     for r in rounds:
         rnd = int(r["round_id"])
@@ -56,8 +57,15 @@ def build(run: str) -> tuple[list[dict], dict]:
         gen = [d["J"] for d in mine if d["training_protocol"] == "plan_tokens"]
         edit = [d["J"] for d in mine if d["training_protocol"] == "anchor_suffix"]
         rec = [d["J"] for d in mine if d["lane"] == "recombine"]
+        system = (metrics.get("system") or {})
         rows.append({
             "round": rnd,
+            "fresh": system.get("fresh"),
+            "repair": system.get("repair_slots"),
+            "segments": system.get("segments"),
+            "max_reused_prefix": system.get("max_reused_prefix"),
+            "comparisons": system.get("comparisons"),
+            "comparison_wins": system.get("comparison_wins"),
             "incumbent_before": r["incumbent_before"],
             "incumbent_after": r["incumbent_after"],
             "round_best": metrics.get("round_best"),
@@ -76,6 +84,11 @@ def build(run: str) -> tuple[list[dict], dict]:
     plan = [d["J"] for d in draws if d["training_protocol"] == "plan_tokens"]
     edit = [d for d in draws if d["training_protocol"] == "anchor_suffix"]
     rec = [d for d in draws if d["lane"] == "recombine"]
+    sysdraw = [d for d in draws if d["training_protocol"] == "system_tokens"]
+    prefixes = [s.get("max_reused_prefix") for s in
+                [_json(r["metrics_json"], {}) or {} for r in rounds]
+                for s in [(s or {}).get("system") if isinstance(s, dict) else None]
+                if isinstance(s, dict) and s.get("max_reused_prefix") is not None]
     upd = [_json(r["update_json"], {}) or {} for r in rounds]
     summary = {
         "rounds": len(rounds),
@@ -101,7 +114,34 @@ def build(run: str) -> tuple[list[dict], dict]:
                       "beats_sources": sum(1 for d in rec
                                            if d["parent_j"] is not None
                                            and d["J"] < d["parent_j"])},
+        "system": {"n": len(sysdraw),
+                   "best": min((d["J"] for d in sysdraw), default=None),
+                   "from_initial_state": sum(1 for d in sysdraw
+                                             if d["parent_j"] is None),
+                   "prefix_reuse_max": max(prefixes) if prefixes else None},
     }
+    # evolve-only tables: opening archive, evidence and per-decision outcomes
+    tables = {r[0] for r in con.execute(
+        "select name from sqlite_master where type='table'")}
+    if "system_opening" in tables:
+        openings = _q(con, "select opening, draw_id, round_id, J from system_opening "
+                           "order by J")
+        ev = _q(con, "select gain from system_evidence")
+        outs = _q(con, "select draw_id, cut, J, reference_J, local_gain, global_gain "
+                       "from system_outcome")
+        cuts = {r["draw_id"]: r["cut"] for r in outs}
+        rec_cuts = [(r["new_J"], cuts.get(r["draw_id"])) for r in summary["records"]]
+        summary["system"].update({
+            "openings": len(openings),
+            "openings_best": openings[0]["J"] if openings else None,
+            "openings_worst": openings[-1]["J"] if openings else None,
+            "comparisons": len(ev),
+            "comparison_wins": sum(1 for e in ev if (e["gain"] or 0) > 0),
+            "comparison_losses": sum(1 for e in ev if (e["gain"] or 0) < 0),
+            "record_cuts": rec_cuts,
+            "record_cuts_early": sum(1 for _, c in rec_cuts
+                                     if c is not None and c <= 8),
+        })
     con.close()
     return rows, summary
 
@@ -134,7 +174,20 @@ def main() -> int:
              f"median {summary['positives_median']} per round",
              f"- whole-plan: {summary['whole_plan']}",
              f"- anchored edits: {summary['anchored']}",
-             f"- recombination: {summary['recombine']}", ""]
+             f"- recombination: {summary['recombine']}"]
+    system = summary.get("system") or {}
+    if system.get("openings"):
+        lines.append(f"- system channel: {system['n']} proposals, best {system['best']}, "
+                     f"{system['from_initial_state']} from the initial marking, "
+                     f"max reused prefix {system['prefix_reuse_max']} firings")
+        lines.append(f"- opening archive: {system['openings']} retained, best "
+                     f"{system['openings_best']}, worst {system['openings_worst']}")
+        lines.append(f"- evidence: {system['comparisons']} comparisons, "
+                     f"{system['comparison_wins']} won, "
+                     f"{system['comparison_losses']} lost")
+        lines.append(f"- record cuts (firings kept before the rewritten action): "
+                     f"{system['record_cuts']}")
+    lines.append("")
     if summary["records"]:
         lines.append("Records:")
         for r in summary["records"]:

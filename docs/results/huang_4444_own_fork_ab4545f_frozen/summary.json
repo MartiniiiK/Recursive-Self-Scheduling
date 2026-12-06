@@ -3,108 +3,126 @@
   "records": [
     {
       "round_id": 1,
+      "draw_id": "r01-generate-0",
       "source": "generate",
       "old_J": null,
       "new_J": 3872.0
     },
     {
       "round_id": 1,
+      "draw_id": "r01-generate-3",
       "source": "generate",
       "old_J": 3872.0,
       "new_J": 3803.0
     },
     {
       "round_id": 2,
+      "draw_id": "r02-guided-1",
       "source": "guided",
       "old_J": 3803.0,
       "new_J": 3787.0
     },
     {
       "round_id": 2,
+      "draw_id": "r02-open-2",
       "source": "open",
       "old_J": 3787.0,
       "new_J": 3749.0
     },
     {
       "round_id": 2,
+      "draw_id": "r02-generate-4",
       "source": "generate",
       "old_J": 3749.0,
       "new_J": 3709.0
     },
     {
       "round_id": 2,
+      "draw_id": "r02-fork_guided-14",
       "source": "fork_guided",
       "old_J": 3709.0,
       "new_J": 3614.0
     },
     {
       "round_id": 3,
+      "draw_id": "r03-generate-0",
       "source": "generate",
       "old_J": 3614.0,
       "new_J": 3460.0
     },
     {
       "round_id": 4,
+      "draw_id": "r04-open-1",
       "source": "open",
       "old_J": 3460.0,
       "new_J": 3354.0
     },
     {
       "round_id": 7,
+      "draw_id": "r07-generate-3",
       "source": "generate",
       "old_J": 3354.0,
       "new_J": 3298.0
     },
     {
       "round_id": 8,
+      "draw_id": "r08-generate-0",
       "source": "generate",
       "old_J": 3298.0,
       "new_J": 3292.0
     },
     {
       "round_id": 8,
+      "draw_id": "r08-fork_open-15",
       "source": "fork_open",
       "old_J": 3292.0,
       "new_J": 3148.0
     },
     {
       "round_id": 10,
+      "draw_id": "r10-generate-0",
       "source": "generate",
       "old_J": 3148.0,
       "new_J": 3146.0
     },
     {
       "round_id": 10,
+      "draw_id": "r10-fork_open-15",
       "source": "fork_open",
       "old_J": 3146.0,
       "new_J": 3138.0
     },
     {
       "round_id": 11,
+      "draw_id": "r11-fork_guided-14",
       "source": "fork_guided",
       "old_J": 3138.0,
       "new_J": 2896.0
     },
     {
       "round_id": 24,
+      "draw_id": "r24-generate-2",
       "source": "generate",
       "old_J": 2896.0,
       "new_J": 2871.0
     },
     {
       "round_id": 29,
+      "draw_id": "r29-fork_open-15",
       "source": "fork_open",
       "old_J": 2871.0,
       "new_J": 2825.0
     },
     {
       "round_id": 31,
+      "draw_id": "r31-generate-1",
       "source": "generate",
       "old_J": 2825.0,
       "new_J": 2804.0
     },
     {
       "round_id": 45,
+      "draw_id": "r45-generate-0",
       "source": "generate",
       "old_J": 2804.0,
       "new_J": 2725.0
@@ -147,5 +165,11 @@
     "n": 0,
     "best": null,
     "beats_sources": 0
+  },
+  "system": {
+    "n": 0,
+    "best": null,
+    "from_initial_state": 0,
+    "prefix_reuse_max": null
   }
 }

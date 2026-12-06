@@ -4,18 +4,20 @@ Every number here is derived from the run's `record.sqlite` by `tools/export_run
 exported artifacts are a few hundred KB. Each run directory carries a `PROVENANCE.md` with
 the exact commit, command, environment and artifact list.
 
-The three newest runs (`d92929a`, `ab4545f` online, `ab4545f` frozen) also ship the full
-database as `record.sqlite.gz` (2.7-5.1 MB compressed, 54-60 MB restored), so every record
-can be traced to its parent trace, its chosen resource action and the experience the run
-had at that moment:
+The four newest runs (`43484c9`, `d92929a`, `ab4545f` online, `ab4545f` frozen) also ship
+the full database as `record.sqlite.gz` (2.7-9.1 MB compressed, 54-75 MB restored), so
+every record can be traced to its parent trace, its chosen resource action and the
+experience the run had at that moment:
 
 ```bash
-gunzip -c docs/results/huang_4444_dispatch_d92929a/record.sqlite.gz > /tmp/record.sqlite
-sqlite3 /tmp/record.sqlite "select * from dispatch_outcome where global_gain > 0 limit 5;"
+gunzip -c docs/results/huang_4444_evolve_43484c9/record.sqlite.gz > /tmp/record.sqlite
+sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_gain
+  from system_outcome where global_gain > 0 order by global_gain desc;"
 ```
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_4444_evolve_43484c9` | 9,148,686 B | `c529f26fc896b73054f2c6bf1392bef9846e5d006e924ecd339eca6439f4ff35` |
 | `huang_4444_dispatch_d92929a` | 5,306,562 B | `b4133565a5f7280fff3f2b38705dc440ac0739a9c06e1c4a122e332c154e6b37` |
 | `huang_4444_own_fork_ab4545f_online` | 2,898,753 B | `6285371909802b8b4e0c09a311b7bda9242c2d63d804093962dd1f7cf910e8a8` |
 | `huang_4444_own_fork_ab4545f_frozen` | 2,772,619 B | `c6d68b9b041b7d88504f6f29c86bc7c240346ac9b7ab7f73ad0ffd762291bdcc` |
@@ -29,6 +31,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_4444_evolve_43484c9` | [`43484c9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/43484c9) | `Evolve diverse self-generated schedules from timed resource feedback` | `evolve` (state-segment channel, no adapter) | every round |
 | `huang_4444_dispatch_d92929a` | [`d92929a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/d92929ab6d386ab5f72bf38e6ed522b64e18b8ac) | `Learn dispatch strategies from RSS rollouts` | `--search-policy dispatch` | every round |
 | `huang_4444_own_fork_ab4545f_online` | [`ab4545f`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/ab4545f474f4125ddf7b2f8fb1d730fbd5f2520e) | `Improve RSS self-discovery and make online runs resumable` | `legacy` (AEPO v3 + own forks) | every round |
 | `huang_4444_own_fork_ab4545f_frozen` | [`ab4545f`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/ab4545f474f4125ddf7b2f8fb1d730fbd5f2520e) | same code, control arm | `legacy` | **never** |
@@ -36,27 +39,35 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 | `aepo_4444_abc` | [`a508d48`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a508d48) | A/B/C, all anchored slots on sampled parents | `legacy` | every round |
 | `aepo_4444_mix` | [`2ca8b84`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/2ca8b84) | A/B/C + `--parent-record-frac` | `legacy` | every round |
 
-`d92929a` and `ab4545f` both descend from `2ca8b84`, so the three newest runs share the
-same instance, seed (1), start adapter (`huang_base_4444.pt`, lora=252,
-`e12ff60a7536206050e5e441`), 48 rounds x 16 slots and 768 proposals, and differ only in
-the code and the update rule.
+`43484c9` descends from `d92929a`, and `d92929a`/`ab4545f` from `2ca8b84`, so all the
+runs share the same instance, seed (1), 48 rounds x 16 slots and 768 proposals. They differ
+in the code, the starting point and the update rule:
 
-### The three newest runs side by side
+- `43484c9` (evolve) starts from **base Qwen with a fresh zero-initialised LoRA** and an
+  empty experience archive;
+- `ab4545f` starts from the SFT adapter `huang_base_4444.pt` (lora=252,
+  `e12ff60a7536206050e5e441`).
 
-| | `d92929a` dispatch | `ab4545f` online | `ab4545f` frozen |
-|---|---:|---:|---:|
-| records | **26** | 23 | 18 |
-| final makespan | 2512 | **2435** | 2725 |
-| records from the targeted channel | 24 / 26 (`dispatch`) | 11 / 23 (forks + guided/open edits) | 8 / 18 |
-| exactly executed | 768 / 768 | 768 / 768 | 768 / 768 |
-| update blocks run | 48 / 48 | 47 / 48 | 0 / 48 |
-| best whole plan in one pass | 3551 | 3299 | 3618 |
-| offline observed best (never read online) | 2512 | **2236** | 2430 |
-| wall clock | 1418 s | 1700 s | 1269 s |
+### The four newest runs side by side
+
+| | `43484c9` evolve | `d92929a` dispatch | `ab4545f` online | `ab4545f` frozen |
+|---|---:|---:|---:|---:|
+| final makespan | **1627** | 2512 | 2435 | 2725 |
+| offline observed best (never read online) | **1620** | 2512 | 2236 | 2430 |
+| records | 16 | **26** | 23 | 18 |
+| records from the distinctive channel | 16 / 16 (`system`) | 24 / 26 (`dispatch`) | 11 / 23 | 8 / 18 |
+| exactly executed | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 |
+| update blocks run | 48 / 48 | 48 / 48 | 47 / 48 | 0 / 48 |
+| start | base model, fresh LoRA | SFT adapter | SFT adapter | SFT adapter |
+| wall clock | 4553 s | 1418 s | 1700 s | 1269 s |
 
 Reading of that table:
 
-- Against the frozen control, **online update is worth 290** on the same code
+- **The evolve run is the first RSS configuration that leaves the earlier RSS regime
+  entirely: 1627, i.e. 808 shorter than any previous RSS run** (next best 2435). It is still **above every strong
+  baseline except MCTS**: LPT 1325, DQN 1195, PPO 1432, FIFO 1539, LRPT 1586; it beats
+  MCTS 1907 (and the weak rules SRPT 2619, SPT 4324).
+- Against the frozen control, **online update is worth 290** on the `ab4545f` code
   (2435 vs 2725) and produces more records (23 vs 18).
 - The **dispatch policy at `d92929a` is 77 worse than the `ab4545f` online arm**
   (2512 vs 2435) while producing *more* records (26 vs 23): it gains faster early and

@@ -3,156 +3,182 @@
   "records": [
     {
       "round_id": 1,
+      "draw_id": "r01-generate-0",
       "source": "generate",
       "old_J": null,
       "new_J": 3872.0
     },
     {
       "round_id": 1,
+      "draw_id": "r01-generate-5",
       "source": "generate",
       "old_J": 3872.0,
       "new_J": 3803.0
     },
     {
       "round_id": 2,
+      "draw_id": "r02-dispatch-4",
       "source": "dispatch",
       "old_J": 3803.0,
       "new_J": 3623.0
     },
     {
       "round_id": 3,
+      "draw_id": "r03-dispatch-5",
       "source": "dispatch",
       "old_J": 3623.0,
       "new_J": 3619.0
     },
     {
       "round_id": 3,
+      "draw_id": "r03-dispatch-7",
       "source": "dispatch",
       "old_J": 3619.0,
       "new_J": 3456.0
     },
     {
       "round_id": 4,
+      "draw_id": "r04-dispatch-4",
       "source": "dispatch",
       "old_J": 3456.0,
       "new_J": 3413.0
     },
     {
       "round_id": 4,
+      "draw_id": "r04-dispatch-7",
       "source": "dispatch",
       "old_J": 3413.0,
       "new_J": 3326.0
     },
     {
       "round_id": 7,
+      "draw_id": "r07-dispatch-7",
       "source": "dispatch",
       "old_J": 3326.0,
       "new_J": 3269.0
     },
     {
       "round_id": 7,
+      "draw_id": "r07-dispatch-14",
       "source": "dispatch",
       "old_J": 3269.0,
       "new_J": 3254.0
     },
     {
       "round_id": 8,
+      "draw_id": "r08-dispatch-6",
       "source": "dispatch",
       "old_J": 3254.0,
       "new_J": 3184.0
     },
     {
       "round_id": 9,
+      "draw_id": "r09-dispatch-15",
       "source": "dispatch",
       "old_J": 3184.0,
       "new_J": 3119.0
     },
     {
       "round_id": 10,
+      "draw_id": "r10-dispatch-9",
       "source": "dispatch",
       "old_J": 3119.0,
       "new_J": 3041.0
     },
     {
       "round_id": 10,
+      "draw_id": "r10-dispatch-10",
       "source": "dispatch",
       "old_J": 3041.0,
       "new_J": 3036.0
     },
     {
       "round_id": 11,
+      "draw_id": "r11-dispatch-13",
       "source": "dispatch",
       "old_J": 3036.0,
       "new_J": 3007.0
     },
     {
       "round_id": 13,
+      "draw_id": "r13-dispatch-6",
       "source": "dispatch",
       "old_J": 3007.0,
       "new_J": 2873.0
     },
     {
       "round_id": 14,
+      "draw_id": "r14-dispatch-5",
       "source": "dispatch",
       "old_J": 2873.0,
       "new_J": 2868.0
     },
     {
       "round_id": 15,
+      "draw_id": "r15-dispatch-12",
       "source": "dispatch",
       "old_J": 2868.0,
       "new_J": 2813.0
     },
     {
       "round_id": 16,
+      "draw_id": "r16-dispatch-12",
       "source": "dispatch",
       "old_J": 2813.0,
       "new_J": 2787.0
     },
     {
       "round_id": 19,
+      "draw_id": "r19-dispatch-7",
       "source": "dispatch",
       "old_J": 2787.0,
       "new_J": 2761.0
     },
     {
       "round_id": 20,
+      "draw_id": "r20-dispatch-5",
       "source": "dispatch",
       "old_J": 2761.0,
       "new_J": 2741.0
     },
     {
       "round_id": 21,
+      "draw_id": "r21-dispatch-12",
       "source": "dispatch",
       "old_J": 2741.0,
       "new_J": 2738.0
     },
     {
       "round_id": 22,
+      "draw_id": "r22-dispatch-6",
       "source": "dispatch",
       "old_J": 2738.0,
       "new_J": 2715.0
     },
     {
       "round_id": 24,
+      "draw_id": "r24-dispatch-4",
       "source": "dispatch",
       "old_J": 2715.0,
       "new_J": 2616.0
     },
     {
       "round_id": 36,
+      "draw_id": "r36-dispatch-4",
       "source": "dispatch",
       "old_J": 2616.0,
       "new_J": 2610.0
     },
     {
       "round_id": 37,
+      "draw_id": "r37-dispatch-6",
       "source": "dispatch",
       "old_J": 2610.0,
       "new_J": 2581.0
     },
     {
       "round_id": 39,
+      "draw_id": "r39-dispatch-13",
       "source": "dispatch",
       "old_J": 2581.0,
       "new_J": 2512.0
@@ -210,5 +236,11 @@
     "n": 0,
     "best": null,
     "beats_sources": 0
+  },
+  "system": {
+    "n": 0,
+    "best": null,
+    "from_initial_state": 0,
+    "prefix_reuse_max": null
   }
 }
