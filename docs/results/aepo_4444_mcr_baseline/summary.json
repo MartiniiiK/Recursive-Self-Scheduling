@@ -1,0 +1,69 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 19,
+      "source": "open",
+      "old_J": 1325.0,
+      "new_J": 1315.0
+    }
+  ],
+  "incumbents": [
+    1315.0,
+    1325.0
+  ],
+  "updates_run": 10,
+  "positives_total": 0,
+  "positives_median": 0.0,
+  "singletons": [
+    0,
+    2
+  ],
+  "group_sizes": [
+    [
+      1,
+      4
+    ],
+    [
+      1,
+      4,
+      5
+    ],
+    [
+      1,
+      5,
+      6
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      2,
+      9
+    ],
+    [
+      2,
+      10
+    ],
+    [
+      2,
+      11
+    ]
+  ],
+  "whole_plan": {
+    "n": 96,
+    "best": 2569.0,
+    "median": 3746.0
+  },
+  "anchored": {
+    "n": 513,
+    "best": 1315.0,
+    "beats_parent": 1
+  },
+  "recombine": {
+    "n": 144,
+    "best": 1315.0,
+    "beats_sources": 0
+  }
+}

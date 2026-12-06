@@ -1,0 +1,79 @@
+{
+ "registered": [
+  {
+   "source": "init_ckpt",
+   "path": "/home/kyle/RSS/runs/huang_sft/huang_base_4444.pt",
+   "sha256": "5d7988e0c4e12293e5e8d36c3bc7ef9507b2c9e38fecb3c1a07765669d82f330",
+   "note": "pre-micro self-distilled adapter; only its weights are loaded, its stored sequences are not used as witnesses"
+  },
+  {
+   "source": "reconstructed_pool",
+   "pool": 384,
+   "completed": 384,
+   "J_best": 3543.0,
+   "J_median": 3836.0,
+   "distinct_completed_orders": 146,
+   "registered_orders": 146,
+   "kept": 48,
+   "selection": {
+    "pool": 384,
+    "eligible": 384,
+    "unique_orders": 146,
+    "kept": 48,
+    "fraction": 0.5,
+    "J_best": 3543.0,
+    "J_kept_worst": 3803.0
+   },
+   "rule_examples": 5,
+   "rule_weight": 8,
+   "targets": 88,
+   "seconds": 103.4,
+   "sft": {
+    "epochs": 3,
+    "examples": 88,
+    "lr": 0.0002,
+    "batch": 32,
+    "history": [
+     {
+      "epoch": 1,
+      "nll": 97.66157427701083,
+      "grad_norm": 47.75,
+      "steps": 3
+     },
+     {
+      "epoch": 2,
+      "nll": 40.97413930025968,
+      "grad_norm": 33.25,
+      "steps": 3
+     },
+     {
+      "epoch": 3,
+      "nll": 25.24724076010964,
+      "grad_norm": 37.5,
+      "steps": 3
+     }
+    ],
+    "adapter_before": "e12ff60a7536206050e5e441",
+    "adapter_after": "e26bee60c4394d30a5f356aa",
+    "seconds": 29.7,
+    "optimizer": {
+     "reset": true,
+     "lr": 0.0002,
+     "params": 504
+    },
+    "targets": 88,
+    "reference": "post_bootstrap"
+   },
+   "post_sft_probe": {
+    "n": 32,
+    "completed": 32,
+    "J_best": 2299.0,
+    "J_median": 3720.5
+   }
+  }
+ ],
+ "init_sha": "5d7988e0c4e12293e5e8d36c3bc7ef9507b2c9e38fecb3c1a07765669d82f330",
+ "B0": 3543.0,
+ "B0_draw": "boot-pool-best",
+ "iqr": 0.05
+}
