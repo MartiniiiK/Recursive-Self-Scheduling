@@ -351,7 +351,8 @@ def check_end_to_end() -> None:
             out = os.path.join(base, arm)
             cmd = [sys.executable, str(root / "rss" / "cli" / "run_rss.py"),
                    "--instance", "xiong98_2121", "--no-model", "--rounds", "3",
-                   "--out", out, "--seed", "3", "--intention", arm]
+                   "--out", out, "--seed", "3", "--intention", arm,
+                   "--seed-rules", "off"]
             got = subprocess.run(cmd, capture_output=True, text=True, cwd=str(root))
             tail = (got.stderr or "").strip().splitlines()
             check(f"run-{arm}", f"the {arm} arm finishes",
@@ -374,13 +375,29 @@ def check_end_to_end() -> None:
                 text = f.read()
             con.close()
             if arm == "on":
+                con2 = sqlite3.connect(os.path.join(out, "record.sqlite"))
+                applied_rounds = {int(x[0]) for x in con2.execute(
+                    "select round_id from intention_round where applied=1")}
+                con2.close()
                 check("tables-on", "the three intention tables exist",
                       {"intention_round", "relation_stat", "intention_choice"} <= tables)
-                check("lanes", "the gradient groups are the two channels",
-                      groups == ["guided", "open"], str(groups))
-                check("balanced", "each round puts proposals on both sides",
-                      all(set(g for rr, g, _n in chans if rr == r) == {"guided", "open"}
-                          for r in sorted({rr for rr, _g, _n in chans})))
+                # A round with no relation set runs one prompt, not two: the guided and
+                # open prompts would be byte-identical and the second copy would only
+                # halve the number of distinct proposals.  So the group set may contain
+                # the unnamed channel, and balance is required only where a contrast ran.
+                check("lanes", "groups are named channels (or one unnamed channel)",
+                      set(groups) <= {"guided", "open", "None"}, str(groups))
+
+                def _balanced(rr: int) -> bool:
+                    gs = {g for r, g, _n in chans if r == rr}
+                    if rr in applied_rounds:
+                        return gs == {"guided", "open"}
+                    return len(gs) <= 1
+
+                check("balanced", "a treated round has both channels; an abstained one "
+                      "does not duplicate a prompt",
+                      all(_balanced(rr) for rr in sorted({r for r, _g, _n in chans})),
+                      f"applied={sorted(applied_rounds)} channels={chans}")
                 check("table-on", "the report has the per-round intention table",
                       "意图与执行" in text and "关系后验" in text)
                 con = sqlite3.connect(os.path.join(out, "record.sqlite"))

@@ -552,6 +552,95 @@ def remaining_bound(net: Net, M: Sequence[int]) -> int:
     return int(total)
 
 
+def tail_time(net: Net) -> np.ndarray:
+    """Shortest remaining processing time from every job place to the goal.
+
+    ``tail[p]`` is the time a token that has just arrived at ``p`` still needs:
+    ``op_time[p]`` plus the cheapest continuation.  Resource contention is ignored,
+    so it is a lower bound, which is exactly what an edit-position score needs: it
+    says how much a position can possibly still save, not how much it will save.
+
+    The job flow is a DAG (``Net.read`` asserts ``d(v) = d(u) + 1``), but a cycle
+    guard is kept so a malformed net degrades to ``0`` instead of recursing forever.
+    """
+    nxt: Dict[int, List[int]] = {}
+    for t in range(net.n_t):
+        col = net.delta[:, t]
+        src = [p for p in net.job_places if col[p] < 0]
+        dst = [p for p in net.job_places if col[p] > 0]
+        if not src or not dst:
+            continue
+        nxt.setdefault(int(src[0]), []).append(int(dst[0]))
+
+    out = np.zeros(net.n_p, dtype=np.float64)
+    state: Dict[int, int] = {}
+
+    def visit(p: int) -> float:
+        seen = state.get(p)
+        if seen == 1:                      # cycle guard
+            return 0.0
+        if seen == 2:
+            return float(out[p])
+        state[p] = 1
+        after = min((visit(q) for q in nxt.get(p, [])), default=0.0)
+        out[p] = float(net.op_time[p]) + float(after)
+        state[p] = 2
+        return float(out[p])
+
+    for p in net.job_places:
+        visit(int(p))
+    return out
+
+
+def remaining_time_bound(net: Net, marking: Sequence[int],
+                         residual=None, tail: Optional[np.ndarray] = None,
+                         shape: Optional[Tuple[int, int]] = None) -> float:
+    """Lower bound on the time still needed from a timed state.
+
+    ``max_p (R[p, k] + tail[p] - op_time[p])``: a token at ``p`` must first finish
+    its own processing (``R[p, k]``) and then traverse the cheapest remaining route.
+    Taking the maximum over tokens is valid because the schedule cannot finish before
+    its slowest unfinished token.  Without ``residual`` the token is assumed fresh,
+    which turns the bound into ``max_p tail[p]``.
+    """
+    tail = tail_time(net) if tail is None else tail
+    m = np.asarray(marking, dtype=np.int64)
+    if residual is None:
+        return float(max((tail[p] for p in net.job_places if m[p] > 0), default=0.0))
+    r = np.asarray(residual, dtype=np.float64)
+    if shape is not None:
+        r = r.reshape(int(shape[0]), int(shape[1]))
+    best = 0.0
+    for p in net.job_places:
+        n = int(m[p])
+        if n <= 0:
+            continue
+        rem = float(np.max(r[p, :n]))
+        best = max(best, rem + float(tail[p] - net.op_time[p]))
+    return float(best)
+
+
+def feasible_deltas(net: Net, marking: Sequence[int], residual,
+                    roller) -> List[Tuple[int, float]]:
+    """Every enabled transition at a timed state, with the clock advance it forces.
+
+    This is the quantity that makes a decision position informative: if the chosen
+    transition advances the clock by ``0.9`` while another enabled one would advance it
+    by ``0.2``, the position is worth an edit.  ``advance`` already computes the state,
+    so the cost is one ``step_at`` per enabled transition.
+    """
+    M = np.asarray(marking, dtype=np.int64)
+    R = np.asarray(residual, dtype=np.float64).reshape(np.asarray(roller.R0).shape)
+    out: List[Tuple[int, float]] = []
+    for t in np.nonzero(net.enabled(M))[0]:
+        # ``step_at``'s third return value is "the goal was reached", which is False on
+        # every non-terminal step.  It is not an error flag: the transition list already
+        # comes from ``net.enabled``, so every entry here is fireable by construction.
+        delta, _done, _ok, _M2, _R2 = roller.step_at(M, R, int(t))
+        out.append((int(t), float(delta)))
+    return out
+
+
 def decode(net: Net, plan: Sequence[int], index: Index,
            roller=None, max_steps: Optional[int] = None) -> Decoded:
     """Interpret ``plan`` on the simulator, firing only into the live set.

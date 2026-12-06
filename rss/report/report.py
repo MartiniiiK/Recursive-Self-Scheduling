@@ -1147,6 +1147,14 @@ def write_agent_report_v2(runner) -> None:
              f"RSS 正式最优 **{_fmt(final)}**。")
     if chain:
         L.append(f"- RSS 正式纪录 {chain}")
+    src = str(summary.get("rss_best_source") or "")
+    if src.startswith("rule:"):
+        L.append(f"- 当前最优来自**种子规则** `{src}`：模型尚未刷新它。规则只作为搜索"
+                 "起点，不计作模型提案；若整轮没有模型纪录，这是负结果而不是方法结果。")
+        seed = summary.get("rule_seed") or {}
+        if seed.get("rules"):
+            L.append("- 播种时核验通过的规则：" + "，".join(
+                f"`{k}` {_fmt(v)}" for k, v in seed["rules"]))
     gen = [d["J"] for d in draws if d.get("training_protocol") in
            ("plan_tokens", "anchor_suffix") and d["J"] is not None and d.get("replay_ok")]
     cmp_ = [d["J"] for d in draws if d.get("lane") == "compose" and d["J"] is not None]
@@ -1163,6 +1171,90 @@ def write_agent_report_v2(runner) -> None:
                  f"原文与失败原因记在 `round.claim_json` 与 `rounds.jsonl`。")
     L.append(f"- 本次运行写出的模型文件：**{len(model_files)}** 个，共 {model_bytes} 字节"
              + (f"（{model_files}）" if model_files else ""))
+    boot_path = os.path.join(out, "bootstrap.json")
+    if os.path.exists(boot_path):
+        try:
+            with open(boot_path) as f:
+                boot = json.load(f)
+            pool = next((x for x in boot.get("registered", [])
+                         if x.get("source") == "reconstructed_pool"), {})
+            sft = pool.get("sft") or {}
+            probe = pool.get("post_sft_probe") or {}
+            if pool:
+                L.append(f"- bootstrap：采样 {pool.get('pool')} 条，最好 "
+                         f"{_fmt(pool.get('J_best'))}，中位 {_fmt(pool.get('J_median'))}；"
+                         f"SFT 目标 {sft.get('targets', sft.get('examples'))} 个"
+                         + (f"，其中规则 {pool.get('rule_examples')} 条 × 权重 "
+                            f"{pool.get('rule_weight')}" if pool.get("rule_examples") else ""))
+            if probe:
+                L.append(f"- **post-SFT 探测**：32 条整计划最好 "
+                         f"**{_fmt(probe.get('J_best'))}**，中位 {_fmt(probe.get('J_median'))}"
+                         "（预登记判据：最好应到 1400 附近）")
+        except Exception:
+            pass
+    L.append("")
+
+    # ---- AEPO v3 mechanism audit ------------------------------------------------
+    # These are the quantities the algorithm is judged on, so they are read from the same
+    # committed rows as everything else: exact execution, parent beats, which position arm
+    # was chosen, and what the two structural channels produced.
+    L.append("## 进化机制读数（AEPO v3）")
+    L.append("")
+    budget = summary.get("slot_budget") or {}
+    L.append(f"- 槽位预算：锚定 {budget.get('anchor', 0)} / 组合 {budget.get('compose', 0)} / "
+             f"复用 {budget.get('replay', 0)}；更新频率 `--update-every "
+             f"{runner.cfg.update_every}`，KL `{runner.cfg.kl_mode}`")
+    per_round = [(row.get("metrics") or {}) for row in rounds]
+    n_plan = sum(int(m.get("n_plans") or 0) for m in per_round)
+    n_exact = sum(int(m.get("n_exact") or 0) for m in per_round)
+    n_beat = sum(int(m.get("n_beats_parent") or 0) for m in per_round)
+    L.append(f"- 精确执行（写下的序列 = 跑出的序列）：**{n_exact}/{n_plan}**"
+             f"（{((n_exact / n_plan) if n_plan else 0):.1%}）；"
+             f"子代优于父代 **{n_beat}** 次")
+    arms: dict = {}
+    for m in per_round:
+        a = m.get("arm")
+        if a:
+            arms[a] = arms.get(a, 0) + 1
+    if arms:
+        L.append("- 位置打分器被选中次数：" + "，".join(f"`{k}` {v}" for k, v in
+                                                     sorted(arms.items())))
+    bandit = summary.get("position_bandit") or {}
+    if bandit.get("mean"):
+        L.append("- 位置打分器后验均值：" + "，".join(
+            f"`{k}` {v:.3f}" for k, v in sorted((bandit.get("mean") or {}).items())))
+    edits = summary.get("edit_memory") or {}
+    L.append(f"- 编辑记忆：{edits.get('entries', 0)} 条，累计缩短 "
+             f"{_fmt(edits.get('total_gain'))}")
+    for row in (edits.get("top") or [])[:3]:
+        L.append(f"  - 第 {row.get('round')} 轮步 {row.get('position')}"
+                 f"（{row.get('heuristic')}）：{_fmt(row.get('old_J'))} → "
+                 f"{_fmt(row.get('new_J'))}")
+    rec = summary.get("recombine") or {}
+    if rec and str(rec.get("mode") or "off") != "off":
+        band = rec.get("junction_band") or {}
+        pf = float(rec.get("pivot_fraction") or 0.0)
+        mean = rec.get("menu_size_mean")
+        L.append(f"- 多周期重组（`--recombine {rec.get('mode')}`，枢纽只能落在 "
+                 f"{pf:.2f}–{1 - pf:.2f}H 之间）：提案 {rec.get('proposals', 0)} 条，"
+                 f"精确 {rec.get('exact', 0)} 条，最好 {_fmt(rec.get('best_J'))}"
+                 f"（`{rec.get('best_draw') or '-'}`，切口步 "
+                 f"{rec.get('best_position') if rec.get('best_position') is not None else '-'}）；"
+                 f"菜单决策 {rec.get('menu_steps', 0)} 个"
+                 + (f"，平均菜单 {mean:.1f} 项" if mean else ""))
+        L.append(f"  - 切口分布：前段 {band.get('head', 0)} / 中段 {band.get('middle', 0)} / "
+                 f"后段 {band.get('tail', 0)}；后段占比高说明重组退化成尾部修剪，"
+                 "而不是跨周期换序")
+    L.append("")
+    L.append("| 轮 | 精确/总数 | 优于父代 | 臂 | 锚定 | 组合 | 重组 | 复用 | 纪录 |")
+    L.append("|---:|---:|---:|---|---:|---:|---:|---:|---:|")
+    for row in rounds:
+        m = row.get("metrics") or {}
+        L.append(f"| {row['round']} | {m.get('n_exact', 0)}/{m.get('n_plans', 0)} | "
+                 f"{m.get('n_beats_parent', 0)} | `{m.get('arm') or '-'}` | "
+                 f"{m.get('n_generate', 0)} | {m.get('n_compose', 0)} | "
+                 f"{m.get('n_recombine', 0)} | "
+                 f"{m.get('n_reuse', 0)} | {len(m.get('records') or [])} |")
     L.append("")
 
     L.append("## 每八轮完整生成的质量")
@@ -1172,7 +1264,8 @@ def write_agent_report_v2(runner) -> None:
     last_round = max((int(row["round"]) for row in rounds), default=0)
     for start in range(1, last_round + 1, 8):
         end = min(start + 7, last_round)
-        batch = [d for d in draws if start <= d["round"] <= end and d["lane"] == "generate"]
+        batch = [d for d in draws if start <= d["round"] <= end
+                 and d.get("training_protocol") in ("plan_tokens", "anchor_suffix")]
         js = [d["J"] for d in batch if d["replay_ok"] and d["J"] is not None]
         hits = sum(j <= B0 for j in js) if B0 is not None else "NA"
         L.append(f"| {start}–{end} | {len(batch)} | {len(js)} | "

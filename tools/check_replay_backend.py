@@ -163,7 +163,8 @@ def build_cfg(out_dir: Path, replay: str, **over) -> AgentProposalV2Config:
                 update_every=8, seed=11, register_seed_library="",
                 bootstrap_pool=0, out_dir=str(out_dir), save_adapters="never",
                 token_budget=20000, replay=replay, replay_page=4,
-                replay_budget_cap=4, replay_max_reuse=2, replay_node_budget=4000)
+                replay_budget_cap=4, replay_max_reuse=2, replay_node_budget=4000,
+                seed_rules=False)
     base.update(over)
     return AgentProposalV2Config(**base)
 

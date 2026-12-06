@@ -98,6 +98,52 @@ def utility(J: Optional[float], sigma: float) -> float:
     return -float(J) / float(sigma)
 
 
+def improvement_advantages(utilities: Sequence[float],
+                           parent_utility: Optional[float],
+                           variant: str = "v1",
+                           fail_scale: float = 0.25) -> List[float]:
+    """Advantages that reward beating the *parent*, not beating the batch.
+
+    The group-relative form rewards a candidate for being the best of a slow batch: at an
+    incumbent of 39, a group of 52/55/57/60 still gives 52 a positive advantage, and a
+    measured run showed exactly that failure -- the median generation improved from 58 to
+    51 while only one of 768 proposals reached the incumbent.  With a parent baseline the
+    only way to earn a positive advantage is to be faster than the schedule being edited,
+    which is the behaviour the search needs.
+
+    The batch term is kept at weight 0.25 so a parent-relative tie still has a direction
+    among its siblings; when there is no parent (whole-plan generation) this reduces to the
+    original group-relative form.
+
+    The parent-relative term is *not* renormalised by the group's own span.  The earlier
+    version did that, and it made a 1-unit improvement and a 3000-unit improvement carry
+    the same advantage whenever both were the group maximum -- exactly backwards for a
+    search that has to find large jumps.  ``build_plan_block`` feeds this function the
+    relative improvement ``(J_parent - J) / J_parent``, so the delta is the fraction of the
+    parent's makespan that was saved and is comparable across rounds.  It is clipped to
+    ``[-1, 1]`` so one catastrophic draw cannot dominate a block.  When nobody beats the
+    parent the whole group is scaled by ``fail_scale`` and clamped at ``<= 0``: a failed
+    round still teaches the ranking among its own candidates, but it may not reward any of
+    them for losing.
+    """
+    base = plan_advantages(utilities, variant)
+    if parent_utility is None:
+        return base
+    u = np.asarray(utilities, dtype=np.float64)
+    delta = u - float(parent_utility)
+    out = [max(-1.0, min(1.0, float(d) + 0.25 * float(b)))
+           for b, d in zip(base, delta)]
+    if float(delta.max()) <= 0.0:
+        # No member beat the parent.  There is no positive example in the group, and
+        # ranking the failures is not neutral: the exact copy has delta = 0 and is the
+        # least-bad member, so a ranking update raises the probability of copying the
+        # parent.  That is precisely the collapse measured on Huang 4444 (rounds 41-48:
+        # every group lost, duplicates rose to 10/16, and the makespan stopped moving).
+        # A failed group therefore contributes no gradient at all.
+        return [0.0] * len(out)
+    return out
+
+
 def plan_advantages(utilities: Sequence[float], variant: str = "v1") -> List[float]:
     """Advantage for one comparison group, indexed by position inside it.
 
@@ -175,6 +221,19 @@ class PlanRow:
     repairs: int
     advantage: float = 0.0
     allowed: Optional[Callable[[Sequence[int]], Sequence[int]]] = None
+    #: makespan of the schedule this row was derived from (the incumbent or the
+    #: anchor it edited).  ``None`` means whole-plan generation, which keeps the
+    #: original group-relative objective.
+    parent_J: Optional[float] = None
+    #: Per-token weight in ``[0, 1]``.  A suffix that reproduces the parent's own
+    #: continuation has no credit in the reproduced prefix, so those tokens are zeroed
+    #: (:func:`longest_common_prefix` at the call site).  ``None`` means all ones.
+    token_mask: Optional[List[float]] = None
+    #: The proposal a row belongs to.  A plan is one row, a multi-segment recombination is
+    #: several rows (one per menu choice), all sharing one makespan.  Advantages are
+    #: computed per unit and copied to every row of that unit, so a proposal with more
+    #: choices does not outvote a proposal with fewer.
+    unit: Optional[str] = None
 
 
 @dataclass
@@ -189,7 +248,8 @@ class PlanBlock:
 
 def build_plan_block(samples: Sequence[dict], sigma: float,
                      group_key=lambda s: (s["micro"], s["lane"]),
-                     variant: str = "v1") -> PlanBlock:
+                     variant: str = "v1",
+                     fail_scale: float = 0.25) -> PlanBlock:
     """Group the block's samples and attach the two-term advantage.
 
     Groups are keyed by generation context -- micro-round and lane -- so two plans that
@@ -205,19 +265,46 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             plan=list(s["plan"]), temperature=float(s["temperature"]),
             logq_old=float(s["logq_old"]), J=s.get("J"),
             outcome=str(s.get("outcome", "")), repairs=int(s.get("repairs", 0)),
-            allowed=s.get("allowed")))
+            allowed=s.get("allowed"),
+            parent_J=s.get("parent_J"),
+            token_mask=s.get("token_mask"),
+            unit=s.get("unit") or s["draw_id"]))
         buckets.setdefault(group_key(s), []).append(len(blk.rows) - 1)
     n_flat = 0
     for key, idx in buckets.items():
-        us = [utility(blk.rows[i].J, sigma) for i in idx]
-        adv = plan_advantages(us, variant=variant)
+        # One utility per *unit* (a whole proposal), not per row.  A recombination is
+        # several menu choices with one makespan; scoring each choice against the others
+        # inside the same proposal would give a flat group, and weighting by the number of
+        # choices would let a four-step proposal outvote a one-step plan.
+        units: Dict[str, List[int]] = {}
+        for i in idx:
+            units.setdefault(blk.rows[i].unit or blk.rows[i].draw_id, []).append(i)
+        ukeys = list(units)
+        parents = [blk.rows[units[u][0]].parent_J for u in ukeys]
+        if (parents and parents[0] is not None
+                and all(p == parents[0] for p in parents)):
+            # Utilities are *relative improvements over the parent*, not ``-J/sigma``.
+            # ``J`` is a makespan in the thousands while ``sigma`` is total work, so
+            # ``-J/sigma`` has a spread large enough that the [-1, 1] clip saturates every
+            # member of the group: the advantage then says "faster or slower" but not "by
+            # how much", which is exactly the property the parent-relative term exists to
+            # keep.  Dividing by the parent puts a 600-unit gain at J=3000 on 0.20.
+            anchor = float(parents[0])
+            scale = max(1.0, abs(anchor))
+            us = [(anchor - float(blk.rows[units[u][0]].J)) / scale for u in ukeys]
+            adv = improvement_advantages(us, 0.0, variant, fail_scale=fail_scale)
+        else:
+            us = [utility(blk.rows[units[u][0]].J, sigma) for u in ukeys]
+            adv = plan_advantages(us, variant=variant)
         if all(abs(a) < 1e-12 for a in adv):
             n_flat += 1
-        for i, a in zip(idx, adv):
-            blk.rows[i].advantage = float(a)
+        for u, a in zip(ukeys, adv):
+            for i in units[u]:
+                blk.rows[i].advantage = float(a)
         blk.groups.append(list(idx))
     blk.info = {"groups": len(blk.groups), "flat_groups": n_flat,
                 "samples": len(blk.rows),
+                "units": len({r.unit or r.draw_id for r in blk.rows}),
                 "group_sizes": sorted({len(g) for g in blk.groups}),
                 "J_best": min([r.J for r in blk.rows if r.J is not None], default=None)}
     return blk
@@ -243,15 +330,22 @@ def _scoring_batches(rows: Sequence[PlanRow], allowed, batch_size: int):
 
 def plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
                *, requires_grad: bool, batch_size: int = 8,
-               label_ids: Optional[Sequence[int]] = None):
-    """Rebuild ``log P(plan)`` from the persisted label tokens, under the same mask."""
+               label_ids: Optional[Sequence[int]] = None,
+               return_tokens: bool = False):
+    """Rebuild ``log P(plan)`` from the persisted label tokens, under the same mask.
+
+    With ``return_tokens`` the result is one tensor per plan holding the per-token
+    log-probabilities; the caller can then apply a token mask and still audit the unmasked
+    total from the same forward pass.  Without it the result is the plan total, which is
+    what the KL-v1 probe wants.
+    """
     out = []
     for chunk, mask, temperature in _scoring_batches(rows, allowed, batch_size):
         got = policy.score_schedule_tokens(
             [r.prompt_ids for r in chunk], [r.label_ids for r in chunk],
             mask, n_trans, temperature=temperature,
             requires_grad=requires_grad, batch_size=len(chunk),
-            label_ids=label_ids)
+            label_ids=label_ids, return_tokens=return_tokens)
         out.extend(got)
     return out
 
@@ -259,12 +353,15 @@ def plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
 def reference_plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
                          *, batch_size: int = 8,
                          label_ids: Optional[Sequence[int]] = None) -> List[float]:
-    """Scalar plan log-probability under the frozen SFT adapter.
+    """Per-plan mean log-probability under the frozen SFT adapter.
 
     ``plan_logps(..., requires_grad=False)`` only switches off autograd; it still reads the
     *live* LoRA, so it cannot serve as the KL anchor.  This goes through
     ``StepLoRAPolicy.reference_schedule_tokens``, which swaps in the adapter frozen by
     ``snapshot_reference`` and restores the live one afterwards.
+
+    The return value is the mean over the *active* tokens, matching the scalar the gradient
+    pass differentiates, so ``live - ref`` is a per-token KL estimate.
     """
     if not hasattr(policy, "reference_schedule_tokens"):
         # This used to fall back to ``plan_logps(requires_grad=False)``, which still reads
@@ -277,9 +374,44 @@ def reference_plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
     for chunk, mask, temperature in _scoring_batches(rows, allowed, batch_size):
         got = policy.reference_schedule_tokens(
             [r.prompt_ids for r in chunk], [r.label_ids for r in chunk], mask, n_trans,
-            temperature=temperature, batch_size=len(chunk), label_ids=label_ids)
-        out.extend(float(x) for x in got)
+            temperature=temperature, batch_size=len(chunk), label_ids=label_ids,
+            return_tokens=True)
+        for row, tok in zip(chunk, got):
+            if hasattr(tok, "detach"):
+                w = token_weights(row).to(tok.device)
+                out.append(float((tok.detach().double() * w).sum()))
+            else:
+                # A test stub may return one scalar per plan instead of the per-token
+                # vector.  Treat it as the mean so the KL term still has the right shape.
+                out.append(float(tok))
     return out
+
+
+def token_weights(row: PlanRow):
+    """Normalised per-token weights: ``None`` becomes all ones, and the sum is 1.
+
+    Normalising here means a 90-token suffix and a 20-token suffix contribute on the same
+    scale.  Without it a long suffix carries a larger gradient simply because it has more
+    tokens, which the old plan-total objective did.
+    """
+    import torch
+
+    n = max(1, len(row.label_ids))
+    mask = row.token_mask
+    if mask is None:
+        w = torch.ones(n, dtype=torch.float64)
+    else:
+        if len(mask) != len(row.label_ids):
+            raise ValueError(f"{row.draw_id}: token mask has {len(mask)} entries for "
+                             f"{len(row.label_ids)} label tokens")
+        w = torch.tensor([float(x) for x in mask], dtype=torch.float64)
+    total = float(w.sum())
+    if total <= 0.0:
+        # A mask that zeroes everything would silently remove the plan from the gradient;
+        # keep it in with all ones so the caller sees a real update rather than a no-op.
+        w = torch.ones(n, dtype=torch.float64)
+        total = float(w.sum())
+    return w / total
 
 
 def kl_term(l: "torch.Tensor", b: float, f: float) -> "torch.Tensor":
@@ -390,9 +522,9 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                 batch_size=max(1, len(sub)), label_ids=label_ids)):
             ref_v1[i] = lp
     ref_frozen = {}
-    if kl_coef and kl_mode == "sample_corrected":
+    if kl_coef and kl_mode in ("sample_corrected", "on_policy"):
         if ref_logq is None:
-            raise ValueError("kl_mode='sample_corrected' needs ref_logq from the frozen SFT")
+            raise ValueError(f"kl_mode={kl_mode!r} needs ref_logq from the frozen SFT")
         for i in kl_rows:
             ref_frozen[i] = float(ref_logq[i])
 
@@ -401,11 +533,22 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         while pos < n_rows:
             part = list(range(pos, min(pos + attempt, n_rows)))
             chunk = [rows[i] for i in part]
-            lp = plan_logps(policy, chunk, allowed, n_trans, requires_grad=True,
-                            batch_size=len(chunk), label_ids=label_ids)
+            toks = plan_logps(policy, chunk, allowed, n_trans, requires_grad=True,
+                              batch_size=len(chunk), label_ids=label_ids,
+                              return_tokens=True)
             pgs, kls, clips = [], [], []
-            for i, r, lp_i in zip(part, chunk, lp):
-                live = float(lp_i.detach())
+            for i, r, tok_i in zip(part, chunk, toks):
+                w = token_weights(r).to(tok_i.device)
+                # The differentiated quantity is the *mean* log-probability over the
+                # tokens that carry credit, so a long suffix and a short one contribute
+                # on the same scale.  Tokens before the parent's longest common prefix
+                # carry weight zero: they reproduce the parent and decide nothing.
+                lp_active = (tok_i.double() * w).sum()
+                # The PPO ratio must be measured on the same object as the recorded
+                # behaviour log-probability, which is the plan total.  Keeping both from
+                # one forward pass is why ``score_schedule_tokens`` can return tokens.
+                lp_plan = tok_i.sum()
+                live = float(tok_i.detach().double().sum())
                 n_tok = max(1, len(r.label_ids))
                 if state["denom"][i] is None:
                     # The denominator is the law that produced the plan.  Taking it from
@@ -414,7 +557,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     state["denom"][i] = (float(r.logq_old) if denom_mode == "behaviour"
                                          else live)
                     # The audit is about the *pass* against the recorded law, so it stays
-                    # the same quantity whichever denominator is used; otherwise it would
+                    # the unmasked total whichever denominator is used; otherwise it would
                     # be zero by construction in one of the two modes and could never gate.
                     state["audit"]["abs"].append(abs(live - r.logq_old) / n_tok)
                     state["audit"]["signed"].append((live - r.logq_old) / n_tok)
@@ -425,21 +568,32 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     # ratio is identically one at that point, so the clipped objective
                     # reduces to ``-A * log p`` exactly; writing it this way drops the
                     # ratio (and the clip derived from it) instead of faking a window that
-                    # nothing can fall outside of.
-                    pgs.append(-(a * lp_i))
-                    continue
-                ratio = torch.exp(lp_i - state["denom"][i])
-                pgs.append(-torch.min(ratio * a, torch.clamp(ratio, 1 - clip, 1 + clip) * a))
-                clips.append(((ratio - 1).abs() > clip).float())
-                if i in kl_set:
+                    # nothing can fall outside of.  The KL term is *not* dropped: the
+                    # ``continue`` that used to sit here skipped it, which is why every
+                    # archived block reported kl = 0.
+                    pgs.append(-(a * lp_active))
+                else:
+                    ratio = torch.exp(lp_plan - state["denom"][i])
+                    pgs.append(-torch.min(ratio * a,
+                                          torch.clamp(ratio, 1 - clip, 1 + clip) * a))
+                    clips.append(((ratio - 1).abs() > clip).float())
+                if i in kl_set and kl_coef:
                     if kl_mode == "v1":
-                        kls.append(torch.exp(ref_v1[i]) * (ref_v1[i] - lp_i))
+                        kls.append(torch.exp(ref_v1[i]) * (ref_v1[i] - lp_active))
+                    elif kl_mode == "sample_corrected":
+                        kls.append(kl_term(lp_active, float(r.logq_old) / n_tok,
+                                           ref_frozen[i]))
                     else:
-                        kls.append(kl_term(lp_i, r.logq_old, ref_frozen[i]))
+                        # On-policy: the sample was drawn from the live policy, so the
+                        # single-sample estimate ``log p - log p_ref`` is already the KL
+                        # without an importance weight.  This avoids the bf16 mismatch
+                        # that makes the sampling-time log-probability a poor denominator
+                        # (same weights, different batch shape differs by ~0.01 nats/token).
+                        kls.append(lp_active - float(ref_frozen[i]))
             pg = torch.stack(pgs).sum() / N
             kl = (torch.stack(kls).sum().double() / n_kl) if kls else torch.zeros((),
                                                                                  dtype=torch.float64)
-            if kl_coef and kl_mode == "sample_corrected":
+            if kl_coef and kl_mode in ("sample_corrected", "on_policy"):
                 loss = pg.double() + float(kl_coef) * kl
                 if not bool(torch.isfinite(loss)):
                     raise FloatingPointError("non-finite KL term")

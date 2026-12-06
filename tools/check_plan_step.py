@@ -71,11 +71,12 @@ class FixedPolicy(torch.nn.Module):
 
     def score_schedule_tokens(self, prompts, labels, allowed=None, n_trans=None, *,
                               temperature=0.9, requires_grad=False, batch_size=8,
-                              label_ids=None):
+                              label_ids=None, return_tokens=False):
         out = []
         for lab_ids in labels:
-            v = self.bias[0] * float(len(lab_ids))
-            out.append(v if requires_grad else v.detach())
+            v = self.bias[0] * torch.ones(len(lab_ids), dtype=self.bias.dtype)
+            v = v if requires_grad else v.detach()
+            out.append(v if return_tokens else v.sum())
         return out
 
     def masked_distributions(self, prompts, labels, allowed=None, n_trans=None, *,

@@ -55,8 +55,12 @@ from rss.replay.dynamic_replay import (BACKENDS as REPLAY_BACKENDS, BRANCH as RE
                              ReplayController, ReplayError, render_directory,
                              render_query)
 from rss.replay.exec import run_plan, verify_trace
-from rss.core.full_schedule import as_trace, decode, decode_from
+from rss.core.full_schedule import (advance, as_trace, decode, decode_from,
+                                    remaining_bound, tail_time)
+from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
+from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.intention.intention import (AnchoredPosterior, Candidate, Posterior, Relation, RelationSet,
+                        anchored_relation_pool,
                         candidates as intention_candidates, realization,
                         relation_evidence, relation_pool,
                         select as intention_select)
@@ -76,8 +80,10 @@ from rss.replay.witness import WitnessTrace
 PROTOCOL = "agent_proposal/v1"
 GENERATE = "generate"
 COMPOSE = "compose"
+RECOMBINE = "recombine"
 PLAN_TOKENS = "plan_tokens"
 SEGMENT_REFS = "segment_refs"
+SEGMENT_CHOICES = "segment_choices"
 
 
 @dataclass
@@ -723,7 +729,8 @@ class AgentProposalRunner(RecordSearchRunner):
             self.block_log.append(stats)
             return stats
         samples = [{**d, "repairs": int(d.get("inserted") or 0),
-                    "logq_old": d["logq"]} for d in usable]
+                    "logq_old": d["logq"],
+                            "parent_J": d.get("parent_J"),} for d in usable]
         block = build_plan_block(samples, self.sigma,
                                  group_key=lambda s: (s["round"], s["group_id"]))
         stats["samples"] = len(block.rows)
@@ -842,7 +849,10 @@ class AgentProposalRunner(RecordSearchRunner):
             self.store.con.commit()
         for r in range(start, int(cfg.rounds) + 1):
             self.round_once(r)
-            if r % max(1, int(cfg.update_every)) == 0 or r == int(cfg.rounds):
+            # The report scans every committed row, so it is written periodically rather
+            # than on every gradient step (which is now every round).
+            if (r % max(1, int(getattr(cfg, "report_every", 8))) == 0
+                    or r == int(cfg.rounds)):
                 self.write_reports()
         self.write_reports()
         return self.summary()
@@ -888,6 +898,22 @@ INTENTION_ON = "on"
 INTENTION_MODES = (INTENTION_OFF, INTENTION_ON)
 GUIDED = "guided"
 OPEN = "open"
+
+
+class _MenuMask:
+    """The grammar of one menu: option ``i`` of the rendered list is label ``i``.
+
+    A recombination is a sequence of menus, so each step's support is its own set.  The
+    bounds are label indices, which is what both the sampler's logits processor and the
+    scorer's ``allowed(prefix)`` are given; the token ids follow from the policy's label
+    table, so a menu token and a plan token are scored by one code path.
+    """
+
+    def __init__(self, n: int) -> None:
+        self.n = int(max(1, n))
+
+    def __call__(self, prefix) -> List[int]:
+        return list(range(self.n))
 
 
 def lane_of(rank: int, guided_slots: int, *, on: bool = True) -> str:
@@ -946,7 +972,7 @@ class AgentProposalV2Config(RecordConfig):
     segment_cap: int = 8            # cards per menu screen
     max_segments: int = 24          # pieces one composition may name
     max_choices: int = 32           # model choices per composition, navigation included
-    kl_mode: str = "sample_corrected"
+    kl_mode: str = "on_policy"
     #: Which history the round consults before proposing.  ``routes`` keeps the shipped
     #: round-range catalogue and junction compose search; ``tree`` replaces the catalogue
     #: with the addressable prefix tree plus model-chosen suffix reuse; ``none`` consults
@@ -981,6 +1007,29 @@ class AgentProposalV2Config(RecordConfig):
     update_mode: str = "pg"
     target_kl_per_token: float = 0.01
     max_shrinks: int = 2
+    #: AEPO v3 slot budget.  ``anchor_slots`` is capped by whatever is left after the
+    #: replay and compose channels are reserved, so the total stays ``slots``.
+    compose_slots: int = 3
+    replay_slots: int = 3
+    #: ``off`` keeps the segment compose channel; ``llm`` replaces it with multi-pivot
+    #: recombination whose menu choices are trained; ``random`` picks the same menus
+    #: uniformly and is the same-budget control for "the LLM's choice matters".
+    recombine: str = "llm"
+    #: Junction depth must be at least this fraction of H from either end, so a
+    #: recombination spans several resource cycles instead of trimming the tail.
+    pivot_fraction: float = 0.25
+    #: 0 rewrites the whole remaining tail; >0 generates this many firings and then keeps
+    #: the incumbent's own continuation.  The window is what makes the edit local.
+    edit_window: int = 8
+    #: Register the reference dispatching rules as verified routes and start the search
+    #: from the best one.  Off reproduces the model-only parent used by the mechanism
+    #: checks, where a rule would otherwise hide what the check is measuring.
+    seed_rules: bool = True
+    #: Position bandit + edit memory + budget adaptation.  ``off`` reproduces the old
+    #: round-robin anchoring, which is kept only so an archived run can be rebuilt.
+    meta: str = "on"
+    #: Multiplier on a group's advantages when nobody in it beat the parent.
+    fail_scale: float = 0.25
 
     def __post_init__(self) -> None:
         backend = str(self.replay or "").strip().lower()
@@ -1014,6 +1063,23 @@ class AgentProposalV2Config(RecordConfig):
         self.update_mode = str(self.update_mode).lower()
         if float(self.target_kl_per_token) <= 0.0:
             raise ValueError("target_kl_per_token must be positive")
+        if str(self.recombine).lower() not in ("off", "llm", "random"):
+            raise ValueError("recombine must be 'off', 'llm' or 'random'")
+        self.recombine = str(self.recombine).lower()
+        if not 0.0 < float(self.pivot_fraction) < 0.5:
+            raise ValueError("pivot_fraction must be in (0, 0.5)")
+        if str(self.meta).lower() not in ("on", "off"):
+            raise ValueError("meta must be 'on' or 'off'")
+        self.meta = str(self.meta).lower()
+        if isinstance(self.seed_rules, str):
+            self.seed_rules = self.seed_rules.strip().lower() in ("on", "true", "1", "yes")
+        if int(self.compose_slots) < 0 or int(self.replay_slots) < 0:
+            raise ValueError("compose_slots and replay_slots must be non-negative")
+        if not 0.0 < float(self.fail_scale) <= 1.0:
+            raise ValueError("fail_scale must be in (0, 1]")
+        if str(getattr(self, "mask_mode", "physical")) not in ("physical", "abstract"):
+            raise ValueError("mask_mode must be 'physical' or 'abstract'")
+        self.mask_mode = str(getattr(self, "mask_mode", "physical"))
 
 
 def build_round_feedback(result: dict) -> dict:
@@ -1097,10 +1163,115 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self.intention_on:
             self._ensure_intention_tables()
             self._load_posterior_state()
+        # ---- AEPO v3: position choice, edit memory, budget adaptation.  The bandit is the
+        # only component that learns *where* to spend the round; the model learns *what* to
+        # write.  Keeping them separate is what makes an improvement per 100 slots a
+        # measurable quantity rather than an anecdote.
+        self.meta_on: bool = str(getattr(cfg, "meta", "on")) == "on"
+        self.bandit = PositionBandit(HEURISTICS)
+        self.edits = EditMemory(self.store, height=3)
+        self.budget = BudgetAdapter(window=8)
+        self._tail = tail_time(self.net)
+        self._slot_budget = self._initial_budget()
+        self._round_positions: List[dict] = []
+        self._round_arm: Optional[str] = None
+        self._round_budget_note: dict = {}
+        self._meta_round: dict = {}
+        #: Suffixes that were executed differently from what the model wrote, with the
+        #: state at the first deviation.  Rendered into the next round's prompt: a failure
+        #: is evidence, and it costs no extra sampling slot.
+        self._blocked: List[dict] = []
+        self._positions_rng = np.random.default_rng(int(cfg.seed or 0) + 104729)
+        #: Positions chosen for this round, shared by the intention evidence and the
+        #: proposal step.  ``_paired`` says whether a guided/open contrast is worth
+        #: running: with no relation set the two prompts are byte-identical.
+        self._picked_positions: List = []
+        self._paired: bool = False
+
+    def _initial_budget(self) -> dict:
+        """Reserve the structural channels proportionally, never starving generation.
+
+        The absolute defaults (3 + 3 on 16 slots) describe the production budget.  On a
+        small slot count -- the regression checks run with four -- reserving them verbatim
+        would leave one generation slot and no room to compare anything, so each channel is
+        capped at a quarter of the budget before the anchor takes the rest.
+        """
+        n = int(self.cfg.slots)
+        replay = min(int(self.cfg.replay_slots), max(0, n // 4))
+        if self.replay_backend == REPLAY_TREE and n >= 2 and int(self.cfg.replay_slots) > 0:
+            replay = max(1, replay)
+        compose = min(int(self.cfg.compose_slots), max(0, (n - replay) // 4))
+        anchor = min(int(self.cfg.anchor_slots), max(0, n - replay - compose))
+        return {"anchor": int(anchor), "compose": int(compose), "replay": int(replay)}
 
     # ------------------------------------------------------------------ helpers
     def _cards_per_screen(self) -> int:
         return max(2, int(self.cfg.segment_cap or 8))
+
+    def _seed_views_from_bootstrap(self) -> None:
+        super()._seed_views_from_bootstrap()
+        self._seed_rules()
+
+    def _seed_rules(self) -> dict:
+        """Register the reference rules as verified routes and start from the best one.
+
+        The position operator edits the incumbent.  If the incumbent is the best *model*
+        sample, every edit starts from a schedule that is already far worse than a
+        one-line dispatching rule -- on Huang 4444 the model's best was 2304 against
+        LPT 1325 -- and no local search can recover that gap.  The rules are verified by
+        the same decoder the loop uses, so they are legitimate parents; the RSS formal
+        best stays separate and is only updated by a model-proposed record.
+        """
+        anchors = self.rule_anchors()
+        if not bool(getattr(self.cfg, "seed_rules", True)):
+            self._rule_seed = {"rules": [], "added": 0, "disabled": True}
+            return self._rule_seed
+        info = {"rules": [(a["id"], float(a["J"])) for a in anchors], "added": 0}
+        traces: Dict[str, object] = {}
+        for a in anchors:
+            tag = f"rule-{a['id']}"
+            # Replay the rule once, keeping the residual-time vector after every firing:
+            # the route index keys states on (marking, residual), so a trace without ``rs``
+            # cannot be inserted.
+            dec = decode(self.net, a["plan"], None, roller=self._roll())
+            if dec.J is None or dec.repairs:
+                continue
+            trace = WitnessTrace(
+                trace_id=tag, round_idx=0, lane="rule",
+                actions=[int(t) for t in dec.actions],
+                plan=[int(t) for t in a["plan"]],
+                deltas=[float(x) for x in dec.deltas],
+                g=[float(x) for x in dec.g],
+                states=[tuple(int(x) for x in m) for m in dec.markings],
+                rs=[tuple(float(x) for x in r) for r in dec.rs],
+                J=float(dec.J), outcome=dec.outcome,
+                source=f"rule:{a['id']}", policy_id="rule")
+            traces[tag] = trace
+            ref = RouteRef(route_id=content_id(self.net.name, trace.actions),
+                           draw_id=tag, round=0, origin=f"rule:{a['id']}",
+                           J=float(trace.J), trace=trace)
+            if self.view.add(ref):
+                info["added"] = int(info["added"]) + 1
+            self.store.con.execute(
+                "insert or replace into route(route_id, instance, draw_id, round_id, slot, "
+                "origin, J, actions_json, deltas_json, parents_json, sources_json, created) "
+                "values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (ref.route_id, self.net.name, tag, 0, 0, f"rule:{a['id']}",
+                 float(ref.J), json.dumps(ref.actions), json.dumps(ref.deltas), "[]",
+                 json.dumps([tag]), time.time()))
+        self.store.con.commit()
+        best = min(anchors, key=lambda x: float(x["J"]), default=None)
+        if best is not None and f"rule-{best['id']}" in traces:
+            trace = traces[f"rule-{best['id']}"]
+            j = float(trace.J)
+            if self.ledger.best_J is None or j < float(self.ledger.best_J):
+                self.ledger.best_J = j
+                self.ledger.best_round = 0
+                self.ledger.best_source = f"rule:{best['id']}"
+                self.ledger.best_trace = trace
+            info["best"] = (f"rule:{best['id']}", j)
+        self._rule_seed = info
+        return info
 
     def _snapshot_id(self) -> str:
         ids = ",".join(sorted(self.view.routes))
@@ -1293,7 +1464,46 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 pass
         return [1.0 / n] * n
 
-    def _intention_select(self, r: int, query: dict) -> dict:
+    def _position_completions(self, actions: Sequence[int], index: int) -> List[tuple]:
+        """Every recorded continuation that starts from this exact timed state.
+
+        The key is ``(marking, residual times)``, not the marking alone: two routes can
+        reach the same marking with different remaining processing times, and then their
+        continuations are not comparable.  The incumbent itself is one of the entries, so
+        a pool needs a second route through the same state to produce any contrast.
+        """
+        state = advance(self.net, list(actions)[:int(index)], roller=self._roll())
+        key = (tuple(state.marking), tuple(float(x) for x in state.residual))
+        best: Dict[Tuple[int, ...], tuple] = {}
+        for rid, k in self.view.at.get(key, []):
+            ref = self.view.routes.get(rid)
+            if ref is None:
+                continue
+            suffix = tuple(int(t) for t in ref.actions[int(k):])
+            cost = float(ref.J) - float(ref.arrival(int(k)))
+            if not suffix or cost < -1e-6:
+                continue
+            ref_id = f"{rid}[{int(k)}:{len(ref.actions)})"
+            cur = best.get(suffix)
+            if cur is None or (cost, ref_id) < (cur[1], cur[0]):
+                best[suffix] = (ref_id, max(0.0, cost), suffix)
+        return sorted(best.values(), key=lambda x: (x[1], x[0]))
+
+    def _position_pool(self, actions: Sequence[int], positions: Sequence):
+        """First chosen position that has at least two different continuations."""
+        for pos in positions or []:
+            comps = self._position_completions(actions, int(pos.index))
+            if len(comps) < 2:
+                continue
+            pool = anchored_relation_pool(
+                comps, self.net, max_pairs=int(self.cfg.evidence_pairs),
+                max_relations=max(4, 4 * int(self.cfg.candidate_sets)))
+            if pool:
+                return pool, comps, int(pos.index)
+        return [], [], None
+
+    def _intention_select(self, r: int, query: dict,
+                          positions: Optional[Sequence] = None) -> dict:
         """Build the candidate sets from measured differences, then select one."""
         if not self.intention_on:
             return {"kind": INTENTION_OFF, "h": None, "reason": "arm off", "menu": []}
@@ -1302,16 +1512,34 @@ class AgentProposalV2Runner(AgentProposalRunner):
         posterior = self.posterior
         previous = self.intention
         if self.replay_backend == REPLAY_TREE:
-            pool = episode.pool if episode is not None else []
-            domain = sorted({t for _, _, suffix in episode.completions for t in suffix}
-                            if episode is not None else set())
-            # Residual times determine future enabling and waits. The absolute
-            # elapsed clock adds the same constant to all suffix makespans.
+            pool, comps, cut = [], [], None
+            inc = self._incumbent_actions()
+            if positions and inc is not None:
+                pool, comps, cut = self._position_pool(inc[0], positions)
             if pool:
-                scope = hashlib.sha256(repr(episode.state_key).encode()).hexdigest()
+                state = advance(self.net, inc[0][:int(cut)], roller=self._roll())
+                scope = hashlib.sha256(
+                    repr((tuple(state.marking),
+                          tuple(float(x) for x in state.residual))).encode()).hexdigest()
                 posterior = self.anchored_posteriors.setdefault(
                     scope, AnchoredPosterior(fb_window=int(self.cfg.fb_window),
                                              fb_prior=float(self.cfg.fb_prior)))
+                domain = sorted({int(t) for _ref, _cost, suffix in comps for t in suffix})
+            elif episode is not None:
+                # Fall back to the tree address the retrieval happened to return.  This is
+                # evidence at *some* state, not necessarily one this round can cut, so it
+                # is second choice rather than the primary source.
+                pool = episode.pool
+                domain = sorted({t for _, _, suffix in episode.completions for t in suffix})
+                if pool:
+                    scope = hashlib.sha256(repr(episode.state_key).encode()).hexdigest()
+                    posterior = self.anchored_posteriors.setdefault(
+                        scope, AnchoredPosterior(fb_window=int(self.cfg.fb_window),
+                                                 fb_prior=float(self.cfg.fb_prior)))
+            else:
+                domain = []
+            # Residual times determine future enabling and waits. The absolute
+            # elapsed clock adds the same constant to all suffix makespans.
             previous = None
         elif self.replay_backend == REPLAY_NONE:
             pool, domain = [], []
@@ -1322,7 +1550,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                  max_relations=max(4, 4 * int(self.cfg.candidate_sets)))
             domain = list(range(int(self.net.n_t)))
         if not pool:
-            reason = "no_same_state_contrast" if episode is not None else "no_evidence"
+            reason = ("no_same_state_contrast"
+                      if (episode is not None or positions) else "no_evidence")
             rec = {"kind": "abstain", "h": None, "reason": reason,
                    "menu": [], "prompt_sha": "", "pool": 0, "scope": scope}
             self._commit_intention_choice(r, rec)
@@ -1405,10 +1634,21 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if local:
             scope = (sel or {}).get("scope")
             lift = f - f_open if f is not None and f_open is not None else None
-            evaluable = bool(applied and scope and delta_bar is not None
-                             and (delta_bar < 0 or lift is not None))
-            z = (max(0.0, lift or 0.0) * max(0.0, delta_bar) - max(0.0, -delta_bar)
-                 if evaluable else None)
+            evaluable = bool(applied and scope and delta_bar is not None)
+            if not evaluable:
+                z = None
+            elif delta_bar < 0:
+                # A worse round is evidence against the set whatever its realisation:
+                # an intention that was followed exactly and still lost is the clearest
+                # case against it.
+                z = -min(1.0, abs(float(delta_bar)))
+            else:
+                # Positive only when the guided channel beat open *and* the relations it
+                # was given were actually followed.  The product form used here before was
+                # not a reward: a high realisation rate multiplied a negative delta into
+                # blame, and a positive delta with low realisation into exactly zero.
+                z = (min(1.0, float(delta_bar))
+                     if (lift is not None and float(lift) > 0.0) else 0.0)
             if evaluable:
                 upd = self.anchored_posteriors[scope].update(h, z, int(r))
         elif evaluable:
@@ -2086,98 +2326,422 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 "allowed": allowed}
         return modes, info
 
-    # ----------------------------------------------------------------- generate
-    def _run_generate(self, r: int, slots: Sequence[int], evidence: str, query: dict,
-                      digests: Dict[int, str]) -> List[dict]:
+    # -------------------------------------------------------- positions (AEPO v3)
+    def _incumbent_actions(self) -> Optional[Tuple[List[int], float, str]]:
+        """The schedule the round edits: the fastest *verified* one, rule or model.
+
+        The parent is a schedule, not a training sample, so the reference rules count.
+        Anchoring only on the model's own best was the magnitude bug: on Huang 4444 the
+        model's best is ~2300 while LPT is 1325, and every local edit then starts from a
+        schedule that is already 2.5x worse than a one-line rule.
+        """
+        candidates: List[Tuple[float, List[int], str]] = []
+        trace = self.ledger.best_trace
+        if trace is not None and self.ledger.best_J is not None:
+            actions = [int(t) for t in getattr(trace, "actions", [])]
+            if len(actions) >= 3:
+                candidates.append((float(self.ledger.best_J), actions,
+                                   str(self.ledger.best_source or
+                                       getattr(trace, "tag", ""))))
+        routes = [r for r in self.view.routes.values() if getattr(r, "J", None) is not None]
+        best = min(routes, key=lambda r: float(r.J), default=None)
+        if best is not None:
+            actions = [int(t) for t in getattr(best, "actions", [])]
+            if len(actions) >= 3:
+                candidates.append((float(best.J), actions,
+                                   f"route:{getattr(best, 'route_id', '')}"))
+        if not candidates:
+            return None
+        J, actions, source = min(candidates, key=lambda x: x[0])
+        return actions, J, source
+
+    def _choose_positions(self, k: int, r: int) -> List:
+        """Score the incumbent and let the bandit's arm pick where to edit."""
+        inc = self._incumbent_actions()
+        if inc is None or int(k) <= 0:
+            self._round_arm = None
+            self._round_positions = []
+            return []
+        actions, J, _source = inc
+        scores = score_positions(self.net, actions, self._roll(), J, tail=self._tail,
+                                 sigma=self.sigma)
+        if not scores:
+            self._round_arm = None
+            self._round_positions = []
+            return []
+        arm = self.bandit.choose(self._positions_rng) if self.meta_on else None
+        self._round_arm = arm
+        gap = max(1, len(actions) // max(1, 2 * int(k) + 1))
+        picked = choose_positions(scores, int(k), self._positions_rng, heuristic=arm,
+                                  min_gap=gap, temperature=0.5, J=J, sigma=self.sigma)
+        chosen = {int(p.index) for p in picked}
+        self._round_positions = [dict(s.to_dict(), picked=int(s.index) in chosen)
+                                 for s in scores]
+        return picked
+
+    def _position_specs(self, r: int, slots: Sequence[int], positions: Sequence,
+                        evidence: str, query: dict, guidance: str,
+                        paired: bool = True
+                        ) -> Tuple[Dict[int, dict], Dict[int, str]]:
+        """One suffix per slot, paired guided/open at the same position.
+
+        Pairing is what makes the intention contrast a paired comparison: the two channels
+        see the same timed state, the same evidence and the same edit memory, and differ
+        only by the relation block.  The prompt is encoded once per position and reused by
+        its two slots, so the pair is byte-identical apart from ``guidance``.
+        """
+        inc = self._incumbent_actions()
+        if inc is None:
+            return {}, {}
+        actions, J, source = inc
+        specs: Dict[int, dict] = {}
+        channels: Dict[int, str] = {}
+        cache: Dict[int, tuple] = {}
+        for rank, slot in enumerate(slots):
+            pos = positions[min(rank // 2, len(positions) - 1)]
+            # With the intention arm off there are no two channels to contrast, so every
+            # anchored slot uses the same prompt and the round has a single unnamed group.
+            channel = (GUIDED if rank % 2 == 0 else OPEN) if paired else GENERATE
+            index = int(pos.index)
+            if index not in cache:
+                prefix = actions[:index]
+                state = advance(self.net, prefix, roller=self._roll())
+                # ``edit_window`` > 0 generates a short window and then keeps the
+                # incumbent's own continuation.  Rewriting the whole tail asks the model
+                # to re-solve 40+ firings from scratch, which the round-8 measurement
+                # showed it cannot do: 0/8 anchored edits beat the parent.  A window makes
+                # the perturbation local, which is the only edit size that has ever paid
+                # off on this instance family.
+                window = max(0, int(getattr(self.cfg, "edit_window", 0) or 0))
+                if window:
+                    budget = max(1, min(window, max(1, len(actions) - index)))
+                    tail_after = [int(t) for t in actions[index + budget:]]
+                    parent_window = [int(t) for t in actions[index:index + budget]]
+                else:
+                    budget = max(1, int(remaining_bound(self.net, state.marking)))
+                    tail_after = []
+                    parent_window = [int(t) for t in actions[index:]]
+                origin = f"incumbent:{source}@{index}"
+                spec = self._anchor_spec(
+                    origin, prefix, state, budget, origin,
+                    extra={"J": J, "position": index,
+                           "heuristic": self._round_arm or "mixture",
+                           "parent_draw": source,
+                           "parent_suffix": parent_window,
+                           "tail_after": tail_after,
+                           "window": int(budget) if window else 0})
+                memory = (self.edits.render(exclude_position=index)
+                          if self.meta_on else "")
+                cache[index] = (spec, self.encode_replay_anchor_prompts(
+                    spec, evidence, guidance, memory))
+            spec, encoded = cache[index]
+            open_pair, guided_pair = encoded
+            ids, sha = (guided_pair if channel == GUIDED else open_pair)
+            specs[int(slot)] = dict(spec, prompt_ids=list(ids), prompt_sha=sha)
+            channels[int(slot)] = channel
+        return specs, channels
+
+    # ------------------------------------------------- recombine (multi-segment)
+    def _choose_menu(self, r: int, text: str, ask: str, n: int, kind: str,
+                     random_choice: bool = False) -> Tuple[Optional[int], Optional[dict]]:
+        """One menu decision, with the chosen label's log-probability.
+
+        A menu of one is not a decision: it is taken without a model call and without
+        credit, so the proposal's decision count reflects real choices only.
+        """
+        if int(n) <= 0:
+            return None, None
+        if int(n) == 1:
+            return 0, {"prompt_ids": [], "prompt_sha": "", "label": 0,
+                       "menu": 1, "idx": 0, "logq": 0.0}
+        messages = [{"role": "system",
+                     "content": "You schedule jobs on a timed Petri net."},
+                    {"role": "user",
+                     "content": self._instance_line() + "\n\n" + text + "\n\n" + ask
+                     + f"\nAnswer with one label A-{chr(64 + int(n))}."}]
+        ids, sha = self._encode(messages, kind)
+        mask = _MenuMask(int(n))
+        if random_choice:
+            idx = int(self.rng.integers(int(n)))
+        else:
+            picked = self.policy.sample_schedule_batch(
+                [ids], mask, 1, self.net.n_t, temperature=self.cfg.temperature,
+                batch_size=1, label_ids=self.labels)
+            self.cost["model_calls"] += 1
+            if not picked or not picked[0].get("plan"):
+                # The mask allows only menu labels, so an empty draw means the model emitted
+                # something outside it.  Skipping the proposal is safer than inventing a
+                # choice that was never scored.
+                return None, None
+            idx = int(picked[0]["plan"][0])
+        if not 0 <= idx < int(n):
+            return None, None
+        # ``label_lists`` are the label *token ids* the policy emitted, exactly as a plan
+        # sample records them; the mask (option i = label i) is the same object sampling
+        # used, so the two distributions cannot disagree.
+        tok = int(self.labels[idx])
+        lp = self.policy.score_schedule_tokens(
+            [ids], [[tok]], mask, self.net.n_t,
+            temperature=self.cfg.temperature, batch_size=1, label_ids=self.labels)
+        self.cost["model_calls"] += 1
+        logq = float(lp[0].sum().detach())
+        return idx, {"prompt_ids": list(ids), "prompt_sha": sha,
+                     "label": tok, "menu": int(n), "idx": idx,
+                     "logq": logq}
+
+    def _run_recombine(self, r: int, slots: Sequence[int], evidence: str,
+                       query: dict) -> List[dict]:
+        """Join two recorded routes at a mid-schedule junction, chosen by the model.
+
+        The model makes up to three structural decisions per slot: which meeting state,
+        which prefix, which suffix.  Each one is a menu token whose log-probability is
+        recorded, so the update can credit the choice itself rather than only a suffix.
+        The junction is restricted to the middle of the schedule: a recombination that
+        only trims the tail is the operator this one replaces.
+        """
         if not slots:
             return []
-        slots = list(slots)
-        episode = query.get("anchored_evidence")
-        if self.intention_on and self.replay_backend == REPLAY_TREE and episode is not None:
-            budget = max(1, len(slots) // 2)
-            n_each = min(len(slots) // 2, int(self.cfg.guided_slots),
-                         max(int(self.cfg.subgroup_size), budget // 2))
-            if n_each:
-                try:
-                    spec = self.replay_anchor_spec(episode.address, episode.prefix,
-                                                   expected_state=episode.start)
-                    history = ["# Verified continuations from the same timed state"]
-                    history.extend(
-                        f"Remaining time {cost:g}: "
-                        + " ".join(choice_label(t) for t in suffix)
-                        for _, cost, suffix in episode.completions)
-                    history.append(evidence)
-                    paired = self.encode_replay_anchor_prompts(
-                        spec, "\n".join(history), self._intention_block(self.intention))
-                except ValueError as exc:
-                    query["anchor_fallback"] = str(exc)
-                else:
-                    return self._run_replay_suffixes(r, slots, evidence, query,
-                                                     spec, paired, n_each)
-        if not self.intention_on:
-            ids, sha = self._encode(self._generate_messages(r, evidence, query), "generate")
-            raw = self.sample_plans([ids] * len(slots), [GENERATE] * len(slots), slots, r)
-            rows = []
-            for draw in raw:
-                draw["context_sha"] = draw.get("prompt_sha") or sha
-                if not draw.get("anchor"):
-                    draw["origin_reason"] = "complete order written from the initial state"
-                row = self._evaluate_plan(draw, r)
-                row["mode"] = GENERATE
-                row["training_protocol"] = draw.get("training_protocol") or PLAN_TOKENS
-                row["group_id"] = None
-                row["group_key"] = (int(r), digests[int(row["slot"])],
-                                    str(self.policy.version), float(self.cfg.temperature))
-                row["parents"] = []
-                rows.append(row)
-            return rows
+        inc = self._incumbent_actions()
+        parent_J = float(inc[1]) if inc else None
+        parent_draw = inc[2] if inc else None
+        lo = max(2, int(float(self.cfg.pivot_fraction) * int(self.net.H)))
+        hi = max(lo + 1, int(self.net.H) - lo)
+        page = junctions(self.view, "remaining", depth_band=(lo, hi),
+                         size=max(12, 4 * len(slots)))
+        if not page.items:
+            return []
+        menu = list(page.items[:6])
+        random_choice = str(self.cfg.recombine) == "random"
+        rows: List[dict] = []
+        for slot in slots:
+            steps: List[dict] = []
+            text = "\n".join(f"{chr(65 + i)}) {c.render()}"
+                              for i, c in enumerate(menu))
+            idx, info = self._choose_menu(
+                r, text, "Choose the meeting state where the two sides will join. "
+                "States are ordered by the spread of their remaining time.",
+                len(menu), f"recombine/junction/{int(slot)}", random_choice)
+            if idx is None:
+                continue
+            card = menu[idx]
+            if info and info["prompt_ids"]:
+                steps.append(info)
+            left_page = sides(self.view, card.state_id, "left", size=128)
+            left_menu = list(left_page.items[:6])
+            if not left_menu:
+                continue
+            text = "\n".join(f"{chr(65 + i)}) {c.render()}"
+                              for i, c in enumerate(left_menu))
+            idx2, info2 = self._choose_menu(
+                r, text, "Choose the prefix that ends at the meeting state.",
+                len(left_menu), f"recombine/left/{int(slot)}", random_choice)
+            if idx2 is None:
+                continue
+            left = left_menu[idx2]
+            if info2 and info2["prompt_ids"]:
+                steps.append(info2)
+            right_page = sides(self.view, card.state_id, "right", size=128,
+                               exclude_route=left.route_id)
+            right_menu = list(right_page.items[:6])
+            if not right_menu:
+                continue
+            text = "\n".join(f"{chr(65 + i)}) {c.render()}"
+                              for i, c in enumerate(right_menu))
+            idx3, info3 = self._choose_menu(
+                r, text, "Choose the suffix that starts at the meeting state. "
+                "It must come from a different recorded route than the prefix.",
+                len(right_menu), f"recombine/right/{int(slot)}", random_choice)
+            if idx3 is None:
+                continue
+            right = right_menu[idx3]
+            if info3 and info3["prompt_ids"]:
+                steps.append(info3)
+            refs = [SegmentRef(left.route_id, left.lo, left.hi),
+                    SegmentRef(right.route_id, right.lo, right.hi)]
+            # The acceptance length is the *composed* order's own length, not ``net.H``.
+            # Recorded routes run 96..112 firings on these instances (zero-time start and
+            # end transitions add firings beyond the nominal horizon), so demanding
+            # ``H`` firings rejected every splice of two long routes with "expanded to N
+            # firings, expected 96" -- the whole channel was dead, silently.
+            verdict = compose_exact(refs, self.view, self._roll().pn, int(right.hi),
+                                    self.net.name)
+            draw_id = f"r{int(r):02d}-recombine-{int(slot)}"
+            protocol = SEGMENT_CHOICES if not random_choice else "recombine_random"
+            row = {"slot": int(slot), "lane": RECOMBINE, "mode": RECOMBINE,
+                   "draw_id": draw_id, "plan": list(verdict.get("actions") or []),
+                   "label_ids": [s["label"] for s in steps],
+                   "prompt_ids": (steps[-1]["prompt_ids"] if steps else []),
+                   "logq": (sum(s["logq"] for s in steps) if steps else None),
+                   "actual": list(verdict.get("actions") or []), "J": None,
+                   "outcome": "rejected", "moved": 0, "inserted": 0,
+                   "replay_ok": False, "exact": False,
+                   "duplicate_of": verdict.get("duplicate_of"),
+                   "training_protocol": protocol, "group_id": None, "group_key": None,
+                   "parents": verdict.get("parents") or [],
+                   "context_sha": (steps[-1]["prompt_sha"] if steps else ""),
+                   "origin_reason": (f"recombination at {card.state_id} from "
+                                     f"{left.route_id[:8]}+{right.route_id[:8]}"),
+                   "position": int(card.depth), "heuristic": "recombine",
+                   "parent_J": parent_J, "parent_draw": parent_draw,
+                   "token_mask": ([1.0] * len(steps) if steps else None),
+                   "steps": steps,
+                   "compose": {"junction": card.state_id, "depth": int(card.depth),
+                               "segments": [x.to_dict() for x in refs],
+                               "stages": steps, "contents": verdict.get("contents"),
+                               "cross_route": verdict.get("cross_route"),
+                               "reason": verdict.get("reason", "")},
+                   "fail_reason": verdict.get("reason") or None}
+            if verdict.get("ok"):
+                trace = verdict["trace"]
+                problems = verify_trace(trace, self._roll())
+                self.cost["sim_firings"] += len(trace.actions)
+                wt = WitnessTrace(
+                    trace_id=draw_id, round_idx=int(r), lane=RECOMBINE,
+                    actions=[int(t) for t in trace.actions],
+                    plan=[int(t) for t in trace.actions],
+                    deltas=[float(x) for x in trace.deltas],
+                    g=[float(x) for x in verdict["replay"]["g"]],
+                    states=[tuple(m) for m in verdict["replay"]["markings"]],
+                    rs=[tuple(x) for x in verdict["replay"]["rs"]],
+                    J=float(verdict["J"]), outcome=trace.outcome,
+                    source="recombine", policy_id=self.policy.version)
+                self.witness.add(wt)
+                row.update(witness=wt, trace=trace, outcome=trace.outcome,
+                           replay_ok=not problems, exact=not problems,
+                           J=float(verdict["J"]))
+                if problems:
+                    row.update(J=None, fail_reason=problems[0], exact=False)
+            else:
+                row["witness"] = None
+                row["trace"] = None
+            # Persisted with the proposal, not with the draw: a choice that was made and
+            # then failed verification is still a decision the policy took, and the next
+            # update should be able to score it.
+            for k, st in enumerate(steps):
+                self.store.put_choice_step(draw_id, k, st["prompt_sha"], st["label"],
+                                           st["menu"], st["logq"])
+            rows.append(row)
+        return rows
 
-        # Two prompts, one per channel.  The channels are the same size by construction (see
-        # ``guided_count``), so the difference of their maxima is not an order-statistic
-        # artefact.  When the model abstained the two prompts are identical, which the round
-        # row records as ``applied = 0`` instead of pretending the guided channel was treated.
-        # Anchor slots are reserved before any lane is assigned: otherwise the compose
-        # channel claims the whole round and the anchored lane never runs at all (observed
-        # as G0/C16 with zero anchor_suffix rows in the store).
-        n_anchor = (int(self.cfg.anchor_slots)
-                    if str(getattr(self.cfg, "anchor_mode", "off")) != "off" else 0)
-        n_anchor = max(0, min(int(n_anchor), len(slots)))
-        anchor_slots = list(slots[:n_anchor])
-        free_slots = list(slots[n_anchor:])
-        n_guided = guided_count(len(free_slots), int(self.cfg.guided_slots))
-        h = self.intention if self.replay_backend != REPLAY_TREE else None
-        ids_g, sha_g = self._encode(self._generate_messages(r, evidence, query, h),
-                                    "generate_guided")
-        ids_o, sha_o = self._encode(self._generate_messages(r, evidence, query, None),
-                                    "generate_open")
-        lanes, prompts, shas = [], [], []
-        for _slot in anchor_slots:
-            lanes.append(GENERATE)
-            prompts.append(ids_o)
-            shas.append(sha_o)
-        for rank, _slot in enumerate(free_slots):
-            lane = lane_of(rank, n_guided)
-            lanes.append(lane)
+    def _recombine_samples(self, draws: Sequence[dict]) -> List[dict]:
+        """Turn recorded menu decisions into one training unit per recombination.
+
+        A recombination is three tokens chosen from three different prompts.  They cannot
+        be scored as one sequence, so each step becomes its own row and the proposal-level
+        advantage is shared by all of them through ``unit``.  Only the model arm is
+        trained; ``recombine_random`` exists to measure what the choices are worth.
+        """
+        out: List[dict] = []
+        for d in draws:
+            if d.get("training_protocol") != SEGMENT_CHOICES:
+                continue
+            if not d.get("exact") or d.get("J") is None:
+                continue
+            rows = list(self.store.con.execute(
+                "select step, prompt_sha, label, menu_size, logq from choice_step "
+                "where draw_id=? order by step", (str(d["draw_id"]),)))
+            if not rows:
+                continue
+            for step, sha, label, menu, logq in rows:
+                pids = self.store.prompt_ids(str(sha))
+                if not pids:
+                    continue
+                out.append({"draw_id": f"{d['draw_id']}#{int(step)}",
+                            "unit": str(d["draw_id"]),
+                            "prompt_ids": list(pids),
+                            "label_ids": [int(label)], "plan": [int(label)],
+                            "temperature": float(self.cfg.temperature),
+                            "logq_old": float(logq), "J": float(d["J"]),
+                            "outcome": "completed", "repairs": 0,
+                            "inserted": 0,
+                            "allowed": _MenuMask(int(menu)),
+                            "parent_J": d.get("parent_J"),
+                            "token_mask": [1.0],
+                            "training_protocol": SEGMENT_CHOICES,
+                            "update_key": (int(d["round"]), SEGMENT_CHOICES)})
+        return out
+
+    # ----------------------------------------------------------------- generate
+    def _run_generate(self, r: int, anchor_slots: Sequence[int],
+                      free_slots: Sequence[int], evidence: str, query: dict,
+                      digests: Dict[int, str],
+                      positions: Optional[Sequence] = None) -> List[dict]:
+        """Anchored edits plus whole-plan samples, one settlement for both."""
+        anchor_slots = [int(s) for s in anchor_slots]
+        free_slots = [int(s) for s in free_slots]
+        specs: Dict[int, dict] = {}
+        lanes: Dict[int, str] = {}
+        if anchor_slots:
+            chosen = (list(positions) if positions is not None
+                      else self._choose_positions(max(1, len(anchor_slots) // 2), r))
+            if chosen:
+                guidance = (self._intention_block(self.intention)
+                            if self._paired and self.intention is not None else "")
+                specs, lanes = self._position_specs(r, anchor_slots, chosen, evidence,
+                                                    query, guidance,
+                                                    paired=self._paired)
+        if not specs:
+            # No incumbent yet (round 1) or no editable position: spend the same budget on
+            # whole-plan samples instead of dropping it.
+            free_slots = [int(s) for s in anchor_slots] + [int(s) for s in free_slots]
+            anchor_slots = []
+        else:
+            anchor_slots = [int(s) for s in anchor_slots if int(s) in specs]
+        if self._paired:
+            h = self.intention if self.replay_backend != REPLAY_TREE else None
+            ids_g, sha_g = self._encode(self._generate_messages(r, evidence, query, h),
+                                        "generate_guided")
+            ids_o, sha_o = self._encode(self._generate_messages(r, evidence, query, None),
+                                        "generate_open")
+        else:
+            # One channel, one prompt: a relation set is what creates the second.
+            h = None
+            ids_g, sha_g = self._encode(
+                self._generate_messages(r, evidence, query, None), "generate")
+            ids_o, sha_o = ids_g, sha_g
+        if self._paired:
+            n_guided = guided_count(len(free_slots), int(self.cfg.guided_slots))
+            free_lanes = [lane_of(rank, n_guided) for rank in range(len(free_slots))]
+        else:
+            free_lanes = [GENERATE] * len(free_slots)
+        prompts, lane_order, slot_order, shas = [], [], [], []
+        for slot in anchor_slots:
+            prompts.append(specs[slot]["prompt_ids"])
+            lane_order.append(lanes.get(slot, GUIDED))
+            slot_order.append(slot)
+            shas.append(specs[slot]["prompt_sha"])
+        for rank, slot in enumerate(free_slots):
+            lane = free_lanes[rank]
             prompts.append(ids_g if lane == GUIDED else ids_o)
+            lane_order.append(lane)
+            slot_order.append(int(slot))
             shas.append(sha_g if lane == GUIDED else sha_o)
-        raw = self.sample_plans(prompts, lanes, anchor_slots + free_slots, r)
-        rows = []
+        if not slot_order:
+            return []
+        raw = self.sample_plans(prompts, lane_order, slot_order, r,
+                                anchor_specs=specs)
+        rows: List[dict] = []
         for i, draw in enumerate(raw):
             draw["context_sha"] = draw.get("prompt_sha") or shas[i]
             if not draw.get("anchor"):
-                draw["origin_reason"] = ("complete order written from the initial state"
-                                         + (f" under a {len(h)}-relation intention"
-                                            if (lanes[i] == GUIDED and h is not None) else
-                                            (" without an order preference"
-                                             if lanes[i] == OPEN else "")))
+                draw["origin_reason"] = (
+                    "complete order written from the initial state"
+                    + (f" under a {len(h)}-relation intention"
+                       if (lane_order[i] == GUIDED and h is not None) else
+                       (" without an order preference"
+                        if lane_order[i] == OPEN else "")))
             row = self._evaluate_plan(draw, r)
             row["mode"] = GENERATE
             row["training_protocol"] = draw.get("training_protocol") or PLAN_TOKENS
             # The channel is the comparison group: a guided draw must never be scored
             # against an open draw, or the effect being measured leaks into the gradient.
-            row["group_id"] = lanes[i]
-            row["group_key"] = (int(r), shas[i], str(self.policy.version),
-                                float(self.cfg.temperature))
+            row["group_id"] = lane_order[i] if self._paired else None
+            # An anchored draw is one half of a paired comparison at a fixed timed state;
+            # the intention feedback must only look at those, or a whole-plan draw that
+            # happened to share a channel would enter the contrast with a different parent.
+            row["paired_anchor"] = bool(draw.get("anchor")) and self._paired
+            row["group_key"] = (int(r), str(draw.get("prompt_sha") or ""),
+                                str(self.policy.version), float(self.cfg.temperature))
             row["parents"] = []
             rows.append(row)
         return rows
@@ -2235,7 +2799,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             return {**draw, "J": None, "outcome": "rejected", "replay_ok": False,
                     "replay_problems": ["plan is not decodable"], "moved": 0, "inserted": 0,
                     "logq": logq, "actual": [], "witness": None, "trace": None,
-                    "duplicate_of": None, "improved": False,
+                    "duplicate_of": None, "improved": False, "exact": False,
                     "fail_reason": "not decodable"}
         trace = as_trace(dec, self.net.name, work_total=self.sigma)
         problems = verify_trace(trace, self._roll())
@@ -2245,10 +2809,23 @@ class AgentProposalV2Runner(AgentProposalRunner):
             dec.reordered = suffix.reordered
         wt = self.witness.add_decoded(draw["draw_id"], r, draw["lane"], plan, dec,
                                       policy_id=self.policy.version)
+        # Exact execution: the sequence the model wrote *is* the sequence that ran.  In a
+        # window edit only the generated head is graded: the tail is the incumbent's own
+        # continuation, and the decoder is allowed to repair it after the window.  In a
+        # full-suffix edit the whole plan must be followed, because there is no part of it
+        # the parent supplied.
+        window = int(draw.get("window") or 0)
+        if window:
+            head = len(prefix) + len(draw.get("label_ids") or [])
+            exact = list(dec.actions[:head]) == list(plan[:head])
+        else:
+            exact = (list(dec.actions) == list(plan) and not dec.repairs
+                     and not dec.reordered)
         return {**draw, "J": (None if dec.J is None else float(dec.J)),
                 "outcome": dec.outcome, "replay_ok": not problems,
                 "replay_problems": problems, "moved": int(dec.reordered),
                 "inserted": int(dec.repairs), "logq": logq,
+                "exact": bool(exact),
                 "actual": [int(t) for t in dec.actions], "witness": wt, "trace": trace,
                 "relation": None, "duplicate_of": None, "improved": False,
                 "fail_reason": (problems[0] if problems else
@@ -2546,7 +3123,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                   else "composition left an open stretch")
                 st["phase"] = "failed"
             ordered = sorted(st["pieces"], key=lambda seg: (seg.lo, seg.hi))
-            verdict = (compose_exact(ordered, self.view, self._roll().pn, int(self.net.H),
+            # Same rule as the recombination channel: a composition is as long as its own
+            # last piece.  ``net.H`` is the nominal horizon and routes here run 96..112
+            # firings, so requiring exactly ``H`` silently rejected every piece set that
+            # ended late.
+            target = int(ordered[-1].hi) if ordered else int(self.net.H)
+            verdict = (compose_exact(ordered, self.view, self._roll().pn, target,
                                      self.net.name)
                        if st["phase"] == "complete" else
                        {"ok": False, "reason": st["fail"], "J": None, "actions": [],
@@ -2556,6 +3138,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                    "plan": [], "label_ids": [], "prompt_ids": [], "logq": None,
                    "actual": list(verdict.get("actions") or []), "J": None,
                    "outcome": "rejected", "moved": 0, "inserted": 0, "replay_ok": False,
+                   "exact": bool(verdict.get("ok")),
                    "duplicate_of": verdict.get("duplicate_of"), "relation": None,
                    "training_protocol": SEGMENT_REFS,
                    "group_id": None,
@@ -2613,9 +3196,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
         templates = list(self._replay_templates)
         if self.replay_backend != REPLAY_TREE or not templates:
             return []
+        budget = int(self._slot_budget.get("replay", 0))
+        if budget <= 0:
+            return []
         rows: List[dict] = []
         offered = [t["tid"] for t in (query.get("replay") or {}).get("templates") or []]
-        for k, tpl in enumerate(templates[:int(self.cfg.replay_max_reuse)]):
+        for k, tpl in enumerate(templates[:min(int(self.cfg.replay_max_reuse), budget)]):
             plan = [int(a) for a in tpl.prefix_actions] + [int(a) for a in
                                                            tpl.suffix_actions]
             draw = {"draw_id": f"r{int(r):02d}-reuse-{k}", "plan": plan,
@@ -2699,9 +3285,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         t_th = time.time()
         if self.intention_on:
             # Production path.  The round-level free-text judgement is replaced by the
-            # intention, and the sixteen slots are reserved for model generation: a
-            # compose branch that took slots away would leave guided and open with fewer
-            # proposals than the contrast was calibrated on.
+            # intention; the suffix prompt carries the relation set instead.
             thought = {"ok": False, "reason": "production path: no free-text judgement",
                        "thought_id": "", "plan": None, "evidence": []}
             self.thought = None
@@ -2712,25 +3296,64 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 print(f"[r{r:02d}] no valid round-level judgement: "
                       f"{thought.get('reason')}", flush=True)
         t_mod = time.time()
-        intention_sel = self._intention_select(r, query)
+        budget = self._adaptive_budget()
+        # A structural channel with nothing to work on must not hold slots hostage.
+        # ``_has_material`` is false in round 1 (no two routes share a timed state yet) and
+        # the tree has no templates until a route is published; on those rounds the budget
+        # moves to generation, and it moves back as soon as the material exists.
+        forced_reason = None
+        if not self._has_material():
+            budget["anchor"] = int(budget.get("anchor", 0)) + int(budget.get("compose", 0))
+            budget["compose"] = 0
+            forced_reason = "no_junction_between_two_routes"
+        if (self.replay_backend != REPLAY_TREE or not self._replay_templates) \
+                and int(budget.get("replay", 0)):
+            budget["anchor"] = int(budget.get("anchor", 0)) + int(budget["replay"])
+            budget["replay"] = 0
+        n = self.n_slots
+        n_compose = int(budget["compose"])
+        n_replay = int(budget["replay"])
+        n_gen = max(1, n - n_compose - n_replay)
+        # Keep at least two whole-plan slots: they are the only samples that can find a
+        # route when every edit at the incumbent's positions fails.
+        n_anchor = min(int(budget["anchor"]), max(1, n_gen - 2))
+        anchor_slots = list(range(n_anchor))
+        free_slots = list(range(n_anchor, n_gen))
+        cmp_slots = list(range(n_gen, n_gen + n_compose))
+        # The positions are chosen before the intention so the relation evidence can be
+        # read at the state the round will actually edit.  Reading it at the retrieval
+        # episode's address instead is why every round abstained with
+        # ``no_same_state_contrast``: that address need not be any position the proposer
+        # can cut.
+        self._picked_positions = (self._choose_positions(max(1, len(anchor_slots) // 2), r)
+                                  if anchor_slots else [])
+        intention_sel = self._intention_select(r, query, positions=self._picked_positions)
         self.intention = intention_sel.get("h")
+        # With no relation set the guided and open prompts are byte-identical, so running
+        # both would sample the same distribution twice and halve the distinct proposals.
+        self._paired = bool(self.intention_on and self.intention is not None)
         t_int = time.time()
-        if self.intention_on:
-            # Every slot generates; the direct-splice budget is spent separately in
-            # ``_replay_candidates`` and never borrows a generation slot.
-            modes = [GENERATE] * self.n_slots
-            mode_info = {"prompt_sha": "", "options": [GENERATE],
-                         "choices": [0] * self.n_slots, "modes": list(modes),
-                         "forced_reason": "production_path", "allowed": [0]}
-        else:
-            modes, mode_info = self._sample_modes(r, evidence, query)
+        modes = [GENERATE] * n_gen + [(RECOMBINE if str(getattr(self.cfg, "recombine", "off"))
+                                       != "off" else COMPOSE)] * n_compose
+        mode_info = {"prompt_sha": "", "options": [GENERATE, modes[-1] if modes else COMPOSE],
+                     "choices": [0] * n_gen + [1] * n_compose,
+                     "modes": list(modes), "forced_reason": forced_reason,
+                     "allowed": [0, 1], "budget": dict(budget),
+                     "anchor": int(n_anchor), "free": len(free_slots),
+                     "compose": int(n_compose), "replay": int(n_replay),
+                     "arm": self._round_arm,
+                     "budget_note": dict(self._round_budget_note)}
         t_mode = time.time()
-        gen_slots = [i for i, m in enumerate(modes) if m == GENERATE]
-        cmp_slots = [i for i, m in enumerate(modes) if m == COMPOSE]
+        gen_slots = anchor_slots + free_slots
         digests = {i: hashlib.sha1(f"{r}|{i}|{self.policy.version}".encode()).hexdigest()[:8]
                    for i in gen_slots}
         rows: List[dict] = []
-        rows.extend(self._run_generate(r, gen_slots, evidence, query, digests))
+        rows.extend(self._run_generate(r, anchor_slots, free_slots, evidence, query,
+                                       digests, positions=self._picked_positions))
+        mode_info["arm"] = self._round_arm
+        mode_info["positions"] = len(self._round_positions)
+        mode_info["positions_picked"] = sum(1 for p in self._round_positions
+                                            if p.get("picked"))
         episode = query.pop("anchored_evidence", None)
         if episode is not None:
             query["anchor"] = {"address": episode.address, "depth": len(episode.prefix),
@@ -2739,7 +3362,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                "completions": [{"source": ref, "remaining_J": cost}
                                                for ref, cost, _ in episode.completions]}
         t_gen = time.time()
-        rows.extend(self._run_compose(r, cmp_slots, evidence, query))
+        if str(getattr(self.cfg, "recombine", "off")) != "off":
+            rows.extend(self._run_recombine(r, cmp_slots, evidence, query))
+        else:
+            rows.extend(self._run_compose(r, cmp_slots, evidence, query))
         t_cmp = time.time()
         rows.extend(self._replay_candidates(r, query))
         t_rep = time.time()
@@ -2750,10 +3376,13 @@ class AgentProposalV2Runner(AgentProposalRunner):
         # record cannot depend on which branch ran first.
         settled = self._settle(rows, r, before)
         t_settle = time.time()
+        meta = self._meta_update(r, rows, settled)
         intention_fb = self._intention_feedback(r, rows, intention_sel)
         self.intention_round = intention_fb
         t_fb = time.time()
         metrics = self._metrics_v2(rows, settled, modes, mode_info)
+        metrics["positions"] = self._round_positions
+        metrics["meta"] = meta
         recap = recap_rows(rows, settled, thought.get("observation") or {}, before,
                            self.ledger.best_J)
         recap["round"] = int(r)
@@ -2862,12 +3491,67 @@ class AgentProposalV2Runner(AgentProposalRunner):
         self._print_round_v2(rec)
         return rec
 
+    def _adaptive_budget(self) -> dict:
+        """Reserve the round's slots, moving one away from a channel that has gone idle.
+
+        The recommendation is applied at most once per round and at most once per channel
+        per window, so the budget cannot oscillate.  Anchoring is the recipient because it
+        is the only channel whose output can become a record: a reuse of a recorded suffix
+        reproduces a known route by construction.
+        """
+        b = dict(self._slot_budget)
+        self._round_budget_note = {}
+        if not self.meta_on or not self._meta_round:
+            return b
+        for arm in ("compose", "replay"):
+            self.budget.observe(arm,
+                                gain=float(self._meta_round.get(f"{arm}_gain") or 0.0),
+                                n=int(self._meta_round.get(f"{arm}_n") or 0),
+                                round_idx=int(self._meta_round.get("round") or 0))
+        rec = self.budget.recommend(b)
+        if rec and int(b.get(rec["from"], 0)) > 0:
+            b[rec["from"]] = int(b[rec["from"]]) - int(rec["slots"])
+            b["anchor"] = int(b.get("anchor", 0)) + int(rec["slots"])
+            self._slot_budget = dict(b)
+            self._round_budget_note = rec
+        return b
+
+    def _meta_update(self, r: int, rows: Sequence[dict], settled: dict) -> dict:
+        """Credit the position arm and the two structural channels with what they produced."""
+        rec: dict = {"round": int(r)}
+        arm = self._round_arm
+        exact = [x for x in rows
+                 if x.get("training_protocol") == "anchor_suffix" and x.get("exact")
+                 and x.get("J") is not None]
+        if self.meta_on and arm:
+            better = sum(1 for x in exact if x.get("parent_J") is not None
+                         and float(x["J"]) < float(x["parent_J"]))
+            rec.update(self.bandit.update(arm, better, len(exact), round_idx=r))
+            a, b = self.bandit.counts.get(arm, [1.0, 1.0])
+            rec["bandit_alpha"], rec["bandit_beta"] = float(a), float(b)
+            rec["arm"] = str(arm)
+        for lane, key in ((COMPOSE, "compose"), (REPLAY, "replay")):
+            mine = [x for x in rows if x.get("mode") == lane]
+            gain = sum(float(x.get("delta_J") or 0.0) for x in mine
+                       if x.get("is_record"))
+            rec[f"{key}_n"] = len(mine)
+            rec[f"{key}_gain"] = float(gain)
+        rec["exact"] = sum(1 for x in rows if x.get("exact"))
+        rec["n"] = len(rows)
+        rec["records"] = len(settled.get("records") or [])
+        rec["edits_in_memory"] = int(self.edits.state().get("entries") or 0)
+        rec["budget"] = dict(self._slot_budget)
+        rec["budget_note"] = dict(self._round_budget_note)
+        self._meta_round = rec
+        return rec
+
     def _settle(self, rows: Sequence[dict], r: int, before: Optional[float]) -> dict:
         """Archive verified execution and attribute RSS records in slot order."""
         prev = before
         improved, records, seen = [], [], set(self.view.by_content.values())
         for row in rows:
             row["rss_proposed"] = False
+            row["is_record"] = False
             if row.get("J") is None or not row.get("replay_ok"):
                 continue
             cid = content_id(self.net.name, row["actual"])
@@ -2876,10 +3560,22 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 row["duplicate_of"] = row["duplicate_of"] or cid
             seen.add(cid)
             self._register_route(row, r)
-            plan_attributed = (bool(row.get("plan")) and not row.get("inserted")
-                               and Counter(row["plan"]) == Counter(row["actual"]))
+            # ``exact`` gates the *update*, not the search.  A schedule the decoder reached
+            # by reordering is still a verified schedule and may become the incumbent; it
+            # just must not be trained on, because its makespan came from firings the policy
+            # did not write.  A window edit is attributed by its head alone: the tail is the
+            # incumbent's own continuation, so the model's contribution is the window.
+            if row.get("window"):
+                plan_attributed = bool(row.get("exact"))
+            else:
+                plan_attributed = (bool(row.get("plan")) and not row.get("inserted")
+                                   and Counter(row["plan"]) == Counter(row["actual"]))
             if row["mode"] == GENERATE:
                 row["rss_proposed"] = plan_attributed and bool(row.get("label_ids"))
+            elif row["mode"] == RECOMBINE:
+                # The schedule was assembled from recorded segments; the model chose the
+                # junction and the two sides, so a new cross-route content is its proposal.
+                row["rss_proposed"] = bool(row.get("exact")) and not known
             elif row["mode"] in (COMPOSE, REPLAY):
                 exact_reuse = row["mode"] == COMPOSE or bool((row.get("reuse") or {})
                                                               .get("verified"))
@@ -2889,13 +3585,36 @@ class AgentProposalV2Runner(AgentProposalRunner):
             submit = self.ledger.submit(row["trace"], f"r{r:02d}-{row['mode']}",
                                         roller=self._roll(), round_idx=r)
             row["improved"] = bool(submit["improved"])
+            row["delta_J"] = (None if row.get("parent_J") in (None, 0)
+                              else float(row["parent_J"]) - float(row["J"]))
             if row["improved"]:
                 old_J = prev
+                row["is_record"] = True
+                # ``before`` is None on the first record of a run that started without an
+                # incumbent; the record row stores NULL for old_J, so the delta is NULL too
+                # rather than a crash.
+                row["delta_J"] = (None if old_J is None
+                                  else float(old_J) - float(row["J"]))
                 self._write_record(row, r, old_J)
                 prev = row["J"]
                 records.append({"round": r, "slot": row["slot"], "draw_id": row["draw_id"],
                                 "old_J": old_J, "new_J": row["J"], "source": row["mode"]})
                 improved.append(row["draw_id"])
+                # The edit memory is the harness changing without a gradient step: only an
+                # exact edit that shortened the incumbent is worth showing the next round.
+                if (self.meta_on and row.get("exact")
+                        and row.get("position") is not None and old_J is not None):
+                    try:
+                        self.edits.add(round_idx=r,
+                                       parent_draw=str(row.get("parent_draw")
+                                                       or row.get("anchor_label") or ""),
+                                       position=int(row["position"]),
+                                       heuristic=str(row.get("heuristic") or ""),
+                                       lcp=int(row.get("lcp") or 0),
+                                       old_J=float(old_J), new_J=float(row["J"]),
+                                       exact=True)
+                    except Exception:          # noqa: BLE001 - memory must not break a run
+                        pass
             if row["improved"]:
                 records[-1].update(route_id=cid,
                                    changed_positions=int(row.get("moved") or 0),
@@ -2941,7 +3660,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                     mode_info: dict) -> dict:
         ok = [x for x in rows if x.get("J") is not None and x.get("replay_ok")]
         gen = [x for x in ok if x["mode"] == GENERATE]
-        cmp_ = [x for x in ok if x["mode"] == COMPOSE]
+        cmp_ = [x for x in ok if x["mode"] in (COMPOSE, RECOMBINE)]
+        rec_ = [x for x in ok if x["mode"] == RECOMBINE]
         rep = [x for x in ok if x["mode"] == REPLAY]
         best = min(ok, key=lambda x: x["J"]) if ok else None
         new_routes = sum(1 for x in cmp_
@@ -2954,6 +3674,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 "replay_best": (min(x["J"] for x in rep) if rep else None),
                 "n_generate": sum(1 for m in modes if m == GENERATE),
                 "n_compose": sum(1 for m in modes if m == COMPOSE),
+                "n_recombine": sum(1 for m in modes if m == RECOMBINE),
+                "recombine_best": (min(x["J"] for x in rec_) if rec_ else None),
+                "recombine_exact": sum(1 for x in rec_ if x.get("exact")),
+                "recombine_decisions": sum(len(x.get("steps") or [])
+                                           for x in rows if x["mode"] == RECOMBINE),
+                "recombine_junction_depth": [x.get("position") for x in rec_],
                 # the reuse counters are the mechanism's own audit: how many candidates
                 # were executed, and how many of those actually took the recorded suffix
                 "n_reuse": len([x for x in rows if x["mode"] == REPLAY]),
@@ -2966,6 +3692,19 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 "n_completed": len(ok), "n_plans": len(rows),
                 "n_failed": sum(1 for x in rows if x["J"] is None),
                 "n_duplicate": sum(1 for x in rows if x.get("duplicate_of")),
+                # Exact execution is the gate for training, so it is reported as a
+                # first-class rate: a low value means most of the sampling budget was
+                # spent on plans the decoder had to rewrite.
+                "n_exact": sum(1 for x in rows if x.get("exact")),
+                "exact_rate": ((sum(1 for x in rows if x.get("exact")) / len(rows))
+                               if rows else None),
+                "n_beats_parent": sum(
+                    1 for x in rows
+                    if x.get("exact") and x.get("parent_J") is not None
+                    and x.get("J") is not None
+                    and float(x["J"]) < float(x["parent_J"])),
+                "arm": mode_info.get("arm"),
+                "positions_picked": mode_info.get("positions_picked"),
                 "n_new_routes": new_routes,
                 "n_dropped_closures": int(self._closure_dropped),
                 "backtracks": sum(1 for x in rows if any(
@@ -2988,6 +3727,11 @@ class AgentProposalV2Runner(AgentProposalRunner):
                      f"(跨前缀 {m.get('n_reuse_cross', 0)}) 最优 "
                      f"{m.get('replay_best') if m.get('replay_best') is not None else '-'}")
         intent = ""
+        seg = ""
+        if m.get("n_recombine"):
+            seg = (f"｜ 重组 {m.get('recombine_exact', 0)}/{m.get('n_recombine', 0)} 最优 "
+                   f"{m.get('recombine_best') if m.get('recombine_best') is not None else '-'}"
+                   f" 决策 {m.get('recombine_decisions', 0)}")
         if self.intention_on:
             f = m.get("intention") or {}
             if f.get("applied"):
@@ -3002,7 +3746,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
               f"（{m['round_best_lane'] or '-'}, {m['round_best_draw'] or '-'}）｜ "
               f"{rec['incumbent_before']} → {rec['incumbent_after']} ｜ "
               f"G{m['n_generate']}/C{m['n_compose']} 生成 {m['generate_best']} 组合 "
-              f"{m['compose_best']} 新路线 {m['n_new_routes']}{reuse}{intent} ｜ 完工 "
+              f"{m['compose_best']} 新路线 {m['n_new_routes']}{reuse}{seg}{intent} ｜ "
+              f"{m.get('arm') or '-'} 精确 {m.get('n_exact', 0)}/{m.get('n_plans', 0)} "
+              f"超父 {m.get('n_beats_parent', 0)} ｜ 完工 "
               f"{m['n_completed']}/{m['n_plans']} 重复 {m['n_duplicate']} ｜ "
               f"{((m.get('thought') or {}).get('thought_id') or ('意图臂' if self.intention_on else '无有效判断'))} 读了 "
               f"{len((m.get('thought') or {}).get('evidence') or [])} 份"
@@ -3012,28 +3758,74 @@ class AgentProposalV2Runner(AgentProposalRunner):
 
     # ------------------------------------------------------------------- update
     def _update_block(self, r: int) -> Optional[dict]:
-        """Train plan and continuation tokens under their recorded conditions."""
+        """One on-policy update over the exact draws of the last ``update_every`` rounds.
+
+        Two filters decide what can be learned from, and both are on explicit fields:
+
+        * ``exact`` -- the plan the model wrote is the plan that ran.  A repaired or
+          reordered plan earned its makespan from the decoder's fallback, so its advantage
+          would be credited to tokens that were overwritten.
+        * ``parent_J`` -- an anchored draw is scored against the schedule it rewrites, not
+          against its siblings.  Whole-plan draws have no parent and keep the group form.
+        """
         every = max(1, int(self.cfg.update_every))
         lo = max(1, r - every + 1)
         draws = [d for d in self.store.draws(upto=r) if int(d["round"]) >= lo]
-        gen = [d for d in draws if d.get("training_protocol") in (PLAN_TOKENS, "anchor_suffix")]
+        gen = [d for d in draws
+               if d.get("training_protocol") in (PLAN_TOKENS, "anchor_suffix",
+                                                 SEGMENT_CHOICES)]
+        inexact = [d["draw_id"] for d in gen if not d.get("exact")]
         groups: Dict[tuple, List[dict]] = {}
-        skipped = []
+        skipped: List[dict] = []
         for d in gen:
+            if not d.get("exact"):
+                continue
+            if d.get("training_protocol") == SEGMENT_CHOICES:
+                # One row per menu choice, built by ``_recombine_samples``; the draw row
+                # has no plan-token prompt to score.
+                continue
             suffix = d["training_protocol"] == "anchor_suffix"
             anchor = d.get("anchor")
-            if (suffix and not anchor) or (not suffix and d.get("lane") == "anchored"):
-                skipped.append({"reason": "anchored draw has no recorded continuation context",
+            if (suffix and d.get("lcp") is not None and d.get("label_ids")
+                    and int(d["lcp"]) >= len(d["label_ids"])):
+                # The generated window reproduces the parent's own continuation exactly.
+                # It decides nothing and it is never an improvement; it is also the move
+                # the old objective rewarded when every candidate lost.
+                skipped.append({"reason": "exact copy of the parent",
                                 "draw": d["draw_id"]})
                 continue
-            prefix = tuple(anchor["prefix"]) if suffix else ()
-            prompt = hashlib.sha256(json.dumps(d["prompt_ids"]).encode()).hexdigest()
-            key = (int(d["round"]), str(d.get("group_id") or ""),
-                   str(d.get("policy_id") or ""), float(d.get("temperature") or 0.0),
-                   d["training_protocol"], prefix, prompt)
+            if suffix and not anchor:
+                skipped.append({"reason": "anchored draw has no continuation context",
+                                "draw": d["draw_id"]})
+                continue
+            if suffix:
+                # Paired channels at several positions share one parent and one round, so
+                # the advantage compares *where* the budget went, not just which suffix was
+                # longer.  Guided and open stay separate: the mechanism being measured must
+                # not leak into the gradient.
+                key = (int(d["round"]), str(d.get("group_id") or ""),
+                       str(d.get("parent_draw") or d.get("anchor_label") or ""),
+                       str(d.get("policy_id") or ""), float(d.get("temperature") or 0.0),
+                       "anchor_suffix")
+            else:
+                key = (int(d["round"]), str(d.get("group_id") or ""),
+                       str(d.get("policy_id") or ""), float(d.get("temperature") or 0.0),
+                       "plan_tokens",
+                       hashlib.sha256(json.dumps(d["prompt_ids"]).encode()).hexdigest())
             groups.setdefault(key, []).append(d)
-        samples, singles = [], 0
-        masks = {}
+        samples: List[dict] = []
+        singles = 0
+        masks: Dict[tuple, object] = {}
+
+        def grammar_for(d: dict):
+            # The suffix grammar is a function of the timed state the prefix reaches, so
+            # it is cached per marking: two rows at the same state share one closure, which
+            # lets them batch together instead of one forward pass per row.
+            key = tuple(int(x) for x in (d.get("anchor") or {}).get("marking") or [])
+            if key not in masks:
+                masks[key] = self._grammar(key) if key else self.allowed
+            return masks[key]
+
         for key, members in sorted(groups.items()):
             bad = [m["draw_id"] for m in members if m["J"] is None
                    or not m.get("replay_ok") or not m.get("prompt_ids")
@@ -3045,37 +3837,66 @@ class AgentProposalV2Runner(AgentProposalRunner):
             if len(members) < 2:
                 singles += 1
                 continue
-            mask = None
-            if members[0]["training_protocol"] == "anchor_suffix":
-                prefix = key[-2]
-                if prefix not in masks:
-                    masks[prefix] = self._draw_anchor_allowed(members[0])
-                mask = masks[prefix]
+            suffix = key[-1] == "anchor_suffix"
+            if suffix:
+                parents = [m.get("parent_J") for m in members]
+                if parents[0] is None or any(p != parents[0] for p in parents):
+                    skipped.append({"group": key,
+                                    "reason": "anchored group does not share one parent",
+                                    "members": len(members),
+                                    "parents": [p for p in parents][:4]})
+                    continue
             samples.extend({**m, "repairs": int(m.get("inserted") or 0),
-                            "logq_old": m["logq"], "allowed": mask, "update_key": key}
+                            "logq_old": m["logq"],
+                            "parent_J": m.get("parent_J"),
+                            "allowed": grammar_for(m) if suffix else None,
+                            "token_mask": m.get("token_mask"),
+                            "update_key": key}
                            for m in members)
+        samples.extend(self._recombine_samples(gen))
         stats = {"block": int(r // every), "rounds": list(range(lo, r + 1)),
                  "policy_version": self.policy.version, "slots_total": len(draws),
-                 "generated": len(gen),
-                 "anchor_suffix_rows": sum(d["training_protocol"] == "anchor_suffix" for d in gen),
+                 "generated": len(gen), "inexact": len(inexact),
+                 "exact_rate": (sum(1 for d in gen if d.get("exact")) / len(gen)
+                                if gen else None),
+                 "anchor_suffix_rows": sum(d["training_protocol"] == "anchor_suffix"
+                                           for d in gen),
                  "anchor_suffix_samples": sum(s["training_protocol"] == "anchor_suffix"
                                               for s in samples),
                  "composed": sum(1 for d in draws
                                  if d.get("training_protocol") == SEGMENT_REFS),
+                 "recombine_rows": sum(d.get("training_protocol") == SEGMENT_CHOICES
+                                       for d in gen),
+                 "recombine_samples": sum(s["training_protocol"] == SEGMENT_CHOICES
+                                          for s in samples),
                  "group_sizes": sorted({len(m) for m in groups.values()}),
-                 "groups": len(groups), "singletons": singles, "skipped": skipped}
+                 "groups": len(groups), "singletons": singles, "skipped": skipped,
+                 "with_parent": sum(1 for s in samples if s.get("parent_J") is not None),
+                 "masked_tokens": sum(sum(1 for w in (s.get("token_mask") or []) if w == 0)
+                                      for s in samples)}
         if not samples:
             stats.update(updated=False, samples=0,
-                         reason="no group with two or more complete GENERATE draws")
+                         reason="no group with two or more exact draws")
             self.block_log.append(stats)
             return stats
         block = build_plan_block(samples, self.sigma, group_key=lambda s: s["update_key"],
-                                 variant="v2")
+                                 variant="v2", fail_scale=float(self.cfg.fail_scale))
         main = str(self.cfg.update_mode) == "pg"
+        kl_coef = float(self.cfg.kl_coef or 0.0)
+        kl_mode = str(self.cfg.kl_mode)
+        if not hasattr(self.policy, "reference_schedule_tokens"):
+            # The CPU mechanics policy has no frozen anchor; a KL term against itself
+            # would be silently zero, so it is removed and the fact is recorded.
+            stats["kl_disabled"] = "policy has no frozen reference"
+            kl_coef = 0.0
         ref = None
-        if not main and float(self.cfg.kl_coef) and self.cfg.kl_mode == "sample_corrected":
+        if kl_coef and kl_mode in ("sample_corrected", "on_policy"):
             _release_cuda()
-            ref = reference_plan_logps(self.policy, block.rows, self.allowed, self.net.n_t,
+            # ``plan_block_step`` filters on ``J is not None`` while preserving order, so
+            # the reference must be scored on exactly that filtered list or the indices
+            # silently shift.
+            scored = [row for row in block.rows if row.J is not None]
+            ref = reference_plan_logps(self.policy, scored, self.allowed, self.net.n_t,
                                        batch_size=max(1, min(int(self.cfg.micro_batch), 8)),
                                        label_ids=self.labels)
         _release_cuda()
@@ -3083,10 +3904,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
 
         def _step(batch: int) -> dict:
             return plan_block_step(self.policy, block, self.allowed, self.net.n_t,
-                                   clip=self.cfg.clip,
-                                   kl_coef=(0.0 if main else self.cfg.kl_coef),
+                                   clip=self.cfg.clip, kl_coef=kl_coef,
                                    batch_size=batch, lr=self.cfg.lr,
-                                   label_ids=self.labels, kl_mode=self.cfg.kl_mode,
+                                   label_ids=self.labels, kl_mode=kl_mode,
                                    ref_logq=ref, kl_seed=int(self.cfg.seed or 0) + int(r),
                                    denom_mode=str(self.cfg.denom_mode),
                                    update_mode=str(self.cfg.update_mode),
@@ -3113,7 +3933,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
         out.update({k: stats[k] for k in ("block", "rounds", "slots_total", "generated",
                                           "composed", "group_sizes", "groups",
                                           "singletons", "skipped", "policy_version",
-                                          "anchor_suffix_rows", "anchor_suffix_samples")})
+                                          "anchor_suffix_rows", "anchor_suffix_samples",
+                                          "recombine_rows", "recombine_samples")})
         out["policy_version_after"] = self.policy.version
         out["next_block_first_version"] = (self.policy.version if r < int(self.cfg.rounds)
                                            else "none (last block of this run)")
@@ -3126,6 +3947,14 @@ class AgentProposalV2Runner(AgentProposalRunner):
         out = super().summary()
         out.update(replay=self.replay_backend,
                    rss_best_J=self.ledger.best_J,
+                   rss_best_source=str(self.ledger.best_source or ""),
+                   rule_seed=dict(getattr(self, "_rule_seed", {}) or {}),
+                   anchor_mode=str(self.cfg.anchor_mode),
+                   slot_budget=dict(self._slot_budget),
+                   position_bandit=self.bandit.state(),
+                   edit_memory=self.edits.state(),
+                   budget_adapter=self.budget.state(),
+                   last_meta=dict(self._meta_round),
                    archive_best_J=min((route.J for route in self.view.routes.values()),
                                       default=None),
                    replay_templates=len(self.replay_rows),
@@ -3144,8 +3973,36 @@ class AgentProposalV2Runner(AgentProposalRunner):
                         "anchored_states": len(self.anchored_posteriors),
                         "tested_anchor_sets": sum(len(p.rows())
                                                   for p in self.anchored_posteriors.values()),
-                       "last_round": self.intention_round})
+                       "last_round": self.intention_round},
+                   recombine=self._recombine_stats())
         return out
+
+    def _recombine_stats(self) -> dict:
+        """What the recombination channel actually did, including where its menus pointed."""
+        draws = [d for d in self.store.draws() if d.get("lane") == RECOMBINE]
+        steps = list(self.store.con.execute(
+            "select count(*), avg(menu_size), count(distinct draw_id) from choice_step"))
+        chosen = [d for d in draws if d.get("J") is not None]
+        best = min(chosen, key=lambda d: d["J"], default=None)
+        buckets = {"head": 0, "middle": 0, "tail": 0}
+        for d in chosen:
+            p = d.get("position")
+            if p is None:
+                continue
+            frac = float(p) / max(1, int(self.net.H))
+            buckets["head" if frac < 0.34 else ("middle" if frac < 0.67 else "tail")] += 1
+        return {"mode": str(getattr(self.cfg, "recombine", "off")),
+                "proposals": len(draws),
+                "exact": sum(1 for d in draws if d.get("exact")),
+                "with_J": len(chosen),
+                "best_J": (float(best["J"]) if best else None),
+                "best_draw": (best["draw_id"] if best else ""),
+                "best_position": (best.get("position") if best else None),
+                "menu_steps": int(steps[0][0] or 0),
+                "menu_size_mean": (float(steps[0][1]) if steps[0][1] is not None else None),
+                "proposals_with_menu": int(steps[0][2] or 0),
+                "junction_band": buckets,
+                "pivot_fraction": float(getattr(self.cfg, "pivot_fraction", 0.0))}
 
     def write_reports(self) -> None:
         from rss.report.report import write_agent_report_v2

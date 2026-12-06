@@ -1221,19 +1221,24 @@ class StepScheduleMixin:
 
     def reference_schedule_tokens(self, prompt_ids_list, label_lists, allowed, n_trans,
                                   temperature: float = 0.9, batch_size: int = 8,
-                                  label_ids=None):
+                                  label_ids=None, return_tokens: bool = False):
         """Plan log-probabilities under the frozen reference adapter.
 
         The KL anchor has to be the post-SFT policy, so this swaps in the adapter that
         ``snapshot_reference`` froze, scores without gradients and restores the live weights.
-        It returns the scalar total per plan, which is the quantity the plan-level KL needs.
+        It returns one scalar per plan (the total), or the per-token vector when
+        ``return_tokens`` is set -- the caller needs the latter to apply a token mask
+        without paying for a second forward pass.
         """
         import torch as _torch
 
         def _score():
             out = self.score_schedule_tokens(
                 prompt_ids_list, label_lists, allowed, n_trans, temperature=temperature,
-                requires_grad=False, batch_size=batch_size, label_ids=label_ids)
+                requires_grad=False, batch_size=batch_size, label_ids=label_ids,
+                return_tokens=return_tokens)
+            if return_tokens:
+                return out
             return [float(x.sum()) for x in out]
 
         ref = getattr(self, "_ref_state", None)
@@ -1258,13 +1263,18 @@ class StepScheduleMixin:
                               temperature: float = 0.9,
                               requires_grad: bool = False,
                               batch_size: int = 8,
-                              label_ids: Optional[Sequence[int]] = None):
+                              label_ids: Optional[Sequence[int]] = None,
+                              return_tokens: bool = False):
         """Teacher-forced log-probability of each plan token under the same mask.
 
         Returns one tensor per plan, of length ``len(plan)``, differentiable when asked.  The
         mask at position ``k`` is computed from the plan prefix of length ``k``, so the
         distribution that produced token ``k`` and the distribution being differentiated are
         the same object -- provided the plan ids are the ones that were sampled.
+
+        With ``return_tokens`` the per-token vector is returned instead of its sum, so a
+        caller can weight tokens (zeroing the prefix a suffix reproduces) while still
+        auditing the unmasked total from one forward pass.
         """
         label_ids = list(label_ids or self.schedule_labels(n_trans))
         reverse = {tid: i for i, tid in enumerate(label_ids)}
@@ -1318,7 +1328,8 @@ class StepScheduleMixin:
                                     "mask disagree")
                             pieces.append(lp[where])
                             prefix.append(int(reverse[int(tok)]))
-                        out.append(torch.stack(pieces).sum())
+                        out.append(torch.stack(pieces) if return_tokens
+                                   else torch.stack(pieces).sum())
                     del input_ids, attn, hidden
                     if not requires_grad:
                         torch.cuda.empty_cache()

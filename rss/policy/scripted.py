@@ -108,14 +108,21 @@ class ScriptedPolicy(nn.Module):
     # -------------------------------------------------------------- scoring
     def score_schedule_tokens(self, prompts, labels, allowed=None, n_trans=None, *,
                               temperature: float = 0.9, requires_grad: bool = True,
-                              batch_size: int = 8, label_ids=None):
+                              batch_size: int = 8, label_ids=None,
+                              return_tokens: bool = False):
         out = []
         for ids, label in zip(prompts, labels):
-            x = self.bias[:len(label)].sum() * (0.01 / max(1, len(label)))
-            out.append(x if requires_grad else x.detach())
+            # One differentiable pseudo log-probability per token, so the token-masked
+            # objective and the KL probe have the same shape as the real policy's.
+            x = self.bias[0] * torch.ones(len(label), dtype=self.bias.dtype)
+            x = x if requires_grad else x.detach()
+            out.append(x if return_tokens else x.sum())
         return out
 
-    def reference_schedule_tokens(self, prompts, labels, *args, **kwargs) -> List[float]:
+    def reference_schedule_tokens(self, prompts, labels, *args,
+                                  return_tokens: bool = False, **kwargs):
+        if return_tokens:
+            return [torch.zeros(len(label), dtype=torch.float64) for label in labels]
         return [0.0 for _ in labels]
 
     # ------------------------------------------------------------ free text

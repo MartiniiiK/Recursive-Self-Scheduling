@@ -305,6 +305,7 @@ def check_menus(view):
 def check_rounds(net, index, out_dir, cleanup):
     """③ 16 independent slots, committed feedback visible next round, no invented best."""
     cfg = AgentProposalV2Config(instance=net.name, rounds=2, slots=16, plans_per_round=16,
+                                seed_rules=False,
                                 update_every=8, seed=5, register_seed_library="",
                                 bootstrap_pool=0, out_dir=str(out_dir), segment_cap=8,
                                 max_segments=24, max_choices=32)
@@ -487,6 +488,7 @@ def check_training():
 def check_zero_write(net, index, tmp, here, cleanup):
     """⑤ eight rounds, a real block, no weight file, guards fire before anything is written."""
     cfg = AgentProposalV2Config(instance=net.name, rounds=8, slots=16, plans_per_round=16,
+                                seed_rules=False,
                                 update_every=8, seed=9, register_seed_library="",
                                 bootstrap_pool=0, out_dir=str(tmp), segment_cap=8,
                                 max_segments=24, max_choices=32)
@@ -536,6 +538,7 @@ def check_zero_write(net, index, tmp, here, cleanup):
 def check_library_reach(net, index, tmp, cleanup):
     """⑥ a late round opens an early, non-record route through the normal entry."""
     cfg = AgentProposalV2Config(instance=net.name, rounds=10, slots=8, plans_per_round=8,
+                                seed_rules=False,
                                 update_every=8, seed=17, register_seed_library="",
                                 bootstrap_pool=0, out_dir=str(tmp), segment_cap=8,
                                 max_segments=24, max_choices=16)
@@ -583,6 +586,7 @@ def check_no_full_scan(net, index, tmp, cleanup):
     ObservedGraph.solve, AP.improved_prefix = boom, boom
     try:
         cfg = AgentProposalV2Config(instance=net.name, rounds=2, slots=6, plans_per_round=6,
+                                    seed_rules=False,
                                     update_every=8, seed=23, register_seed_library="",
                                     bootstrap_pool=0, out_dir=str(tmp), segment_cap=8,
                                     max_segments=24, max_choices=16)

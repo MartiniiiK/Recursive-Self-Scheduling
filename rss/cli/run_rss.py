@@ -66,10 +66,39 @@ def main() -> int:
                     help="generate only a suffix after a verified prefix; the prefix "
                          "comes from the reference rules, the current best schedule, or "
                          "both by slot")
-    ap.add_argument("--anchor-slots", type=int, default=0,
-                    help="slots 0..n-1 generate a suffix instead of a whole schedule")
+    ap.add_argument("--anchor-slots", type=int, default=10,
+                    help="slots that rewrite the tail of the incumbent from a scored "
+                         "position; the remaining budget goes to compose and replay")
     ap.add_argument("--anchor-cuts", default="0.5",
-                    help="comma-separated cut fractions of the anchor length")
+                    help="comma-separated cut fractions of the anchor length; used only "
+                         "when --meta off (the position scorer replaces it)")
+    ap.add_argument("--edit-window", type=int, default=8,
+                    help="anchored edit size: 0 rewrites the whole remaining tail, >0 "
+                         "generates this many firings and keeps the incumbent's "
+                         "continuation after them")
+    ap.add_argument("--compose-slots", type=int, default=3,
+                    help="slots that build a schedule from recorded segments")
+    ap.add_argument("--recombine", choices=("off", "llm", "random"), default="llm",
+                    help="the segment channel. off: recorded-segment compose; llm: join "
+                         "two recorded routes at a mid-schedule junction the model picks, "
+                         "and train the menu choices; random: the same menus picked "
+                         "uniformly, which is the control for what the choices are worth")
+    ap.add_argument("--pivot-fraction", type=float, default=0.25,
+                    help="a junction must be at least this fraction of the horizon from "
+                         "either end, so a recombination spans several resource cycles")
+    ap.add_argument("--replay-slots", type=int, default=3,
+                    help="candidate reuses executed per round, charged against the budget")
+    ap.add_argument("--meta", choices=("on", "off"), default="on",
+                    help="on: position bandit + edit memory + budget adaptation")
+    ap.add_argument("--seed-rules", choices=("on", "off"), default="on",
+                    help="on: register the reference dispatching rules as verified routes "
+                         "and start from the best (LPT on these instances)")
+    ap.add_argument("--fail-scale", type=float, default=0.25,
+                    help="multiplier on a group's advantages when nobody beat the parent")
+    ap.add_argument("--mask-mode", choices=("physical", "abstract"), default="physical",
+                    help="physical: mask every decoding step against the full marking, so "
+                         "a sampled plan is executable as written; abstract: the old "
+                         "job-flow projection (kept for archived runs)")
     ap.add_argument("--index-mode", choices=("forward", "live", "none"),
                     default="forward",
                     help="forward: enumerate from the start and keep edges as "
@@ -89,13 +118,19 @@ def main() -> int:
     ap.add_argument("--rounds", type=int, default=48)
     ap.add_argument("--slots", type=int, default=16)
     ap.add_argument("--publish-every", type=int, default=1)
-    ap.add_argument("--update-every", type=int, default=8)
+    ap.add_argument("--update-every", type=int, default=1,
+                    help="rounds per gradient step; 1 keeps every update on-policy")
+    ap.add_argument("--report-every", type=int, default=8,
+                    help="rounds per report rebuild; the report scans every committed row")
     ap.add_argument("--temperature", type=float, default=0.9)
-    ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--lr", type=float, default=5e-5)
     ap.add_argument("--kl", type=float, default=0.02)
     ap.add_argument("--clip", type=float, default=0.2)
-    ap.add_argument("--kl-mode", choices=("v1", "sample_corrected"),
-                    default="sample_corrected")
+    ap.add_argument("--kl-mode", choices=("v1", "sample_corrected", "on_policy"),
+                    default="on_policy",
+                    help="on_policy: mean(log p - log p_ref) over the active tokens; the "
+                         "sample was drawn from the live policy, so no importance weight "
+                         "is needed and the bf16 logq mismatch cannot bias it")
     ap.add_argument("--micro-batch", type=int, default=32)
     ap.add_argument("--token-budget", type=int, default=2600)
     ap.add_argument("--segment-cap", type=int, default=8)
@@ -108,6 +143,11 @@ def main() -> int:
                     help="fraction of distinct admissible orders kept by the "
                          "bootstrap SFT; 1.0 keeps every distinct order")
     ap.add_argument("--bootstrap-epochs", type=int, default=3)
+    ap.add_argument("--bootstrap-rules", choices=("on", "off"), default="on",
+                    help="on: add the reference rules' firing sequences to the bootstrap "
+                         "SFT targets, so the policy can write a near-LPT suffix")
+    ap.add_argument("--bootstrap-rules-weight", type=int, default=8,
+                    help="how many times each rule target is repeated in the SFT set")
     ap.add_argument("--save-bootstrap", default="",
                     help="write the adapter produced by the bootstrap SFT here, "
                          "so several instances can be chained into one starting "
@@ -201,7 +241,8 @@ def main() -> int:
     cfg = AgentProposalV2Config(
         instance=args.instance, rounds=int(args.rounds), slots=int(args.slots),
         plans_per_round=int(args.slots), publish_every=int(args.publish_every),
-        update_every=int(args.update_every), temperature=float(args.temperature),
+        update_every=int(args.update_every), report_every=int(args.report_every),
+        temperature=float(args.temperature),
         lr=float(args.lr), clip=float(args.clip), kl_coef=float(args.kl),
         kl_mode=args.kl_mode, micro_batch=int(args.micro_batch),
         token_budget=int(args.token_budget), segment_cap=int(args.segment_cap),
@@ -210,11 +251,22 @@ def main() -> int:
         bootstrap_pool=int(args.bootstrap_pool),
         bootstrap_keep=int(args.bootstrap_keep),
         bootstrap_epochs=int(args.bootstrap_epochs),
+        bootstrap_rules=(str(args.bootstrap_rules) == "on"),
+        bootstrap_rules_weight=int(args.bootstrap_rules_weight),
         bootstrap_fraction=float(args.bootstrap_fraction),
         save_bootstrap=str(args.save_bootstrap),
         anchor_mode=str(args.anchor_mode),
         anchor_slots=int(args.anchor_slots),
         anchor_cuts=str(args.anchor_cuts),
+        compose_slots=int(args.compose_slots),
+        recombine=str(args.recombine),
+        pivot_fraction=float(args.pivot_fraction),
+        replay_slots=int(args.replay_slots),
+        edit_window=int(args.edit_window),
+        seed_rules=(str(args.seed_rules) == "on"),
+        meta=str(args.meta),
+        fail_scale=float(args.fail_scale),
+        mask_mode=str(args.mask_mode),
         register_seed_library=str(args.register_seed_library),
         model=args.model, save_adapters="never",
         replay=str(args.replay), replay_page=int(args.replay_page),

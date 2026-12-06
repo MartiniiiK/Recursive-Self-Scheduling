@@ -57,13 +57,21 @@ def main(argv: list[str]) -> int:
         "new4x3_2222": "runs/fleet_2026_12_04/main/new4x3_2222",
     }
     bad = 0
+    ran = 0
     for name in (args or ["xiong98_1111", "xiong98_2222", "xiong98_3333"]):
+        path = Path(runs[name]) / "proposals.jsonl"
+        if not path.exists():
+            # The comparison needs archived proposals from an earlier run.  They are not
+            # part of this repository, so say so instead of raising FileNotFoundError.
+            print(f"[skip] {name}: no archived proposals at {path}")
+            continue
+        ran += 1
         net = Net.read(name)
         roller = Roller(name)
         t0 = time.time()
         index = build_index(net, cap=60_000_000)
         dead = index.stats["markings"] - index.stats["live"]
-        plans = plans_of(Path(runs[name]) / "proposals.jsonl", limit)
+        plans = plans_of(path, limit)
         diff = same = 0
         for plan in plans:
             a = decode(net, plan, index, roller=roller)
@@ -83,6 +91,9 @@ def main(argv: list[str]) -> int:
               f"differing={diff:>3} ({time.time() - t0:.0f}s)", flush=True)
         if diff:
             bad += 1
+    if not ran:
+        print("[skip] no archived proposals found; nothing to compare")
+        return 0
     print("no-index decode reproduces every plan" if not bad
           else f"{bad} instances differ")
     return 1 if bad else 0
