@@ -1020,10 +1020,13 @@ class AgentProposalV2Config(RecordConfig):
     #: recombination spans several resource cycles instead of trimming the tail.
     pivot_fraction: float = 0.25
     #: ``incumbent`` edits the record every round; ``stratified`` samples the edited
-    #: schedule by J rank in ``[1, parent_rank_hi)``.  Editing only the record makes
-    #: "beat the parent" a once-in-500 event, so the advantage is zero almost everywhere.
-    parent_mode: str = "incumbent"
+    #: schedule by J rank in ``[1, parent_rank_hi)``; ``mixed`` gives a fraction
+    #: ``parent_record_frac`` of the anchored slots to the record and the rest to sampled
+    #: parents, which is the only setting where the advantage is dense *and* the record is
+    #: still edited.
+    parent_mode: str = "mixed"
     parent_rank_hi: int = 30
+    parent_record_frac: float = 0.25
     #: ``record`` anchors the KL to the last policy that produced a record; ``sft`` keeps
     #: the post-SFT snapshot (the old behaviour, which constrains toward a policy that
     #: writes a median 3745-makespan order).
@@ -1654,7 +1657,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             if pos is None or lane not in (GUIDED, OPEN):
                 continue
             by.setdefault(int(pos), {GUIDED: [], OPEN: []})[lane].append(row)
-        out: List[dict] = []
+        per_scope: Dict[str, List[dict]] = {}
         for pos, groups in sorted(by.items()):
             guided = groups.get(GUIDED) or []
             opened = groups.get(OPEN) or []
@@ -1675,14 +1678,23 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 z = -min(1.0, abs(d))
             else:
                 z = min(1.0, d) if (lift is not None and float(lift) > 0.0) else 0.0
+            per_scope.setdefault(scope, []).append(
+                {"position": int(pos), "scope": scope[:12], "full": scope,
+                 "K": int(K), "subgroups": int(m), "delta": d, "z": float(z),
+                 "f": f_g, "f_open": f_o})
+        # One update per timed state per round: the posterior rejects a second record for the
+        # same relation set in the same round, and two slots can cut the same state.
+        out: List[dict] = []
+        for scope, items in per_scope.items():
+            z = float(np.mean([x["z"] for x in items]))
             posterior = self.anchored_posteriors.setdefault(
                 scope, AnchoredPosterior(fb_window=int(self.cfg.fb_window),
                                          fb_prior=float(self.cfg.fb_prior)))
             upd = posterior.update(h, z, int(r))
-            out.append({"position": int(pos), "scope": scope[:12], "K": int(K),
-                        "subgroups": int(m), "delta": d, "z": float(z),
-                        "f": f_g, "f_open": f_o,
-                        "updated": int(upd.get("updated") or 0)})
+            item = dict(items[0])
+            item.update(z=z, positions=[x["position"] for x in items],
+                        updated=int(upd.get("updated") or 0))
+            out.append(item)
         return out
 
     def _intention_feedback(self, r: int, rows: Sequence[dict], sel: dict) -> dict:
@@ -1760,9 +1772,13 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 z = (min(1.0, float(delta_bar))
                      if (lift is not None and float(lift) > 0.0) else 0.0)
             if evaluable:
-                upd = self.anchored_posteriors[scope].update(h, z, int(r))
-            # Per-cut credit: the block above credits the whole round to one state.
-            per_cut = self._credit_positions(r, comparable, h, applied)
+                # Per-cut credit runs first: it is the finer partition of the same evidence.
+                # The round-level update is only the fallback for a round whose intention
+                # state is not among the edited positions, and never runs twice on one
+                # relation set in one round (the posterior rejects that).
+                per_cut = self._credit_positions(r, comparable, h, applied)
+                if not per_cut:
+                    upd = self.anchored_posteriors[scope].update(h, z, int(r))
         elif evaluable:
             upd = self.posterior.update(h, real["per_relation"], float(delta_bar), int(r))
         rec = {"round": int(r), "kind": (sel or {}).get("kind") or INTENTION_OFF,
@@ -2488,7 +2504,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         parent has measurable headroom at every round.
         """
         base = str(getattr(self.cfg, "parent_mode", "incumbent") or "incumbent")
-        if base != "stratified":
+        if base == "incumbent":
             return self._incumbent_actions()
         routes = [x for x in self.view.routes.values() if x.trace is not None]
         if len(routes) < 4:
@@ -2534,20 +2550,40 @@ class AgentProposalV2Runner(AgentProposalRunner):
         only by the relation block.  The prompt is encoded once per position and reused by
         its two slots, so the pair is byte-identical apart from ``guidance``.
         """
-        inc = self._round_parent or self._incumbent_actions()
-        if inc is None:
+        record = self._incumbent_actions()
+        if record is None:
             return {}, {}
-        actions, J, source = inc
+        learn = self._round_parent or record
+        mode = str(getattr(self.cfg, "parent_mode", "incumbent") or "incumbent")
+        # ``mixed`` keeps a share of the anchored slots on the record -- the only schedule a
+        # record can be beaten from -- and spends the rest on sampled parents, where an edit
+        # has headroom.  The two measured extremes are why both are needed: pure incumbent
+        # editing improved once in 657 tries, and pure stratified editing beat its parent
+        # 98 times in 501 but never touched the record, so no record could come out of it.
+        pairs = max(1, (len(slots) + 1) // 2)
+        n_record = pairs
+        if mode == "mixed" and learn[2] != record[2]:
+            frac = min(1.0, max(0.0, float(getattr(self.cfg, "parent_record_frac", 0.25))))
+            n_record = max(1, min(pairs, int(round(pairs * frac))))
+        elif mode == "stratified" and learn[2] != record[2]:
+            n_record = 0
+        plans = {"record": tuple(record), "learn": tuple(learn)}
         specs: Dict[int, dict] = {}
         channels: Dict[int, str] = {}
-        cache: Dict[int, tuple] = {}
+        cache: Dict[tuple, tuple] = {}
         for rank, slot in enumerate(slots):
-            pos = positions[min(rank // 2, len(positions) - 1)]
+            pair = min(rank // 2, len(positions) - 1)
+            pos = positions[pair]
+            key = "record" if pair < n_record else "learn"
+            actions, J, source = plans[key]
             # With the intention arm off there are no two channels to contrast, so every
             # anchored slot uses the same prompt and the round has a single unnamed group.
             channel = (GUIDED if rank % 2 == 0 else OPEN) if paired else GENERATE
-            index = int(pos.index)
-            if index not in cache:
+            # A position index is only meaningful on the schedule it was scored on; on a
+            # shorter parent it is clamped to the last firing rather than dropped.
+            index = min(int(pos.index), max(0, len(actions) - 1))
+            ck = (key, index)
+            if ck not in cache:
                 prefix = actions[:index]
                 state = advance(self.net, prefix, roller=self._roll())
                 # ``edit_window`` > 0 generates a short window and then keeps the
@@ -2576,9 +2612,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
                            "window": int(budget) if window else 0})
                 memory = (self.edits.render(exclude_position=index)
                           if self.meta_on else "")
-                cache[index] = (spec, self.encode_replay_anchor_prompts(
+                cache[ck] = (spec, self.encode_replay_anchor_prompts(
                     spec, evidence, guidance, memory))
-            spec, encoded = cache[index]
+            spec, encoded = cache[ck]
             open_pair, guided_pair = encoded
             ids, sha = (guided_pair if channel == GUIDED else open_pair)
             specs[int(slot)] = dict(spec, prompt_ids=list(ids), prompt_sha=sha)
@@ -3530,7 +3566,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
         t_cmp = time.time()
         rows.extend(self._replay_candidates(r, query))
         # Slots that produced nothing come back as whole-plan draws instead of evaporating.
-        self._reclaim_slots(r, rows, n, evidence, query)
+        # Only generation slots are reclaimable: the mode-choice vector has one entry per
+        # generate/compose slot, and a reclaimed index outside it has no recorded decision.
+        self._slot_note = {"lost_total": max(0, n - len(rows))}
+        self._reclaim_slots(r, rows, n_gen, evidence, query)
         t_rep = time.time()
         rows.sort(key=lambda x: int(x["slot"]))
         self.cost["plans"] += len(rows)
@@ -3753,7 +3792,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
         expected = int(n_slots)
         lost = max(0, expected - len(rows))
         if lost <= 0:
-            self._slot_note = {"lost": 0, "reclaimed": 0}
+            self._slot_note = dict(getattr(self, "_slot_note", {}) or {},
+                                   **{"lost": 0, "reclaimed": 0})
             return dict(self._slot_note)
         used = {int(x["slot"]) for x in rows}
         free = [s for s in range(expected) if s not in used][:lost]
@@ -3765,8 +3805,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                   ).hexdigest()[:8] for i in free}
         got = self._run_generate(r, [], free, evidence, query, digests, positions=[])
         rows.extend(got)
-        self._slot_note = {"lost": int(lost), "reclaimed": len(got),
-                           "reason": "channel returned fewer proposals than slots"}
+        self._slot_note = dict(getattr(self, "_slot_note", {}) or {},
+                               **{"lost": int(lost), "reclaimed": len(got),
+                                  "reason": "channel returned fewer proposals than slots"})
         return dict(self._slot_note)
 
     def _meta_update(self, r: int, rows: Sequence[dict], settled: dict) -> dict:
@@ -3921,14 +3962,17 @@ class AgentProposalV2Runner(AgentProposalRunner):
 
     def _commit_decision_v2(self, row: dict, r: int, mode_info: dict, query: dict) -> None:
         stage = (row.get("compose") or {})
+        choices = list(mode_info.get("choices") or [0] * self.n_slots)
+        slot = int(row["slot"])
+        choice = int(choices[slot]) if 0 <= slot < len(choices) else 0
         self.store.con.execute(
             "insert or replace into proposal_decision(draw_id, round_id, slot, mode, "
             "mode_prompt_sha, mode_options_json, mode_choice, mode_forced, pointer_json, "
             "segments_json, prompt_shas_json, training_protocol, group_id, thought_id, "
             "created) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (row["draw_id"], int(r), int(row["slot"]), row.get("mode", ""),
+            (row["draw_id"], int(r), slot, row.get("mode", ""),
              mode_info.get("prompt_sha", ""), json.dumps(mode_info.get("options") or []),
-             int(mode_info.get("choices", [0] * self.n_slots)[int(row["slot"])]),
+             choice,
              mode_info.get("forced_reason") or "",
              json.dumps(stage.get("stages") or [], default=str),
              json.dumps(stage.get("segments") or []),
