@@ -11,9 +11,10 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss  # noqa: E402,F401  (must precede torch)
-from rss.distill.schedule_grpo import build_plan_block, plan_block_step  # noqa: E402
+from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights  # noqa: E402
 from rss.evolve.sampling import Store  # noqa: E402
-from rss.evolve.system_training import SYSTEM_TOKENS, system_samples  # noqa: E402
+from rss.evolve.system_training import (SYSTEM_TOKENS, add_system_decision_credit,  # noqa: E402
+                                        system_samples)
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
 
 
@@ -24,8 +25,10 @@ def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
     for k, (start, stop) in enumerate(starts_and_stops):
         prompt = [3 + k]
         sha = runner.store.put_prompt("system", f"{draw_id}-{k}", len(prompt), prompt)
+        labels = plan[start:stop]
+        logq = float(runner.policy.score_schedule_tokens([prompt], [labels], requires_grad=False)[0])
         segments.append({
-            "prompt_sha": sha, "label_ids": plan[start:stop], "logq": 0.0,
+            "prompt_sha": sha, "label_ids": labels, "logq": logq,
             "start": start, "stop": stop, "marking": [start],
             "first_actions": [0, 2] if start == 0 else None,
         })
@@ -55,9 +58,10 @@ def main():
         plan = json.dumps(a["actual"])
         db.execute(
             "insert into draw (round_id, slot, draw_id, lane, training_protocol, exact, "
-            "replay_ok, rss_proposed, terminal, moved, inserted, J, plan_json, actual_json) "
-            "values (1,0,'self-parent','system',?,1,1,1,'completed',0,0,90,?,?)",
-            (SYSTEM_TOKENS, plan, plan),
+            "replay_ok, rss_proposed, terminal, moved, inserted, J, "
+            "plan_json, actual_json, witness_json) "
+            "values (1,0,'self-parent','system',?,1,1,1,'completed',0,0,90,?,?,?)",
+            (SYSTEM_TOKENS, plan, plan, json.dumps(a["witness"])),
         )
         masks = {}
         opening_a, opening_b, anchored = [
@@ -76,13 +80,71 @@ def main():
         stats = plan_block_step(policy, block, {}, 4, kl_coef=0, update_mode="pg")
         assert stats["updated"] and stats["units"] == 3, stats
 
+        c = fixture(runner, "changed", [0, 2, 3, 1, 1], 70.0,
+                    parent_id="self-parent", reference=90.0)
+        rival = fixture(runner, "rival", [0, 2, 0, 1, 1], 108.0,
+                        parent_id="self-parent", reference=90.0)
+        for draw in (c, rival):
+            draw["anchor"]["system"].update(
+                branch_group="same-exact-decision", branch_length=3,
+                branch_actions=draw["actual"][1:4], reference_draw="self-parent", reference_cut=1)
+        rival["anchor"]["system"]["segments"][0]["branch_blocks"] = [
+            {"prefix": [2], "actions": [3]}]
+        equal_endpoint = [row for d in (c, rival) for row in system_samples(runner, d, policy.version)]
+        assert add_system_decision_credit(equal_endpoint)["decision_credit"]["paired_states"] == 0
+
+        rival["witness"]["g"][3] = 5
+        anchored, alternative = [system_samples(runner, d, policy.version, masks) for d in (c, rival)]
+        assert alternative[0]["allowed"]([]) == [0, 1, 2, 3]
+        assert alternative[0]["allowed"]([2]) == [0, 1, 2]
+        assert alternative[0]["allowed"]([0]) == [0, 1, 2, 3]
+        phase = anchored + alternative
+        credit = add_system_decision_credit(phase)["decision_credit"]
+        assert credit["paired_states"] == 1 and credit["credited_proposals"] == 2
+        assert credit["credited_tokens"] == 4
+        assert phase[0]["decision_mask"] == [0.0, 1.0, 1.0]
+        assert phase[0]["decision_advantage"] == -phase[2]["decision_advantage"] > 0
+        paired = build_plan_block(phase, 100.0, group_key=lambda s: s["update_key"], variant="v2")
+        weights = system_pg_weights(paired.rows)
+        assert weights[0][0] == 0.0 and weights[2][0] == 0.0
+        expected = 0.5 * (paired.rows[0].advantage + phase[0]["decision_advantage"])
+        assert abs(weights[0].sum() + weights[1].sum() - expected) < 1e-12
+        assert weights[0][1] > weights[1][0] > 0
+        stats = plan_block_step(policy, paired, {}, 4, kl_coef=0, update_mode="pg")
+        assert stats["updated"] and stats["units"] == 2, stats
+
+        inherited = fixture(runner, "sampled-parent-window", [0, 2, 1, 3, 2], 108.0,
+                            parent_id="self-parent", reference=90.0)
+        inherited["anchor"]["system"].update(
+            branch_group="same-exact-decision", branch_length=3,
+            branch_actions=inherited["actual"][1:4], reference_draw="self-parent", reference_cut=1)
+        inherited["witness"]["g"][3] = 5
+        comparator = system_samples(runner, inherited, policy.version, masks)
+        assert len(comparator) == 1 and comparator[0]["draw_id"].endswith("#system-1")
+        test_rows = system_samples(runner, c, policy.version, masks) + comparator
+        only_winner = add_system_decision_credit(test_rows)["decision_credit"]
+        assert only_winner["paired_states"] == 1 and only_winner["credited_proposals"] == 1
+        assert "decision_advantage" not in comparator[0]
+
+        forced = deepcopy(rival)
+        forced["anchor"]["system"]["segments"][0]["branch_blocks"][0]["actions"] = [1, 2, 3]
+        forced_rows = system_samples(runner, forced, policy.version, masks)
+        assert forced_rows[0]["allowed"]([2]) == [0]
+        test_rows = system_samples(runner, c, policy.version, masks) + forced_rows
+        assert add_system_decision_credit(test_rows)["decision_credit"]["credited_tokens"] == 3
+        assert forced_rows[0]["decision_mask"] == [0.0, 0.0, 1.0]
+
+        invalid_reference = deepcopy(rival)
+        invalid_reference["parent_J"] = 91.0
+        assert system_samples(runner, invalid_reference, policy.version) == []
+
         tampered = deepcopy(a)
         tampered["anchor"]["system"]["segments"][1]["start"] = 3
         assert system_samples(runner, tampered, policy.version) == []
         c["anchor"]["parent_draw"] = "external"
         assert system_samples(runner, c, policy.version) == []
         assert system_samples(runner, a, "stale-version") == []
-    print("check_system_training OK: exact chunks share one schedule-level reward")
+    print("check_system_training OK: exact branch masks, verified references, and paired credit")
 
 
 if __name__ == "__main__":

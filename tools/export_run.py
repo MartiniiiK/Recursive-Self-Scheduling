@@ -58,10 +58,17 @@ def build(run: str) -> tuple[list[dict], dict]:
         edit = [d["J"] for d in mine if d["training_protocol"] == "anchor_suffix"]
         rec = [d["J"] for d in mine if d["lane"] == "recombine"]
         system = (metrics.get("system") or {})
+        credit = update.get("decision_credit") or {}
         rows.append({
             "round": rnd,
-            "fresh": system.get("fresh"),
+            "fresh": system.get("root_slots", system.get("fresh")),
             "repair": system.get("repair_slots"),
+            "opening_families": system.get("opening_families"),
+            "replay_groups": system.get("replay_groups"),
+            "distinct_branch_groups": system.get("distinct_branch_groups"),
+            "replayed_after_win": (system.get("replay_kinds") or {}).get("after_win"),
+            "decision_credit_proposals": credit.get("credited_proposals"),
+            "decision_credit_tokens": credit.get("credited_tokens"),
             "segments": system.get("segments"),
             "max_reused_prefix": system.get("max_reused_prefix"),
             "comparisons": system.get("comparisons"),
@@ -142,6 +149,14 @@ def build(run: str) -> tuple[list[dict], dict]:
             "record_cuts_early": sum(1 for _, c in rec_cuts
                                      if c is not None and c <= 8),
         })
+        if rows and rows[-1]["opening_families"] is not None:
+            summary["system"].update({
+                "opening_families": rows[-1]["opening_families"],
+                "replay_groups": sum(row["replay_groups"] or 0 for row in rows),
+                "distinct_branch_groups": sum(row["distinct_branch_groups"] or 0 for row in rows),
+                "decision_credit_proposals": sum(row["decision_credit_proposals"] or 0
+                                                 for row in rows if row["updated"]),
+            })
     con.close()
     return rows, summary
 
@@ -182,6 +197,12 @@ def main() -> int:
                      f"max reused prefix {system['prefix_reuse_max']} firings")
         lines.append(f"- opening archive: {system['openings']} retained, best "
                      f"{system['openings_best']}, worst {system['openings_worst']}")
+        if "opening_families" in system:
+            lines.append(f"- resource opening families: {system['opening_families']}; "
+                         f"{system['distinct_branch_groups']}/{system['replay_groups']} replay "
+                         f"groups completed multiple distinct branches; "
+                         f"{system['decision_credit_proposals']} proposals received local "
+                         "decision credit in accepted updates")
         lines.append(f"- evidence: {system['comparisons']} comparisons, "
                      f"{system['comparison_wins']} won, "
                      f"{system['comparison_losses']} lost")

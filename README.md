@@ -64,13 +64,19 @@ SQLite store, so every number it prints traces back to a committed row.
 
 Set the simulator and model paths on the server. `evolve` starts from the base
 model with a fresh LoRA and an empty experience archive. At least half of
-every round starts at the initial marking. Other slots can retain an early
-prefix from a distinct self-generated opening and reconstruct the remainder.
-Qwen observes the structure and current resource state, generates several
-firings, then sees the updated state before generating the next segment.
-The outcome of the entire strictly replayed schedule is shared by the sampled
-segments and updates the opening archive, experiential evidence and LoRA.
-During search the only schedule references are the run's own verified records.
+every round starts at the initial marking. The remaining slots are assigned in
+groups of two or three to timed states reached by this run's verified prefixes.
+Each group samples distinct short decisions when available and continues each
+branch with the same Qwen policy. Qwen observes the updated clock, queues and
+resource state as it generates. Exact execution checks the whole schedule.
+
+Online replay supplies the exact starting state, its best prior verified
+continuation, and decision evidence matched to the current state. The archive
+keeps several early resource occupancy orders, with priority for revisiting
+successful decisions and the states they reached. Full makespan scores the
+complete sampled schedule. Verified sibling comparisons give the changed
+decisions additional on-policy credit. Inherited firings contribute to the
+replay reference. Gradients apply to the new samples.
 
 ```bash
 export RSS_PN_ROOT=/path/to/PN_SPIRAL
@@ -80,7 +86,7 @@ python -m rss --search-policy evolve --instance Huang2012Fig1Revised_4444 --inde
     --model "$RSS_MODEL" \
     --rounds 48 --slots 16 --seed 1 --update-every 1 \
     --sample-batch 4 --micro-batch 4 --checkpoint-every 8 --save-final-adapter \
-    --out runs/huang_evolve_s1
+    --out runs/huang_evolve_branches_s1
 ```
 
 Each checkpoint contains the committed database and the training state for that
@@ -88,17 +94,19 @@ round. Resume in a new output directory. The checkpoint supplies the model and
 search configuration, and `--rounds` sets the final round number.
 
 ```bash
-python -m rss --resume-from runs/huang_evolve_s1/checkpoints/round-0008 \
-    --rounds 48 --save-final-adapter --out runs/huang_evolve_s1_continued
+python -m rss --resume-from runs/huang_evolve_branches_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang_evolve_branches_s1_continued
 ```
 
 For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
 `report.md`, and `best_trace.json` when the run produced a verified schedule.
 Keep `final_adapter.pt` to reuse the learned policy.
-The `draw` table retains the inherited prefix, each sampled segment's prompt
-and mask, and the final action sequence and makespan. The `round` table records
-the initial-state and early-reconstruction budgets separately. Compare LPT,
-DQN or other baselines after the run using the verified final makespan.
+The `draw` table retains the inherited prefix, reference witness, sampled
+branch, segment prompts and masks, and final action sequence and makespan.
+The `round` table records the initial-state budget, replayed states, verified
+distinct branches and decision credit. Compare LPT, DQN or other baselines
+after the run using the verified final makespan.
+The standalone `--replay tree` splice channel is available in legacy runs.
 Earlier experiments use `--search-policy dispatch` or `--search-policy legacy`.
 
 ## Check

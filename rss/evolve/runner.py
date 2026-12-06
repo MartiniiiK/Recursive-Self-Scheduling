@@ -65,7 +65,7 @@ from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
-from rss.evolve.system_training import system_samples
+from rss.evolve.system_training import add_system_decision_credit, system_samples
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
 from rss.intention.intention import (AnchoredPosterior, Candidate, Posterior, Relation, RelationSet,
@@ -3601,9 +3601,15 @@ class AgentProposalV2Runner(AgentProposalRunner):
         n_replay = int(budget["replay"])
         n_gen = max(1, n - n_compose - n_replay)
         system_targets = {}
-        if self._system is not None:
-            early = self._system.targets(r, n_gen // 2, before)
-            system_targets = dict(zip(range(n_gen - len(early), n_gen), early))
+        repair_budget = n_gen // 2
+        if self._system is not None and repair_budget >= 2:
+            targets = self._system.targets(r, (repair_budget + 2) // 3, before)
+            assigned = []
+            for i, target in enumerate(targets):
+                reserved = 2 * (len(targets) - i - 1)
+                siblings = min(3, repair_budget - len(assigned) - reserved)
+                assigned.extend([target] * siblings)
+            system_targets = dict(zip(range(n_gen - len(assigned), n_gen), assigned))
         dispatch_targets = []
         if self._dispatch is not None:
             limit = max(0, n_gen - max(2, n_gen // 4))
@@ -3674,7 +3680,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                    for i in gen_slots}
         if self._system is not None:
             rows = sample_system_rollouts(self, r, list(range(n_gen)), system_targets,
-                                          behaviour_version, context=self._system.context(r))
+                                          behaviour_version, context=self._system.context)
         else:
             rows = self._run_generate(r, anchor_slots, free_slots, evidence, query,
                                       digests, positions=self._picked_positions,
@@ -3738,10 +3744,23 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self._system is not None:
             roots = [row for row in rows if row["system"]["root"]]
             repairs = [row for row in rows if not row["system"]["root"]]
+            verified_branches = {}
+            for row in repairs:
+                info = row["system"]
+                if row["rss_proposed"] and info["branch_actions"]:
+                    verified_branches.setdefault(info["branch_group"], set()).add(
+                        tuple(info["branch_actions"]))
+            selected = {target.state_key: target for target in system_targets.values()}
             metrics["system"] = dict(self._system.observe(r, rows, before),
                                      experience_through=r - 1,
                                      policy_version=behaviour_version,
                                      root_slots=len(roots), repair_slots=len(repairs),
+                                     replay_groups=len(selected),
+                                     replay_kinds=dict(Counter(t.replay_kind
+                                                               for t in selected.values())),
+                                     distinct_branch_groups=sum(
+                                         len(paths) >= 2 for paths in verified_branches.values()),
+                                     verified_distinct_branches=sum(map(len, verified_branches.values())),
                                      root_best=min((x["J"] for x in roots if x["rss_proposed"]),
                                                    default=None),
                                      repair_best=min((x["J"] for x in repairs
@@ -4298,6 +4317,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if "system" in m:
             system = m["system"]
             intent = (f"｜ 初态 {system['root_slots']} 条 / 早段 {system['repair_slots']} 条，"
+                      f"同态异分叉 {system['distinct_branch_groups']}/{system['replay_groups']} 组，"
                       f"状态续写 {system['segments']} 段，"
                       f"最长复用前缀 {system['max_reused_prefix']} 步")
         thought = ""
@@ -4528,6 +4548,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                            else m.get("token_mask")),
                             "update_key": key}
                            for m in members if m.get("label_ids"))
+        focus_stats = (add_system_decision_credit(system_rows)
+                       if system_rows and self.cfg.update_mode == "pg" else {})
         samples.extend(dispatch_choices.values())
         samples.extend(system_rows)
         samples.extend(self._recombine_samples(gen))
@@ -4562,7 +4584,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  "positives": int(positives),
                  "with_parent": sum(1 for s in samples if s.get("parent_J") is not None),
                  "masked_tokens": sum(sum(1 for w in (s.get("token_mask") or []) if w == 0)
-                                      for s in samples)}
+                                      for s in samples),
+                 **focus_stats}
         if not samples:
             stats.update(updated=False, samples=0,
                          reason="no exact training draw with a parent or peer comparison")
@@ -4627,6 +4650,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "system_proposals", "system_segments",
                                           "recombine_rows", "recombine_samples",
                                           "positives")})
+        out.update(focus_stats)
         out["policy_version_after"] = self.policy.version
         out["next_block_first_version"] = (self.policy.version if r < int(self.cfg.rounds)
                                            else "none (last block of this run)")

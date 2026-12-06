@@ -1126,14 +1126,22 @@ def write_agent_report_v2(runner) -> None:
         history = [(row["metrics"] or {}).get("system") or {} for row in rounds]
         latest = history[-1] if history else {}
         updates = [row.get("update") or {} for row in rounds]
+        credit = [u.get("decision_credit") or {} for u in updates if u.get("updated")]
         L.append("- 搜索模式：`evolve`，从基础策略启动，以 Petri 网状态反馈生成自有排程。")
         L.append(f"- 初态提案 {sum(row.get('root_slots', 0) for row in history)} 条，"
                  f"早段重构 {sum(row.get('repair_slots', 0) for row in history)} 条，"
                  f"策略生成段 {sum(row.get('segments', 0) for row in history)} 段。")
-        L.append(f"- 档案保留 {latest.get('openings', 0)} 种早段资源顺序，"
-                 f"累计 {latest.get('comparisons', 0)} 条同态异动作比较。")
+        L.append(f"- 档案保留 {latest.get('openings', 0)} 条开局轨迹，"
+                 f"覆盖 {latest.get('opening_families', 'NA')} 类资源占用顺序，"
+                 f"累计 {latest.get('comparisons', 0)} 条同态比较。")
+        L.append(f"- 自产赋时状态复放 {sum(row.get('replay_groups', 0) for row in history)} 组，"
+                 f"其中 {sum(row.get('distinct_branch_groups', 0) for row in history)} "
+                 f"组得到不同且精确完工的分叉。")
         L.append(f"- 接受的系统策略更新 "
                  f"{sum(bool(row.get('updated') and row.get('system_proposals')) for row in updates)} 次。")
+        L.append(f"- 已接受更新的局部改序信用覆盖 "
+                 f"{sum(c.get('credited_proposals', 0) for c in credit)} 条提案、"
+                 f"{sum(c.get('credited_tokens', 0) for c in credit)} 个变迁。")
     elif dispatch:
         history = [(row["metrics"] or {}).get("dispatch") or {} for row in rounds]
         latest = history[-1] if history else {}
@@ -1326,13 +1334,14 @@ def write_agent_report_v2(runner) -> None:
                  "而不是跨周期换序")
     L.append("")
     if system:
-        L.append("| 轮 | 初态/早段 | 初态最优 | 早段最优 | 开局数 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
-        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|")
+        L.append("| 轮 | 初态/早段 | 初态最优 | 早段最优 | 开局类别 | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for row, s in zip(rounds, history):
             u = row.get("update") or {}
             L.append(f"| {row['round']} | {s.get('root_slots', 0)}/{s.get('repair_slots', 0)} | "
                      f"{_fmt(s.get('root_best'))} | {_fmt(s.get('repair_best'))} | "
-                     f"{s.get('openings', 0)} | "
+                     f"{s.get('opening_families', 'NA')} | "
+                     f"{s.get('distinct_branch_groups', 0)}/{s.get('replay_groups', 0)} | "
                      f"{s.get('max_reused_prefix', 0)} | {_fmt(row['incumbent_after'])} | "
                      f"{u.get('system_proposals', 0)}/{u.get('system_segments', 0)} |")
     elif dispatch:

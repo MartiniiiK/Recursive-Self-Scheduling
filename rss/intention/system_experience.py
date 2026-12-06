@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import math
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -18,13 +19,19 @@ from rss.intention.dispatch_experience import dispatch_state_key
 _EPS = 1e-9
 _OPENINGS = 24
 _EXPLORATORY_OPENINGS = 8
-_EVIDENCE_PER_ROUTE = 4
+_FAMILY_MEMBERS = 4
+_FOCUS_STATES = 32
 
 _SCHEMA = """
 create table if not exists system_opening(
     opening text primary key, draw_id text not null, round_id integer not null,
     J real not null, opening_bound real not null, actions_json text not null,
-    cuts_json text not null
+    cuts_json text not null, family text
+);
+create table if not exists system_state_witness(
+    state_key text not null, action integer not null, remaining real not null,
+    draw_id text not null, cut integer not null,
+    primary key(state_key, action)
 );
 create table if not exists system_state_action(
     state_key text not null, action integer not null, remaining real not null,
@@ -34,7 +41,7 @@ create table if not exists system_evidence(
     draw_id text not null, cut integer not null, round_id integer not null,
     state_key text not null, pattern text not null, action integer not null,
     alternate integer not null, alternate_draw text not null,
-    gain real not null, relative_gain real not null,
+    gain real not null, relative_gain real not null, paired integer not null default 0,
     primary key(draw_id, cut)
 );
 create index if not exists system_evidence_pattern on system_evidence(pattern, state_key);
@@ -44,6 +51,11 @@ create table if not exists system_outcome(
     global_gain real, exact integer not null, opening text
 );
 create index if not exists system_outcome_state on system_outcome(state_key);
+create table if not exists system_focus(
+    state_key text primary key, draw_id text not null, round_id integer not null,
+    family text not null, J real not null, actions_json text not null,
+    cut_json text not null, gain real not null, record integer not null, following integer not null
+);
 """
 
 
@@ -58,6 +70,10 @@ class SystemTarget:
     evidence: str
     state_key: str
     actions: tuple[int, ...]
+    reference_draw: str | None = None
+    reference_cut: int | None = None
+    family: str = ""
+    replay_kind: str = "archive"
 
 
 @dataclass(frozen=True)
@@ -68,6 +84,34 @@ class _Decision:
     clock: float
     bound: float
     rivals: dict[int, str]
+
+    def values(self):
+        return self.cut, self.state, self.action, self.clock, self.bound, self.rivals
+
+
+@dataclass
+class _Schedule:
+    draw: str
+    j: float
+    actions: list[int]
+    opening: str
+    family: str
+    bound: float
+    start: int
+    visits: list[tuple[str, int, float, int]]
+    decisions: list[_Decision]
+    terminal_state: str
+    group: str | None = None
+    branch_length: int = 1
+    local_gain: float = 0.0
+    global_gain: float = 0.0
+
+    def outcome_at_branch_end(self):
+        end = self.start + self.branch_length
+        if end >= len(self.visits):
+            return self.terminal_state, self.j
+        key, _, remaining, _ = self.visits[end]
+        return key, self.j - remaining
 
 
 def _batches(values):
@@ -81,9 +125,12 @@ def _signed(value):
 
 
 def _reversed_pattern(pattern):
-    phase, roles, shared, ready, other_ready, wait, downstream = json.loads(pattern)
-    return json.dumps([phase, roles[2:] + roles[:2], shared, other_ready, ready,
-                       -wait, -downstream], separators=(",", ":"))
+    first, other, phase, shared, ready, other_ready, wait, queues = json.loads(pattern[3:])
+    return "op:" + _encode([other, first, phase, shared, other_ready, ready, -wait, queues[::-1]])
+
+
+def _encode(value):
+    return json.dumps(value, separators=(",", ":"))
 
 
 class SystemExperience:
@@ -91,20 +138,21 @@ class SystemExperience:
 
     def __init__(self, store, net, roller):
         self.con = store.con
+        self.replay = {}
         self.net = net
         self.initial_residual = np.asarray(roller.R0, dtype=float).ravel()
         self.shape = np.asarray(roller.R0).shape
         self.tail = tail_time(net)
         self.takes = resource_inputs(net)
+        self.initial_level = net.phi(net.start)
         self.releases = {t: tuple(int(p) for p in net.resource_places if net.plus[p, t] > 0)
                          for t in range(net.n_t)}
         self.timed_inputs = {
             t: np.flatnonzero((net.minus[:, t] > 0) & (net.op_time > 0))
             for t in range(net.n_t)
         }
-        self.job_tail = {
-            t: max((float(self.tail[p]) for p in net.job_places if net.plus[p, t] > 0),
-                   default=0.0)
+        self.job_input = {
+            t: tuple(p for p in net.job_places if net.minus[p, t] > 0)
             for t in range(net.n_t)
         }
         self.opening_depth = max(2, (net.H + 2) // 3)
@@ -112,11 +160,51 @@ class SystemExperience:
         for statement in _SCHEMA.strip().split(";"):
             if statement.strip():
                 self.con.execute(statement)
+        if not self._has_column("system_evidence", "paired"):
+            self.con.execute("alter table system_evidence add column paired integer not null default 0")
+        if not self._has_column("system_opening", "family"):
+            self.con.execute("alter table system_opening add column family text")
+        if self.con.execute("select 1 from system_outcome where exact=1 limit 1").fetchone() and (
+            not self.con.execute("select 1 from system_state_witness limit 1").fetchone()
+            or self.con.execute("select 1 from system_opening where family is null limit 1").fetchone()
+        ):
+            self._restore_witnesses()
 
-    def _opening(self, actions):
-        seq = [t for t in actions[:self.opening_depth] if self.takes[t]]
-        data = seq or list(actions[:self.opening_depth])
-        return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
+    def _has_column(self, table, name):
+        return any(column[1] == name for column in self.con.execute(f"pragma table_info({table})"))
+
+    def _restore_witnesses(self):
+        """Rebuild exact references and resource families when resuming a previous ledger."""
+        self.con.execute("delete from system_opening")
+        sources = self.con.execute(
+            "select o.draw_id, o.round_id, o.J, d.actual_json, d.witness_json "
+            "from system_outcome o join draw d on d.draw_id=o.draw_id "
+            "where o.exact=1 and d.witness_json is not null order by o.round_id, d.slot")
+        for draw, round_id, j, actions_json, witness_json in sources:
+            actions = json.loads(actions_json)
+            witness = SimpleNamespace(**json.loads(witness_json))
+            schedule = self._measure(draw, witness, actions, j, start=0)
+            self._store_visits(schedule)
+            self._store_opening(schedule, round_id)
+        self._limit_archive()
+
+    def _opening(self, actions, clocks):
+        # Group simultaneous acquisitions on each machine. Changes in interleaving
+        # across independent machines must not buy extra representatives.
+        orders = {p: [] for p in self.net.resource_places}
+        for cut, (t, clock) in enumerate(zip(actions, clocks)):
+            for p in self.takes[t]:
+                groups = orders[p]
+                if not groups or groups[-1][0] != clock:
+                    groups.append((clock, cut, []))
+                groups[-1][2].append(t)
+        early = [[p, [sorted(ts) for _, cut, ts in groups if cut < self.opening_depth]]
+                 for p, groups in orders.items()]
+        family = [[p, [sorted(ts) for _, _, ts in groups[:2]]] for p, groups in orders.items()]
+        if not orders:
+            early = actions[:self.opening_depth]
+            family = actions[:min(4, self.opening_depth)]
+        return hashlib.sha256(_encode([early, family]).encode()).hexdigest(), _encode(family)
 
     def _wait(self, action, marking, clocks):
         # The physical simulator advances to the largest residual of the
@@ -126,17 +214,32 @@ class SystemExperience:
         tracked = (0 <= slots) & (slots < self.shape[1])
         return float(np.max(clocks[places[tracked], slots[tracked]], initial=0.0))
 
-    def _pattern(self, first, other, wait_first, wait_other, shared, cut):
+    def _pattern(self, first, other, wait_first, wait_other, shared, cut, marking):
         phase = min(3, 4 * cut // max(self.net.H, 1))
-        roles = [self.takes[first], self.releases[first], self.takes[other], self.releases[other]]
-        return json.dumps([phase, roles, shared, wait_first <= _EPS, wait_other <= _EPS,
-                           _signed(wait_first - wait_other),
-                           _signed(self.job_tail[first] - self.job_tail[other])],
-                          separators=(",", ":"))
+        queues = [min(2, sum(int(marking[p]) for p in self.job_input[t])) for t in (first, other)]
+        return "op:" + _encode([first, other, phase, shared, wait_first <= _EPS,
+                                 wait_other <= _EPS, _signed(wait_first - wait_other), queues])
 
-    def _decisions(self, witness, actions, j):
+    def _rivals(self, chosen, marking, clocks, legal, cut):
+        wait = self._wait(chosen, marking, clocks)
+        rivals = {}
+        for other in legal:
+            if other == chosen:
+                continue
+            shared = tuple(p for p in self.takes[chosen] if p in self.takes[other]
+                           and self.net.minus[p, chosen] + self.net.minus[p, other] > marking[p])
+            uses_resource = (self.takes[chosen] or self.releases[chosen]
+                             or self.takes[other] or self.releases[other])
+            alternative = self._wait(other, marking, clocks)
+            if shared or (uses_resource and abs(wait - alternative) > _EPS):
+                rivals[other] = self._pattern(chosen, other, wait, alternative, shared, cut, marking)
+        return rivals
+
+    def _measure(self, draw, witness, actions, j, start):
+        opening, family = self._opening(actions, witness.g)
         opening_bound = j
         decisions = []
+        visits = []
         for cut, chosen in enumerate(actions):
             if not cut:
                 marking, residual, clock = self.net.start, self.initial_residual, 0.0
@@ -146,31 +249,21 @@ class SystemExperience:
                 clock = float(witness.g[cut - 1])
             marking = np.asarray(marking, dtype=np.int64)
             clocks = np.asarray(residual, dtype=float).reshape(self.shape)
+            state = dispatch_state_key(marking, clocks.ravel())
+            visits.append((state, chosen, j - clock, cut))
             if cut == self.opening_depth:
                 opening_bound = _finish_bound(self.net, marking, clocks, self.tail, clock, j)
-            legal = np.flatnonzero(self.net.enabled(marking))
+            legal = tuple(map(int, np.flatnonzero(self.net.enabled(marking))))
             if len(legal) < 2:
                 continue
-            wait = self._wait(chosen, marking, clocks)
-            rivals = {}
-            for other in map(int, legal):
-                if other == chosen:
-                    continue
-                shared = tuple(p for p in self.takes[chosen] if p in self.takes[other]
-                               and self.net.minus[p, chosen] + self.net.minus[p, other]
-                               > marking[p])
-                if not shared and not (self.takes[chosen] or self.releases[chosen]
-                                       or self.takes[other] or self.releases[other]):
-                    continue
-                alternative = self._wait(other, marking, clocks)
-                if not shared and abs(wait - alternative) <= _EPS:
-                    continue
-                rivals[other] = self._pattern(chosen, other, wait, alternative, shared, cut)
+            phase_step = max(0, self.net.phi(marking) - self.initial_level)
+            rivals = self._rivals(chosen, marking, clocks, legal, phase_step)
             if rivals:
-                state = dispatch_state_key(marking, clocks.ravel())
                 bound = _finish_bound(self.net, marking, clocks, self.tail, clock, j)
                 decisions.append(_Decision(cut, state, chosen, clock, bound, rivals))
-        return opening_bound, decisions
+        terminal_state = dispatch_state_key(witness.states[-1], witness.rs[-1])
+        return _Schedule(draw, j, actions, opening, family, opening_bound, start, visits,
+                         decisions, terminal_state)
 
     def _history(self, states):
         history = defaultdict(dict)
@@ -182,198 +275,378 @@ class SystemExperience:
                 history[key][action] = (remaining, draw, count)
         return history
 
-    def _support(self, patterns):
+    def _witnesses(self, states):
+        witnesses = defaultdict(dict)
+        for batch in _batches(states):
+            params = ",".join("?" for _ in batch)
+            sql = ("select state_key, action, remaining, draw_id, cut from system_state_witness "
+                   f"where state_key in ({params})")
+            for key, action, remaining, draw, cut in self.con.execute(sql, batch):
+                witnesses[key][action] = (remaining, draw, cut)
+        return witnesses
+
+    def _replay_window(self, draw, cut):
+        if draw not in self.replay:
+            row = self.con.execute("select actual_json from draw where draw_id=?", (draw,)).fetchone()
+            if not row or not row[0]:
+                return ""
+            self.replay[draw] = json.loads(row[0])
+        actions = " ".join(f"T{t}" for t in self.replay[draw][cut:cut + 4])
+        return f" Verified short continuation: {actions}." if actions else ""
+
+    def _support(self, patterns, round_id):
         """Give each exact state one vote before aggregating structural matches."""
         scores = defaultdict(dict)
         for batch in _batches(patterns):
             params = ",".join("?" for _ in batch)
-            sql = ("select pattern, state_key, avg(relative_gain), count(*) "
-                   f"from system_evidence where pattern in ({params}) group by pattern, state_key")
-            for pattern, state, gain, count in self.con.execute(sql, batch):
-                scores[pattern][state] = (gain, count)
+            sql = ("select pattern, state_key, avg(relative_gain), "
+                   "avg(case when paired=1 then relative_gain end) "
+                   f"from system_evidence where round_id<? and pattern in ({params}) "
+                   "group by pattern, state_key")
+            for pattern, state, gain, paired_gain in self.con.execute(sql, (round_id, *batch)):
+                scores[pattern][state] = paired_gain if paired_gain is not None else gain
         return scores
 
     def targets(self, round_id, limit, incumbent) -> list[SystemTarget]:
         """Allocate broad early repairs across distinct resource-order openings."""
         if limit <= 0:
             return []
-        rows = self.con.execute(
-            "select opening, draw_id, J, actions_json, cuts_json from system_opening "
-            "where round_id < ? order by J, draw_id", (round_id,))
         candidates = []
-        for opening, draw, j, actions, cuts in rows:
+        archive = self.con.execute(
+            "select family, draw_id, J, actions_json, cuts_json from system_opening "
+            "where round_id < ? order by J, draw_id", (round_id,))
+        for family, draw, j, actions, cuts in archive:
             path = tuple(json.loads(actions))
-            for pos, state, chosen, clock, bound, rivals in json.loads(cuts):
-                if incumbent is not None and bound >= incumbent - _EPS:
-                    continue
-                candidates.append((opening, draw, j, path, pos, state, chosen, clock, bound,
-                                   {int(a): _reversed_pattern(k) for a, k in rivals.items()}))
-        history = self._history(item[5] for item in candidates)
-        prior = self._support(pattern for item in candidates for pattern in item[9].values())
+            candidates.extend((family, draw, j, path, cut, "archive", 0.0)
+                              for cut in json.loads(cuts))
+        focus = self.con.execute(
+            "select f.family, f.draw_id, f.J, f.actions_json, f.cut_json, f.gain, f.record, f.following, "
+            "f.round_id, "
+            "coalesce((select max(o.round_id) from system_outcome o "
+            "          where o.state_key=f.state_key and o.round_id<?),0) "
+            "from system_focus f where f.round_id<? and f.round_id>=?", (round_id, round_id, round_id - 8))
+        for family, draw, j, actions, cut, gain, record, following, won_round, last_try in focus:
+            if last_try > won_round and last_try >= round_id - 1:
+                continue
+            kind = "after_win" if following else "winning_state"
+            priority = (0.12 + 2 * gain + 0.15 * record) * (0.85 if following else 1.0)
+            candidates.append((family, draw, j, tuple(json.loads(actions)), json.loads(cut),
+                               kind, priority))
+
+        candidates = [(*c[:4], _Decision(*c[4][:5], {int(a): p for a, p in c[4][5].items()}), *c[5:])
+                      for c in candidates if incumbent is None or c[4][4] < incumbent - _EPS]
+        history = self._history(d.state for _, _, _, _, d, _, _ in candidates)
+        witnesses = self._witnesses(d.state for _, _, _, _, d, _, _ in candidates)
+        patterns = {pattern for _, _, _, _, d, _, _ in candidates for pattern in d.rivals.values()}
+        prior = self._support(patterns | {_reversed_pattern(p) for p in patterns}, round_id)
         ranked = []
-        for opening, draw, j, path, pos, state, chosen, clock, bound, rivals in candidates:
-            observed = history[state]
+        for family, draw, j, path, d, kind, priority in candidates:
+            rivals = {a: _reversed_pattern(pattern) for a, pattern in d.rivals.items()}
+            observed = history[d.state]
             attempts = {a: observed.get(a, (None, None, 0))[2] for a in rivals}
             support = {}
             for a, pattern in rivals.items():
-                transferable = [gain for key, (gain, _) in prior[pattern].items() if key != state]
+                transferable = self._transfer(prior, pattern, _reversed_pattern(pattern), d.state)
                 support[a] = sum(transferable) / (len(transferable) + 3)
-            reference = clock + min((remaining for remaining, _, _ in observed.values()),
-                                    default=j - clock)
-            actions = sorted(rivals, key=lambda a: (attempts[a], -support[a], a))
-            evidence = [f"Historical firing T{chosen} at this exact state. "
-                        f"Best observed completion from here: {reference:g}."]
-            for a in actions[:4]:
-                count = sum(n for key, (_, n) in prior[rivals[a]].items() if key != state)
-                if count:
-                    evidence.append(f"T{a}: {count} different-action comparisons in other "
-                                    f"matching states, relative gain score {support[a]:+.3f}.")
+            remaining, reference_draw, reference_cut = min(
+                [(j - d.clock, draw, d.cut), *witnesses[d.state].values()])
+            reference = d.clock + remaining
+            actions = sorted(rivals, key=lambda a: (attempts[a] != 0, -support[a], attempts[a], a))
+            if len(actions) < 2:
+                legal_recorded = set(witnesses[d.state]) - {d.action, *actions}
+                actions.extend(sorted(legal_recorded)[:1])
+            evidence = (f"Historical firing T{d.action} at this state. "
+                        f"Best verified completion from here: {reference:g}."
+                        + self._replay_window(reference_draw, reference_cut))
             scale = max(1.0, float(incumbent if incumbent is not None else j))
-            potential = max(0.0, scale - bound) / scale
-            # Preserving an old opening is cheap; a competitive early bound plus
-            # actual untried choices makes the scarce repair slots useful.
+            potential = max(0.0, scale - d.bound) / scale
             novelty = sum(n == 0 for n in attempts.values())
-            score = (potential + 0.4 * max(support.values()) - 0.25 * pos / len(path)
-                     - 0.06 * min(8, sum(attempts.values()))
-                     - 0.15 * max(0.0, reference - scale) / scale)
-            target = SystemTarget(path[:pos], draw, reference, chosen, clock, bound,
-                                  "\n".join(evidence), state, tuple(actions + [chosen]))
-            ranked.append((opening, target, novelty, score))
+            score = (potential + 0.4 * max(support.values()) - 0.18 * d.cut / len(path)
+                     - 0.035 * min(8, sum(attempts.values()))
+                     - 0.32 * max(0.0, reference - scale) / scale + priority)
+            target = SystemTarget(path[:d.cut], draw, reference, d.action, d.clock, d.bound,
+                                  evidence, d.state, tuple(actions + [d.action]), reference_draw,
+                                  reference_cut, family, kind)
+            ranked.append((target, novelty, score, priority))
 
-        picked, opened, states = [], set(), set()
+        picked, families, states = [], set(), set()
         while ranked and len(picked) < limit:
-            available = [r for r in ranked if r[1].state_key not in states]
+            available = [entry for entry in ranked if entry[0].state_key not in states]
             if not available:
                 break
-            diverse = [r for r in available if r[0] not in opened] or available
-            if (round_id + len(picked)) % 3 == 0:
-                key = lambda item: (-item[2], -item[3], item[1].state_key)
+            diverse = [entry for entry in available if entry[0].family not in families] or available
+            recall = [entry for entry in diverse if entry[3] > 0]
+            if recall and not picked:
+                # Revisit both sides of discoveries over successive rounds.
+                kind = "after_win" if round_id % 2 else "winning_state"
+                preferred = [entry for entry in recall if entry[0].replay_kind == kind] or recall
+                selected = min(preferred, key=lambda e: (-e[3], -e[2], e[0].state_key))
+            elif (round_id + len(picked)) % 3 == 0:
+                selected = min(diverse, key=lambda e: (-e[1], -e[2], e[0].state_key))
             else:
-                key = lambda item: (-item[3], -item[2], item[1].state_key)
-            opening, target, _, _ = min(diverse, key=key)
+                selected = min(diverse, key=lambda e: (-e[2], -e[1], e[0].state_key))
+            target = selected[0]
             picked.append(target)
             states.add(target.state_key)
-            opened.add(opening)
+            families.add(target.family)
         return picked
 
-    def context(self, round_id) -> str:
-        rows = self.con.execute(
-            "select pattern, count(*), avg(relative_gain) from system_evidence "
-            "where round_id < ? group by pattern having count(*) >= 2 "
-            "order by abs(avg(relative_gain)) * count(*) / (count(*) + 3.0) desc, pattern limit 3",
-            (round_id,))
+    @staticmethod
+    def _transfer(prior, pattern, reverse, state_key):
+        outcomes = defaultdict(list)
+        for oriented, sign in ((pattern, 1), (reverse, -1)):
+            for key, gain in prior[oriented].items():
+                if key != state_key:
+                    outcomes[key].append(sign * gain)
+        return [sum(gains) / len(gains) for gains in outcomes.values()]
+
+    def context(self, round_id, state=None) -> str:
+        if state is None:
+            return ""
+        marking = np.asarray(state.marking, dtype=np.int64)
+        clocks = np.asarray(state.residual, dtype=float).reshape(self.shape)
+        legal = tuple(map(int, np.flatnonzero(self.net.enabled(marking))))
+        if len(legal) < 2:
+            return ""
+        state_key = dispatch_state_key(marking, clocks.ravel())
+        observed = self._witnesses((state_key,))[state_key]
         facts = []
-        for pattern, count, relative_gain in rows:
-            phase, roles, shared, ready, other_ready, _, _ = json.loads(pattern)
-            candidate_takes, candidate_releases, rival_takes, rival_releases = roles
-            fmt = lambda places: "/".join(f"p{x}" for x in places) or "-"
-            facts.append(f"At phase {phase + 1}/4, next firing takes/releases "
-                         f"{fmt(candidate_takes)}/{fmt(candidate_releases)} "
-                         f"vs {fmt(rival_takes)}/{fmt(rival_releases)} "
-                         f"(ready {ready}/{other_ready}, shared {fmt(shared)}): "
-                         f"observed mean relative gain {relative_gain:+.3f} in {count} "
-                         "same-state action comparisons.")
+        ranked = sorted((remaining, t) for t, (remaining, _, _) in observed.items() if t in legal)
+        if ranked:
+            completions = ", ".join(f"T{t} → {state.clock + remaining:g}" for remaining, t in ranked[:4])
+            _, best = ranked[0]
+            _, draw, start = observed[best]
+            facts.append(f"Same timed state, best verified completion by first firing: {completions}."
+                         + self._replay_window(draw, start))
+
+        # A repair is matched by the actual named operations, phase, readiness,
+        # shared capacity and queue sizes. Both orientations refer to the same choice.
+        cut = max(0, self.net.phi(marking) - self.initial_level)
+        patterns = {}
+        for t in legal:
+            for other, pattern in self._rivals(t, marking, clocks, legal, cut).items():
+                if t < other:
+                    patterns[t, other] = pattern
+        reverse = {pair: _reversed_pattern(pattern) for pair, pattern in patterns.items()}
+        prior = self._support(set(patterns.values()) | set(reverse.values()), round_id)
+        examples = []
+        for (t, other), pattern in patterns.items():
+            outcomes = self._transfer(prior, pattern, reverse[t, other], state_key)
+            count = len(outcomes)
+            if count >= 2:
+                gain = sum(outcomes) / count
+                examples.append((abs(gain) * count / (count + 3), t, other, count, gain))
+        for _, t, other, count, gain in sorted(examples, reverse=True)[:2]:
+            facts.append(f"T{t} versus T{other} in {count} other comparable timed states: "
+                         f"observed mean remaining-time gain {gain:+.1%} for T{t}.")
         return "\n".join(facts)
 
     def observe(self, round_id, rows, incumbent) -> dict:
-        """Commit factual differences from exact self-generated schedules only."""
+        """Store verified completions and only credit newly generated decisions."""
         completed = []
-        comparisons = 0
+        stored = {draw for draw, in self.con.execute(
+            "select draw_id from system_outcome where round_id=?", (round_id,))}
         for row in rows:
-            anchors = row.get("anchor") or {}
-            prefix = anchors.get("prefix") or []
-            info = row.get("system") or anchors.get("system") or {}
-            parent = info.get("parent_draw") or anchors.get("parent_draw")
+            draw = row["draw_id"]
+            if draw in stored:
+                continue
+            stored.add(draw)
+            anchor = row.get("anchor") or {}
+            prefix = anchor.get("prefix") or []
+            info = row.get("system") or anchor.get("system") or {}
+            parent = info.get("parent_draw") or anchor.get("parent_draw")
             reference = row.get("parent_J")
             exact = _verified(row)
             j = float(row["J"]) if exact else None
-            actions = row.get("actual") or []
-            opening = self._opening(actions) if exact else None
-            local = (float(reference) - j) if exact and reference is not None else None
-            global_gain = (float(incumbent) - j) if exact and incumbent is not None else None
-            added = self.con.execute(
-                "insert or ignore into system_outcome values (?,?,?,?,?,?,?,?,?,?,?)",
-                (row["draw_id"], round_id, parent, len(prefix), info.get("state_key"), j,
-                 reference, local, global_gain, int(exact), opening)).rowcount
-            if not added or not exact:
-                continue
-            bound, decisions = self._decisions(row["witness"], actions, j)
-            completed.append((row["draw_id"], opening, j, actions, bound, len(prefix), decisions))
-
-        history = self._history(d.state for _, _, _, _, _, _, ds in completed for d in ds)
-        observed = defaultdict(dict)
-        for draw, _, j, _, _, start, decisions in completed:
-            for d in decisions:
-                if d.cut < start:
-                    continue
-                remaining = j - d.clock
-                old = observed[d.state].get(d.action)
-                if old is None or remaining < old[0]:
-                    observed[d.state][d.action] = (remaining, draw, 0)
-
-        for draw, opening, j, actions, bound, start, decisions in completed:
-            horizon = max(1, len(actions) // 2)
-            cuts = [(d.cut, d.state, d.action, d.clock, d.bound, d.rivals)
-                    for d in decisions if d.cut < horizon]
+            global_gain = float(incumbent) - j if exact and incumbent is not None else None
+            state_key = info.get("state_key")
+            opening = None
+            if exact:
+                schedule = self._measure(draw, row["witness"], row["actual"], j, len(prefix))
+                opening = schedule.opening
+                if prefix:
+                    state_key = schedule.visits[len(prefix)][0]
+                    clock = j - schedule.visits[len(prefix)][2]
+                    references = self._witnesses((state_key,))[state_key].values()
+                    reference = min([reference if reference is not None else math.inf,
+                                     *(clock + remaining for remaining, _, _ in references)])
+                    if not math.isfinite(reference):
+                        reference = None
+                schedule.group = info.get("branch_group")
+                schedule.branch_length = max(1, int(info.get("branch_length") or 1))
+                schedule.local_gain = reference - j if reference is not None else 0.0
+                schedule.global_gain = global_gain or 0.0
+                completed.append(schedule)
+            local = reference - j if exact and reference is not None else None
             self.con.execute(
-                "insert into system_opening values (?,?,?,?,?,?,?) "
-                "on conflict(opening) do update set draw_id=excluded.draw_id, "
-                "round_id=excluded.round_id,J=excluded.J,opening_bound=excluded.opening_bound,"
-                "actions_json=excluded.actions_json,cuts_json=excluded.cuts_json "
-                "where excluded.J<system_opening.J",
-                (opening, draw, round_id, j, bound, json.dumps(actions), json.dumps(cuts)))
-            used_states = set()
-            earned = 0
-            for decision in decisions:
-                if decision.cut < start:
+                "insert into system_outcome values (?,?,?,?,?,?,?,?,?,?,?)",
+                (draw, round_id, parent, len(prefix), state_key, j, reference, local,
+                 global_gain, int(exact), opening))
+
+        history = self._history(d.state for s in completed for d in s.decisions if d.cut >= s.start)
+        observed = defaultdict(dict)
+        cohorts = defaultdict(lambda: defaultdict(dict))
+        cohort_sizes = defaultdict(int)
+        endpoints = {}
+        for schedule in completed:
+            endpoint = schedule.outcome_at_branch_end()
+            if schedule.group:
+                cohort_sizes[schedule.group] += 1
+                endpoints[schedule.draw] = schedule.group, endpoint
+            for d in schedule.decisions:
+                if d.cut < schedule.start:
                     continue
-                remaining = j - decision.clock
+                result = schedule.j - d.clock, schedule.draw
+                banks = [observed[d.state]]
+                if schedule.group and d.cut < schedule.start + schedule.branch_length:
+                    banks.append(cohorts[schedule.group, d.state][endpoint])
+                for bank in banks:
+                    if d.action not in bank or result < bank[d.action]:
+                        bank[d.action] = result
+
+        comparisons = 0
+        paired_comparisons = 0
+        for schedule in completed:
+            self._store_visits(schedule)
+            self._store_opening(schedule, round_id)
+            phases = {}
+            paired_win = None
+            endpoint = schedule.outcome_at_branch_end()
+            for decision in schedule.decisions:
+                if decision.cut < schedule.start:
+                    continue
+                remaining = schedule.j - decision.clock
                 state, action = decision.state, decision.action
                 self.con.execute(
                     "insert into system_state_action values (?,?,?,?,1) "
                     "on conflict(state_key,action) do update set n=n+1, "
                     "remaining=min(remaining,excluded.remaining), "
                     "draw_id=case when excluded.remaining<remaining then excluded.draw_id "
-                    "else draw_id end", (state, action, remaining, draw))
-                if earned >= _EVIDENCE_PER_ROUTE or state in used_states:
+                    "else draw_id end", (state, action, remaining, schedule.draw))
+
+                cohort = (cohorts.get((schedule.group, state), {})
+                          if decision.cut < schedule.start + schedule.branch_length else {})
+                alternatives = [(bank[other][0], bank[other][1], other)
+                                for end, bank in cohort.items() if end != endpoint
+                                for other in decision.rivals if other in bank]
+                controlled = bool(alternatives)
+                if not controlled:
+                    alternatives = [(bank[other][0], bank[other][1], other)
+                                    for other in decision.rivals
+                                    for bank in (history[state], observed[state]) if other in bank
+                                    and (not schedule.group or not cohort
+                                         or endpoints.get(bank[other][1]) != (schedule.group, endpoint))]
+                if not alternatives:
                     continue
-                alternatives = [(item[0], item[1], other) for other in decision.rivals
-                                for bank in (history[state], observed[state])
-                                if (item := bank.get(other)) is not None and item[1] != draw]
-                if alternatives:
-                    reference, source, other = min(alternatives)
-                    gain = reference - remaining
-                    self.con.execute(
-                        "insert into system_evidence values (?,?,?,?,?,?,?,?,?,?)",
-                        (draw, decision.cut, round_id, state, decision.rivals[other], action,
-                         other, source, gain, gain / max(1.0, abs(reference))))
-                    earned += 1
-                    comparisons += 1
-                    used_states.add(state)
+                reference, source, alternate = min(alternatives)
+                gain = reference - remaining
+                relative = gain / max(1.0, abs(reference), abs(remaining))
+                if controlled and relative > _EPS:
+                    if paired_win is None or relative > paired_win[0]:
+                        paired_win = relative, decision
+                phase = min(3, 4 * decision.cut // len(schedule.actions))
+                rank = controlled, abs(relative), -decision.cut
+                if phase not in phases or rank > phases[phase][0]:
+                    phases[phase] = (rank, (schedule.draw, decision.cut, round_id, state,
+                                            decision.rivals[alternate], action, alternate, source,
+                                            gain, relative, int(controlled)))
+            for _, outcome in phases.values():
+                self.con.execute("insert into system_evidence values (?,?,?,?,?,?,?,?,?,?,?)", outcome)
+                comparisons += 1
+                paired_comparisons += outcome[-1]
+            if paired_win is not None or cohort_sizes[schedule.group] <= 1:
+                self._remember_gain(round_id, schedule, paired_win)
 
         self._limit_archive()
+        self.con.execute(
+            "delete from system_focus where state_key not in (select state_key from system_focus "
+            "order by round_id desc, record desc, gain desc, state_key limit ?)", (_FOCUS_STATES,))
         return dict(self.summary(), verified_routes=len(completed), comparisons_added=comparisons,
+                    paired_comparisons_added=paired_comparisons,
                     fresh=sum(not (row.get("anchor") or {}).get("prefix") for row in rows),
-                    exact_repairs=sum(start > 0 for _, _, _, _, _, start, _ in completed))
+                    exact_repairs=sum(s.start > 0 for s in completed))
+
+    def _store_visits(self, schedule):
+        # Inherited firings can certify a feasible completion from a state.
+        # Only separately recorded generated firings earn decision credit.
+        self.con.executemany(
+            "insert into system_state_witness values (?,?,?,?,?) "
+            "on conflict(state_key,action) do update set remaining=excluded.remaining, "
+            "draw_id=excluded.draw_id, cut=excluded.cut "
+            "where excluded.remaining<system_state_witness.remaining",
+            ((state, action, remaining, schedule.draw, cut)
+             for state, action, remaining, cut in schedule.visits))
+
+    def _store_opening(self, schedule, round_id):
+        horizon = max(1, len(schedule.actions) // 2)
+        cuts = [decision.values() for decision in schedule.decisions if 0 < decision.cut < horizon]
+        self.con.execute(
+            "insert into system_opening values (?,?,?,?,?,?,?,?) "
+            "on conflict(opening) do update set draw_id=excluded.draw_id, "
+            "round_id=excluded.round_id,J=excluded.J,opening_bound=excluded.opening_bound, "
+            "actions_json=excluded.actions_json,cuts_json=excluded.cuts_json,family=excluded.family "
+            "where excluded.J<system_opening.J",
+            (schedule.opening, schedule.draw, round_id, schedule.j, schedule.bound,
+             _encode(schedule.actions), _encode(cuts), schedule.family))
+
+    def _remember_gain(self, round_id, schedule, paired_win):
+        if not schedule.start or max(schedule.local_gain, schedule.global_gain) <= _EPS:
+            return
+        if paired_win is not None:
+            relative_gain, decision = paired_win
+        else:
+            decision = next((d for d in schedule.decisions if d.cut == schedule.start), None)
+            if decision is None:
+                return
+            relative_gain = schedule.local_gain / max(1.0, schedule.j + schedule.local_gain)
+
+        end = max(decision.cut + 1, schedule.start + schedule.branch_length)
+        following = next((d for d in schedule.decisions if end <= d.cut <= end + 4), None)
+        record = int(schedule.global_gain > _EPS)
+        for d, after in ((decision, 0), (following, 1)):
+            if d is None:
+                continue
+            self.con.execute(
+                "insert into system_focus values (?,?,?,?,?,?,?,?,?,?) "
+                "on conflict(state_key) do update set draw_id=excluded.draw_id, "
+                "round_id=excluded.round_id,family=excluded.family,J=excluded.J, "
+                "actions_json=excluded.actions_json,cut_json=excluded.cut_json,gain=excluded.gain, "
+                "record=excluded.record,following=excluded.following "
+                "where excluded.J<system_focus.J or "
+                "(excluded.round_id-system_focus.round_id>8 and excluded.record>=system_focus.record)",
+                (d.state, schedule.draw, round_id, schedule.family, schedule.j,
+                 _encode(schedule.actions), _encode(d.values()), relative_gain, record, after))
 
     def _limit_archive(self):
-        rows = list(self.con.execute(
-            "select opening, J, opening_bound, round_id from system_opening order by J, opening"))
-        if len(rows) <= _OPENINGS:
-            return
+        rows = self.con.execute(
+            "select opening, family, J, opening_bound, round_id from system_opening order by J, opening")
+        families = defaultdict(list)
+        for row in rows:
+            families[row[1]].append(row)
+        leaders = [family[0] for family in families.values()]
         competitive = _OPENINGS - _EXPLORATORY_OPENINGS
-        keep = [row[0] for row in rows[:competitive]]
-        # Retain promising openings by clock and bound as well as finish quality.
-        exploratory = sorted(rows[competitive:], key=lambda row: (row[2], -row[3], row[1], row[0]))
-        keep.extend(row[0] for row in exploratory[:_EXPLORATORY_OPENINGS])
-        params = ",".join("?" for _ in keep)
-        self.con.execute(f"delete from system_opening where opening not in ({params})", keep)
+        keep = leaders[:competitive]
+        exploratory = sorted(leaders[competitive:], key=lambda row: (row[3], -row[4], row[2], row[0]))
+        keep.extend(exploratory[:_OPENINGS - len(keep)])
+        if len(keep) < _OPENINGS:
+            # Give each retained family another representative before adding the next.
+            for rank in range(1, _FAMILY_MEMBERS):
+                alternatives = (group[rank] for group in families.values() if len(group) > rank)
+                keep.extend(sorted(alternatives, key=lambda row: (row[2], row[0]))
+                            [:_OPENINGS - len(keep)])
+        if keep:
+            params = ",".join("?" for _ in keep)
+            self.con.execute(f"delete from system_opening where opening not in ({params})",
+                             [row[0] for row in keep])
 
     def summary(self) -> dict:
-        openings, = self.con.execute("select count(*) from system_opening").fetchone()
-        comparisons, = self.con.execute("select count(*) from system_evidence").fetchone()
-        wins, = self.con.execute("select count(*) from system_evidence where gain>?", (_EPS,)).fetchone()
-        return {"openings": openings, "comparisons": comparisons, "comparison_wins": wins}
+        openings, families = self.con.execute(
+            "select count(*), count(distinct family) from system_opening").fetchone()
+        comparisons, wins, paired = self.con.execute(
+            "select count(*), coalesce(sum(gain>?),0), coalesce(sum(paired),0) from system_evidence",
+            (_EPS,)).fetchone()
+        return {"openings": openings, "opening_families": families, "comparisons": comparisons,
+                "comparison_wins": wins, "paired_comparisons": paired}
 
 
 def _finish_bound(net, marking, clocks, tail, clock, j):

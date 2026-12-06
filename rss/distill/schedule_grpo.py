@@ -236,6 +236,11 @@ class PlanRow:
     #: computed per unit and copied to every row of that unit, so a proposal with more
     #: choices does not outvote a proposal with fewer.
     unit: Optional[str] = None
+    #: Optional system-rollout credit for a verified short branch. All rows of the
+    #: proposal share the advantage and only the short branch has a decision mask.
+    decision_advantage: Optional[float] = None
+    decision_mask: Optional[List[float]] = None
+    length_weighted: bool = False
 
 
 @dataclass
@@ -270,7 +275,10 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             allowed=s.get("allowed"),
             parent_J=s.get("parent_J"),
             token_mask=s.get("token_mask"),
-            unit=s.get("unit") or s["draw_id"]))
+            unit=s.get("unit") or s["draw_id"],
+            decision_advantage=s.get("decision_advantage"),
+            decision_mask=s.get("decision_mask"),
+            length_weighted=bool(s.get("length_weighted"))))
         buckets.setdefault(group_key(s), []).append(len(blk.rows) - 1)
     n_flat = 0
     for key, idx in buckets.items():
@@ -423,6 +431,42 @@ def token_weights(row: PlanRow):
     return w / total
 
 
+def system_pg_weights(rows):
+    """Return one proposal-normalized task weight per token for system rows.
+
+    Split a proposal's task weight evenly between whole continuation and focused
+    decision credit when there is a measured sibling comparison. The latter applies
+    only to the newly sampled decision tokens. No second row or KL term is added.
+    """
+    whole, decision = {}, {}
+    whole_sizes, decision_sizes = Counter(), Counter()
+    for i, row in enumerate(rows):
+        if not row.length_weighted:
+            continue
+        unit = row.unit or row.draw_id
+        base = np.asarray(row.token_mask if row.token_mask is not None
+                          else np.ones(len(row.label_ids)), dtype=np.float64)
+        whole[i] = base
+        whole_sizes[unit] += float(base.sum())
+        if row.decision_mask is not None:
+            focus = np.asarray(row.decision_mask, dtype=np.float64)
+            if base.shape != focus.shape or np.any(focus > base):
+                raise ValueError(f"{row.draw_id}: decision mask exceeds active tokens")
+            decision[i] = focus
+            decision_sizes[unit] += float(focus.sum())
+
+    weights = [None] * len(rows)
+    for i, base in whole.items():
+        row = rows[i]
+        unit = row.unit or row.draw_id
+        focus_size = decision_sizes[unit]
+        mix = 0.5 if focus_size else 0.0
+        weights[i] = (1.0 - mix) * row.advantage * base / max(1.0, whole_sizes[unit])
+        if i in decision and focus_size:
+            weights[i] += mix * float(row.decision_advantage) * decision[i] / focus_size
+    return weights
+
+
 def kl_term(l: "torch.Tensor", b: float, f: float) -> "torch.Tensor":
     """One plan's contribution to ``KL(pi_theta || pi_ref)``, corrected for sampling.
 
@@ -518,7 +562,11 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     if not rows:
         stats["reason"] = "no scored plan in the block"
         return stats
-    if all(abs(r.advantage) < 1e-12 for r in rows):
+    task = system_pg_weights(rows) if update_mode == "pg" else [None] * len(rows)
+    eligible = [i for i, (row, weights) in enumerate(zip(rows, task))
+                if (abs(row.advantage) >= 1e-12 if weights is None
+                    else np.any(np.abs(weights) >= 1e-12))]
+    if not eligible:
         stats["reason"] = "every advantage is zero in this block"
         return stats
 
@@ -543,9 +591,6 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         # is not a trust region -- it is a pull back toward the reference applied to exactly
         # the samples that taught the block nothing.  In the measured run 38 of 48 blocks
         # had no positive advantage at all, so that pull was the only force present.
-        eligible = [i for i in range(n_rows) if abs(rows[i].advantage) >= 1e-12]
-        if not eligible:
-            eligible = list(range(n_rows))
         if kl_max_rows and int(kl_max_rows) < len(eligible):
             rng = np.random.default_rng(int(kl_seed))
             kl_rows = sorted(int(i) for i in rng.choice(eligible, size=int(kl_max_rows),
@@ -617,7 +662,11 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     # nothing can fall outside of.  The KL term is *not* dropped: the
                     # ``continue`` that used to sit here skipped it, which is why every
                     # archived block reported kl = 0.
-                    pgs.append(-(a * lp_active) * row_weights[i])
+                    if task[i] is None:
+                        pgs.append(-(a * lp_active) * row_weights[i])
+                    else:
+                        credit = torch.as_tensor(task[i], dtype=torch.float64, device=tok_i.device)
+                        pgs.append(-(tok_i.double() * credit).sum())
                 else:
                     ratio = torch.exp(lp_plan - state["denom"][i])
                     pgs.append(-torch.min(ratio * a,
@@ -787,7 +836,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                  tokens=agg["tokens"], chunk_size=int(attempt),
                  advantage_abs=float(np.mean([abs(r.advantage) for r in rows])),
                  advantage_max=float(np.max([abs(r.advantage) for r in rows])),
-                 nonzero_advantages=int(sum(1 for r in rows if abs(r.advantage) > 1e-12)),
+                 nonzero_advantages=len(eligible),
                  ratio_note=("rho starts at 1 by construction (denominator from the same "
                              "forward pass), so clip_frac=0 is not evidence of a frozen "
                              "policy"))

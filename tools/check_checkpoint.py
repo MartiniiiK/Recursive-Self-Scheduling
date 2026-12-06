@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
 
@@ -35,6 +36,8 @@ def trajectory(path: Path, *, dispatch: bool, evolve: bool = False):
             experience = list(db.execute("select * from system_outcome order by round_id, draw_id"))
             experience += list(db.execute("select * from system_opening order by opening"))
             experience += list(db.execute("select * from system_evidence order by draw_id, cut"))
+            experience += list(db.execute("select * from system_state_witness order by state_key, action"))
+            experience += list(db.execute("select * from system_focus order by state_key"))
         return draws, records, decisions, experience
 
 
@@ -64,9 +67,27 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
                     or cfg["register_seed_library"] or cfg["prefix_rollouts"])
         with closing(sqlite3.connect(continued / "record.sqlite")) as db:
             assert db.execute("select count(*) from draw where round_id=0").fetchone() == (0,)
-            for raw, in db.execute("select metrics_json from round"):
+            for raw, in db.execute("select metrics_json from round order by round_id"):
                 metrics = json.loads(raw)["system"]
                 assert metrics["root_slots"] >= 4
+            siblings = defaultdict(list)
+            for r, raw in db.execute("select round_id, anchor_json from draw"):
+                anchor = json.loads(raw)
+                system = anchor["system"]
+                if not system["root"]:
+                    assert system["reference_draw"], "missing same-state witness"
+                    siblings[r, system["branch_group"]].append((anchor, system))
+            assert siblings, "the replay archive never supplied a branching state"
+            distinct = 0
+            for group in siblings.values():
+                assert 2 <= len(group) <= 3
+                assert all(x[0]["prefix"] == group[0][0]["prefix"] for x in group)
+                assert all(x[1]["state_key"] == group[0][1]["state_key"] for x in group)
+                starts = [x[1]["segments"][0]["prompt_sha"] for x in group if x[1]["segments"]]
+                assert len(set(starts)) <= 1, "siblings must observe the same state and prompt"
+                paths = {tuple(x[1]["branch_actions"]) for x in group if x[1]["branch_actions"]}
+                distinct += len(paths) >= 2
+            assert distinct, "no distinct model-written decisions at a replayed state"
             updates = [json.loads(raw) for raw, in db.execute(
                 "select update_json from round where round_id > 2 and update_json is not null")]
         assert any(row["updated"] and row.get("system_proposals") for row in updates)

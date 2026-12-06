@@ -385,11 +385,15 @@ def main() -> int:
     with open(out / "record_config.json", "w", encoding="utf-8") as f:
         json.dump(cfg.__dict__, f, indent=1, default=str)
     print(f"[rss] search policy: {cfg.search_policy}", flush=True)
-    print(f"[rss] replay arm: {cfg.replay}"
-          + (f" (page {cfg.replay_page}, budget cap {cfg.replay_budget_cap}, "
-             f"max reuse {cfg.replay_max_reuse}, cross-prefix "
-             f"{cfg.replay_allow_cross_prefix})"
-             if cfg.replay == "tree" else ""), flush=True)
+    if cfg.search_policy == "evolve":
+        print("[rss] replay: own verified prefixes, same-state continuations and "
+              "resource decision evidence in each round", flush=True)
+    else:
+        print(f"[rss] replay arm: {cfg.replay}"
+              + (f" (page {cfg.replay_page}, budget cap {cfg.replay_budget_cap}, "
+                 f"max reuse {cfg.replay_max_reuse}, cross-prefix "
+                 f"{cfg.replay_allow_cross_prefix})"
+                 if cfg.replay == "tree" else ""), flush=True)
     print(f"[rss] intention arm: {cfg.intention}"
           + (f" (B_h {cfg.relation_budget}, |H_r| {cfg.candidate_sets}, "
              f"H_fb {cfg.fb_window}, nu {cfg.fb_prior}, K {cfg.subgroup_size}, "
