@@ -35,6 +35,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from rss.policy.batching import bounded_forward
 from rss.replay.evidence import EvidencePacket, build_round_evidence
 from rss.replay.exec import Trace, state_key, verify_trace
 from rss.core.full_schedule import Net, as_trace, build_index, decode
@@ -64,6 +65,7 @@ class RecordConfig:
     clip: float = 0.2
     kl_coef: float = 0.02
     micro_batch: int = 16
+    sample_batch: int = 4
     seed: Optional[int] = None
     init_ckpt: str = ""
     out_dir: str = ""
@@ -375,7 +377,8 @@ class RecordSearchRunner:
         self._anchor_allowed: Dict[str, object] = {}
         self.block_log: List[dict] = []
         self.prompt_log: List[dict] = []
-        self.cost = {"model_calls": 0, "plans": 0, "sim_firings": 0, "seconds": 0.0}
+        self.cost = {"model_calls": 0, "score_model_calls": 0, "sample_oom_retries": 0,
+                     "plans": 0, "sim_firings": 0, "seconds": 0.0}
         self.t_start = time.time()
         self.roller = None
         self.graph = ObservedGraph(self._roll().pn)
@@ -383,7 +386,7 @@ class RecordSearchRunner:
         self.graph_menu = []
 
     # ------------------------------------------------------------------ grammar
-    def _grammar(self, start_marking=None):
+    def _grammar(self, start_marking=None, *, physical=None):
         """Grammar closure over transition labels, with an explicit stop label.
 
         ``start_marking`` lets one closure begin from a prefix that has already run,
@@ -409,7 +412,8 @@ class RecordSearchRunner:
         from rss.core.full_schedule import abstract_enabled, abstract_fire, job_marking
 
         stop = int(self.stop_label)
-        physical = str(getattr(self.cfg, "mask_mode", "physical")) == "physical"
+        if physical is None:
+            physical = str(getattr(self.cfg, "mask_mode", "physical")) == "physical"
         if physical:
             base = (self.net.start if start_marking is None
                     else np.asarray(start_marking, dtype=np.int64))
@@ -745,7 +749,7 @@ class RecordSearchRunner:
         from rss.policy.llm import choice_label
 
         anchor = spec["anchor_metadata"]
-        prefix_labels = " ".join(choice_label(t) for t in spec["prefix"]) or "(initial state)"
+        prefix_labels = " ".join(choice_label(t) for t in spec["prefix"][-12:]) or "(initial state)"
         marked = ", ".join(f"p{i}={m}" for i, m in enumerate(anchor["marking"]) if m)
         remaining = np.asarray(anchor["residual"]).reshape(self._roll().R0.shape)
         active = []
@@ -756,37 +760,45 @@ class RecordSearchRunner:
         residual = ", ".join(active) or "all zero"
         labels = ", ".join(f"{choice_label(t)}=T{t}" for t in range(self.net.n_t))
         from rss.evolve import briefing
-        from rss.core.full_schedule import remaining_time_bound
+        from rss.core.full_schedule import remaining_time_bound, tail_time
 
         state = spec["state"]
-        try:
-            bound = remaining_time_bound(self.net, state.marking, state.residual)
-        except Exception:                                  # noqa: BLE001
-            bound = None
-        record_J = getattr(self.ledger, "rss_best_J", None) or self.ledger.best_J
+        tail = getattr(self, "_tail", None)
+        if tail is None:
+            tail = tail_time(self.net)
+        bound = remaining_time_bound(self.net, state.marking, remaining, tail=tail)
+        record_J = self.ledger.best_J
+        window = int(anchor.get("window") or 0)
         objective = briefing.objective_block(
             instance=self.net.name, record_J=record_J, parent_J=anchor.get("J"),
-            budget=int(anchor.get("budget") or 0), window=int(anchor.get("window") or 0),
+            budget=int(anchor.get("budget") or 0), window=window,
             lane="anchored edit of a recorded schedule")
-        machines = briefing.resource_block(self.net, state, bound=bound, top=6)
-        candidates = briefing.candidate_block(self.net, state, self._roll(), k=5)
-        history = ""
-        if anchor.get("position") is not None:
-            history = briefing.failure_ledger(self.store,
-                                              position=int(anchor["position"]), k=4)
-        required = [self._instance_line(), objective,
-                    f"# Executed prefix ({anchor['address']}, clock {anchor['clock']:g})\n"
-                    f"{prefix_labels}\nCurrent nonzero marking: {marked}\n"
-                    f"Active residual times: {residual}",
-                    machines, candidates, history,
-                    f"# Transition labels\n{labels}"]
-        required = [b for b in required if b]
-        if memory:
-            required.append(memory)
-        emit = (f"Emit only the remaining firing labels, at most {spec['budget']}, "
-                f"followed by {choice_label(self.stop_label)} when finished. Begin from "
-                "the current timed state and count transition occurrences from the start "
-                "of this continuation.")
+        machines = briefing.resource_block(self.net, state, top=6)
+        candidates = briefing.candidate_block(self.net, state, self._roll(), tail=tail, k=5)
+        history = (briefing.failure_ledger(self.store, anchor=anchor)
+                   if anchor.get("position") is not None else "")
+        state_text = (f"# Timed state ({anchor['address']}, elapsed {anchor['clock']:g})\n"
+                      f"Current nonzero marking: {marked}\nActive residual times: {residual}\n"
+                      f"Remaining-time lower bound: {bound:g}. "
+                      f"Absolute finish lower bound: {float(state.clock) + bound:g}.")
+        if record_J is not None:
+            target = float(record_J) - state.clock
+            state_text += f" To improve the record, finish in under {target:g} remaining time."
+        parent_edit = ""
+        if window and anchor.get("parent_suffix"):
+            parent_labels = " ".join(choice_label(t) for t in anchor["parent_suffix"])
+            tail_labels = " ".join(choice_label(t) for t in (anchor.get("tail_after") or [])[:4])
+            parent_edit = (f"# Parent actions\nEditable window: {parent_labels}\n"
+                           f"Start of inherited tail: {tail_labels or '(none)'}")
+        prefix_text = f"# Most recent executed firings (up to 12)\n{prefix_labels}"
+        details = [block for block in (candidates, parent_edit, machines, history, memory, prefix_text)
+                   if block]
+        required = [self._instance_line(), objective, state_text]
+        emit = (f"Emit only the replacement window (at most {spec['budget']} labels). "
+                "Leave the inherited tail to the decoder." if window else
+                f"Emit the complete continuation in at most {spec['budget']} firing labels, "
+                f"then {choice_label(self.stop_label)} at the goal.")
+        emit += " Count transition occurrences from the start of this continuation."
 
         limit = int(self.cfg.token_budget)
         model_limit = getattr(getattr(self.policy, "cfg", None), "max_prompt_tokens", None)
@@ -797,21 +809,24 @@ class RecordSearchRunner:
         while True:
             messages, encoded = [], []
             for intention in ("", guidance):
-                parts = list(required)
+                parts = [*required, *details]
                 if evidence_lines:
                     parts.append("# Replay evidence\n" + "\n".join(evidence_lines))
                 if intention:
                     parts.append(intention)
-                parts.append(emit)
+                parts.extend((f"# Transition labels\n{labels}", emit))
                 msgs = [{"role": "system", "content": "You schedule jobs on a timed Petri net."},
                         {"role": "user", "content": "\n\n".join(parts)}]
                 messages.append(msgs)
                 encoded.append(self.policy.encode_schedule_prompt(msgs))
             if max(map(len, encoded)) <= limit:
                 break
-            if not evidence_lines:
+            if evidence_lines:
+                evidence_lines.pop()
+            elif details:
+                details.pop()
+            else:
                 raise ValueError(f"required anchor prompt exceeds {limit} tokens")
-            evidence_lines.pop()
         out = []
         for kind, ids, msgs in zip(("replay_open", "replay_guided"), encoded, messages):
             sha = self.store.put_prompt(kind, json.dumps(msgs, ensure_ascii=False), len(ids), ids)
@@ -859,16 +874,23 @@ class RecordSearchRunner:
             budget = spec["budget"] + bool(stop) if spec else self.net.H_bound
             by_length.setdefault(int(budget), []).append(i)
         out = [None] * len(slots)
+        batch_limit = int(self.cfg.sample_batch)
+
+        def on_oom(_new_size):
+            self.cost["sample_oom_retries"] = self.cost.get("sample_oom_retries", 0) + 1
+
         for budget, indices in by_length.items():
-            chunk_masks = [masks[i] for i in indices]
-            mask_arg = chunk_masks[0] if all(m is chunk_masks[0] for m in chunk_masks) else chunk_masks
-            batch = self.policy.sample_schedule_batch(
-                [prompts_final[i] for i in indices], mask_arg, budget, self.net.n_t,
-                temperature=self.cfg.temperature, batch_size=len(indices),
-                label_ids=self.labels, **stop)
-            if len(batch) != len(indices):
-                raise RuntimeError("schedule policy did not return one draw per slot")
-            self.cost["model_calls"] += 1
+            def generate(chunk):
+                chunk_masks = [masks[i] for i in chunk]
+                first = chunk_masks[0]
+                mask_arg = first if all(m is first for m in chunk_masks) else chunk_masks
+                self.cost["model_calls"] += 1
+                return self.policy.sample_schedule_batch(
+                    [prompts_final[i] for i in chunk], mask_arg, budget, self.net.n_t,
+                    temperature=self.cfg.temperature, batch_size=len(chunk),
+                    label_ids=self.labels, **stop)
+
+            batch = bounded_forward(indices, batch_limit, generate, on_retry=on_oom)
             for i, draw in zip(indices, batch):
                 out[i] = draw
 
@@ -897,12 +919,16 @@ class RecordSearchRunner:
                 by_mask.setdefault(masks[i], []).append(i)
         scores = {}
         for allowed, indices in by_mask.items():
-            logp = self.policy.score_schedule_tokens(
-                [out[i]["prompt_ids"] for i in indices],
-                [out[i]["label_ids"] for i in indices],
-                allowed, self.net.n_t, temperature=self.cfg.temperature,
-                batch_size=len(indices), label_ids=self.labels)
-            scores.update((i, float(lp.sum().detach())) for i, lp in zip(indices, logp))
+            def score(chunk):
+                self.cost["score_model_calls"] = self.cost.get("score_model_calls", 0) + 1
+                logp = self.policy.score_schedule_tokens(
+                    [out[i]["prompt_ids"] for i in chunk],
+                    [out[i]["label_ids"] for i in chunk],
+                    allowed, self.net.n_t, temperature=self.cfg.temperature,
+                    batch_size=len(chunk), label_ids=self.labels)
+                return [float(lp.sum().detach()) for lp in logp]
+
+            scores.update(zip(indices, bounded_forward(indices, batch_limit, score, on_retry=on_oom)))
 
         draws: List[dict] = []
         for i, d in enumerate(out):
@@ -1209,7 +1235,7 @@ class RecordSearchRunner:
                    "deltas": ([float(x) for x in trace.deltas] if trace else []),
                    "rs": ([list(x) for x in getattr(trace, "rs", [])] if trace else []),
                    "steps": (trace.steps if trace else []),
-                   "policy_id": self.policy.version,
+                   "policy_id": row.get("policy_id", self.policy.version),
                    "parent_J": row.get("parent_J"),
                    "position": row.get("position"),
                    "heuristic": row.get("heuristic"),
@@ -1230,7 +1256,7 @@ class RecordSearchRunner:
             "label_json, training_protocol, group_id, anchor_json, rss_proposed, "
             "parent_j, exact, lcp, position, heuristic, delta_j, is_record) "
             "values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (r, row["slot"], row["draw_id"], row["lane"], self.policy.version,
+            (r, row["slot"], row["draw_id"], row["lane"], row.get("policy_id", self.policy.version),
              self.claim.hypothesis_id if self.claim else None, f"ev{r:03d}",
              row.get("context_sha", ""), row.get("origin_reason", ""),
              json.dumps([int(t) for t in row["plan"]]),
@@ -1555,7 +1581,7 @@ class RecordSearchRunner:
                 "bootstrap")
             pool = bootstrap_pool(self.policy, self.net, self.index, ids,
                                   int(self.cfg.bootstrap_pool), self.allowed,
-                                  temperature=self.cfg.temperature, batch_size=16,
+                                  temperature=self.cfg.temperature, batch_size=self.cfg.sample_batch,
                                   label_ids=self.labels, **self._stop_kwargs())
             orders = {}
             for row in pool:
@@ -1633,7 +1659,7 @@ class RecordSearchRunner:
                 try:
                     probe = bootstrap_pool(
                         self.policy, self.net, self.index, ids, 32, self.allowed,
-                        temperature=self.cfg.temperature, batch_size=16,
+                        temperature=self.cfg.temperature, batch_size=self.cfg.sample_batch,
                         label_ids=self.labels, **self._stop_kwargs())
                     pj = [p["J"] for p in probe if p["J"] is not None]
                     reg["post_sft_probe"] = {

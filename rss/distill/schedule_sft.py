@@ -35,12 +35,16 @@ def bootstrap_pool(policy, net, index, prompt_ids: Sequence[int], n: int, allowe
                    stop_label: Optional[int] = None) -> List[dict]:
     """Draw and execute plans, retaining both the proposal and its firing order."""
     from rss.core.full_schedule import decode
+    from rss.policy.batching import bounded_forward
 
     cap = int(net.H_bound) + int(stop_label is not None)
     stop = {} if stop_label is None else {"stop_label": int(stop_label)}
-    draws = policy.sample_schedule_batch([prompt_ids] * int(n), allowed, cap, net.n_t,
-                                        temperature=temperature, batch_size=batch_size,
-                                        label_ids=label_ids, **stop)
+    def generate(chunk):
+        return policy.sample_schedule_batch(chunk, allowed, cap, net.n_t,
+                                            temperature=temperature, batch_size=len(chunk),
+                                            label_ids=label_ids, **stop)
+
+    draws = bounded_forward([prompt_ids] * int(n), batch_size, generate)
     out = []
     for d in draws:
         if any(int(t) < 0 for t in d["plan"]):

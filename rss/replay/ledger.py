@@ -80,7 +80,7 @@ class InstanceLedger:
                round_idx: Optional[int] = None, kind: str = "model") -> dict:
         """Fold one executed candidate into the round; never trusts its record.
 
-        ``kind`` separates a seeded rule from a model proposal.  Both can become the
+        ``kind`` distinguishes a seed, a model proposal and a search proposal. All can become the
         schedule later edits are applied to, but only ``model`` candidates may set
         ``rss_best_*`` -- the number a paper reports as this method's result.
 
@@ -120,17 +120,15 @@ class InstanceLedger:
                 self.seed_best_J = cand
                 self.seed_best_trace = trace
                 self.seed_best_source = source
-            else:
-                # A seeded rule can beat an older model record, but a model candidate
-                # never has to beat the seed to count as the run's own best.
-                if self.rss_best_J is None or cand < self.rss_best_J:
-                    self.rss_best_J = cand
-                    self.rss_best_trace = trace
-                    self.rss_best_source = source
-                    self.rss_best_round = self.best_round
             if self.first_feasible_J is None:
                 self.first_feasible_J = cand
                 self.first_feasible_round = self.best_round
+        if (kind == "model" and cand is not None
+                and (self.rss_best_J is None or cand < self.rss_best_J)):
+            self.rss_best_J = cand
+            self.rss_best_trace = trace
+            self.rss_best_source = source
+            self.rss_best_round = round_idx if round_idx is not None else len(self.rows)
         return {"candidate_J": cand, "improved": improved, "degraded": degraded,
                 "problems": problems}
 

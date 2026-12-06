@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,19 +33,21 @@ from rss.evolve.runner import (AgentProposalV2Config,  # noqa: E402
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
 
 
-def _runner(tmp: str, **kw) -> AgentProposalV2Runner:
-    net = Net.read("ChenFig5_11")
-    cfg = AgentProposalV2Config(instance=net.name, rounds=2, slots=8, plans_per_round=8,
-                               seed=3, out_dir=tmp, seed_rules=True,
-                               register_seed_library="", **kw)
-    runner = AgentProposalV2Runner(ScriptedPolicy(seed=3), net, None, cfg)
-    runner._seed_rules()
-    return runner
+@contextmanager
+def _runner(**kw):
+    with tempfile.TemporaryDirectory(prefix="rss_recombine_") as tmp:
+        net = Net.read("ChenFig5_11")
+        cfg = AgentProposalV2Config(instance=net.name, rounds=2, slots=8, plans_per_round=8,
+                                   seed=3, out_dir=tmp, seed_rules=True,
+                                   register_seed_library="", **kw)
+        runner = AgentProposalV2Runner(ScriptedPolicy(seed=3), net, None, cfg)
+        with closing(runner.store.con):
+            runner._seed_rules()
+            yield runner
 
 
 def check_operator() -> None:
-    with tempfile.TemporaryDirectory(prefix="rss_recombine_") as tmp:
-        runner = _runner(tmp, recombine="random", pivot_fraction=0.25)
+    with _runner(recombine="random", pivot_fraction=0.25) as runner:
         H = int(runner.net.H)
         rows = runner._run_recombine(1, [0, 1], "", {})
         assert rows, "the recombination channel produced no proposal"
@@ -110,8 +113,7 @@ def check_unit_advantage() -> None:
 
 def check_training_path() -> None:
     """The menu choices must reach the update, one row per step, with their own prompts."""
-    with tempfile.TemporaryDirectory(prefix="rss_recombine_train_") as tmp:
-        runner = _runner(tmp, recombine="llm", pivot_fraction=0.25)
+    with _runner(recombine="llm", pivot_fraction=0.25) as runner:
         rows = runner._run_recombine(1, [0, 1], "", {})
         assert rows, "the LLM arm produced no proposal"
         for row in rows:

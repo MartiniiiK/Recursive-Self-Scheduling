@@ -4,9 +4,8 @@
    the reproduced prefix, so those tokens must carry zero weight.  The check inspects the
    gradient directly: after one ``pg`` step, the parameters that only the masked tokens
    touch must not have moved.
-2. **Parent-relative advantage.** A group whose members are all slower than the parent
-   must not hand a positive advantage to its least-bad member, and an improvement must
-   scale with its size instead of with the group's own span.
+2. **Parent-relative advantage.** Positive credit requires a strictly faster plan.
+   Siblings may adjust the size of an advantage without reversing its direction.
 
 Run: ``python tools/check_token_mask.py``
 """
@@ -75,13 +74,17 @@ def main() -> int:
     assert adv[1] < 0.0 and adv[2] < 0.0, f"regressions got positive advantage: {adv}"
     assert adv[0] > abs(adv[1]), "the improvement is not stronger than the regression"
 
-    # Nobody beats the parent: every advantage is negative and scaled by fail_scale.
+    # A weak regression and a tie are easy to reward by comparison to a very slow sibling.
+    mixed = improvement_advantages([0.1, -0.01, -1.0, 0.0], 0.0, variant="v2")
+    assert mixed[0] > 0.0 and mixed[1] < 0.0 and mixed[2] < 0.0 and mixed[3] == 0.0, mixed
+    faster = improvement_advantages([0.9, 0.01], 0.0, variant="v2")
+    assert faster[0] > faster[1] > 0.0, faster
+
+    # A group with no improvement contributes no gradient.
     slower = [-41.0 / 100.0, -45.0 / 100.0, -60.0 / 100.0]
-    a_slow = improvement_advantages(slower, -40.0 / 100.0, fail_scale=0.25)
-    assert max(a_slow) <= 1e-12, f"a failed group handed out a positive advantage: {a_slow}"
-    base = improvement_advantages(slower, -40.0 / 100.0, fail_scale=1.0)
-    assert all(abs(x) <= abs(y) + 1e-9 for x, y in zip(a_slow, base)), \
-        "fail_scale did not shrink the failed group"
+    a_slow = improvement_advantages(slower, -40.0 / 100.0)
+    assert a_slow == [0.0] * len(slower), a_slow
+    assert improvement_advantages([0.01], 0.0, variant="v2") == [0.01]
 
     # Improvement size must survive: +10 units must outweigh +1 unit.
     small = improvement_advantages([-39.0 / 100.0, -40.5 / 100.0], -40.0 / 100.0)[0]

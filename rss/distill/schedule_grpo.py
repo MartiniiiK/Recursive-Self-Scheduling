@@ -24,10 +24,13 @@ to fold into the scale.  ``sigma`` is fixed per instance before the first rollou
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence
 
 import numpy as np
+
+from rss.policy.batching import bounded_forward
 
 GROUP_SIZE = 8            # draws per comparison group (one micro-round, one lane)
 SUBGROUP_SIZE = 4         # fixed by pre-drawn slot, inside a group
@@ -111,9 +114,9 @@ def improvement_advantages(utilities: Sequence[float],
     only way to earn a positive advantage is to be faster than the schedule being edited,
     which is the behaviour the search needs.
 
-    The batch term is kept at weight 0.25 so a parent-relative tie still has a direction
-    among its siblings; when there is no parent (whole-plan generation) this reduces to the
-    original group-relative form.
+    The group term can adjust the magnitude by up to 25% of the parent-relative change.
+    A tie therefore has zero credit, and other samples cannot reverse the direction of
+    an improvement or regression. Whole-plan generation keeps the group-relative form.
 
     The parent-relative term is *not* renormalised by the group's own span.  The earlier
     version did that, and it made a 1-unit improvement and a 3000-unit improvement carry
@@ -121,27 +124,26 @@ def improvement_advantages(utilities: Sequence[float],
     search that has to find large jumps.  ``build_plan_block`` feeds this function the
     relative improvement ``(J_parent - J) / J_parent``, so the delta is the fraction of the
     parent's makespan that was saved and is comparable across rounds.  It is clipped to
-    ``[-1, 1]`` so one catastrophic draw cannot dominate a block.  When nobody beats the
-    parent the whole group is scaled by ``fail_scale`` and clamped at ``<= 0``: a failed
-    round still teaches the ranking among its own candidates, but it may not reward any of
-    them for losing.
+    ``[-1, 1]`` so one catastrophic draw cannot dominate a block. When nobody beats the
+    parent, the group contributes no gradient. ``fail_scale`` is accepted for compatibility
+    with existing run configurations.
     """
-    base = plan_advantages(utilities, variant)
     if parent_utility is None:
-        return base
+        return plan_advantages(utilities, variant)
     u = np.asarray(utilities, dtype=np.float64)
     delta = u - float(parent_utility)
-    out = [max(-1.0, min(1.0, float(d) + 0.25 * float(b)))
-           for b, d in zip(base, delta)]
-    if float(delta.max()) <= 0.0:
+    if not np.any(delta > 0.0):
         # No member beat the parent.  There is no positive example in the group, and
         # ranking the failures is not neutral: the exact copy has delta = 0 and is the
         # least-bad member, so a ranking update raises the probability of copying the
         # parent.  That is precisely the collapse measured on Huang 4444 (rounds 41-48:
         # every group lost, duplicates rose to 10/16, and the makespan stopped moving).
         # A failed group therefore contributes no gradient at all.
-        return [0.0] * len(out)
-    return out
+        return [0.0] * len(delta)
+    base = np.asarray(plan_advantages(utilities, variant))
+    adjustment_limit = 0.25 * np.abs(delta)
+    adjustment = np.clip(0.25 * base, -adjustment_limit, adjustment_limit)
+    return np.clip(delta + adjustment, -1.0, 1.0).tolist()
 
 
 def plan_advantages(utilities: Sequence[float], variant: str = "v1") -> List[float]:
@@ -352,16 +354,17 @@ def plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
 
 def reference_plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
                          *, batch_size: int = 8,
-                         label_ids: Optional[Sequence[int]] = None) -> List[float]:
-    """Per-plan mean log-probability under the frozen SFT adapter.
+                         label_ids: Optional[Sequence[int]] = None,
+                         return_tokens: bool = False) -> list:
+    """Scores under the frozen SFT adapter, as per-token vectors or masked means.
 
     ``plan_logps(..., requires_grad=False)`` only switches off autograd; it still reads the
     *live* LoRA, so it cannot serve as the KL anchor.  This goes through
     ``StepLoRAPolicy.reference_schedule_tokens``, which swaps in the adapter frozen by
     ``snapshot_reference`` and restores the live one afterwards.
 
-    The return value is the mean over the *active* tokens, matching the scalar the gradient
-    pass differentiates, so ``live - ref`` is a per-token KL estimate.
+    The archived importance-corrected mode takes a mean over the active tokens.
+    On-policy score-function KL needs the individual sampled-token values.
     """
     if not hasattr(policy, "reference_schedule_tokens"):
         # This used to fall back to ``plan_logps(requires_grad=False)``, which still reads
@@ -370,13 +373,19 @@ def reference_plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
         raise AttributeError(
             "policy has no reference_schedule_tokens; the frozen SFT anchor cannot be "
             "scored, so the KL term would be meaningless")
-    out: List[float] = []
+    out: list = []
     for chunk, mask, temperature in _scoring_batches(rows, allowed, batch_size):
-        got = policy.reference_schedule_tokens(
-            [r.prompt_ids for r in chunk], [r.label_ids for r in chunk], mask, n_trans,
-            temperature=temperature, batch_size=len(chunk), label_ids=label_ids,
-            return_tokens=True)
+        def score(part):
+            return policy.reference_schedule_tokens(
+                [r.prompt_ids for r in part], [r.label_ids for r in part], mask, n_trans,
+                temperature=temperature, batch_size=len(part), label_ids=label_ids,
+                return_tokens=True)
+
+        got = bounded_forward(chunk, batch_size, score)
         for row, tok in zip(chunk, got):
+            if return_tokens:
+                out.append(tok.detach().cpu() if hasattr(tok, "detach") else tok)
+                continue
             if hasattr(tok, "detach"):
                 w = token_weights(row).to(tok.device)
                 out.append(float((tok.detach().double() * w).sum()))
@@ -435,6 +444,27 @@ def kl_term(l: "torch.Tensor", b: float, f: float) -> "torch.Tensor":
     return rho * (torch.expm1(-d) + d)
 
 
+def on_policy_kl(logp: "torch.Tensor", reference, weights: "torch.Tensor") -> "torch.Tensor":
+    """Estimate conditional KL at sampled prefixes with a score-function gradient.
+
+    For a fixed prefix, E_p[log(p/q)] is the KL value. Its gradient is
+    E_p[log(p/q) * grad log p], because the expected score is zero. The
+    surrogate reports the sampled log ratio and differentiates its score.
+    """
+    import torch
+
+    live = logp.double()
+    ref = torch.as_tensor(reference, dtype=live.dtype, device=live.device).detach()
+    if ref.ndim == 0:
+        # Preserve callers of the old plan-level mean reference API.
+        live = (weights * live).sum()
+        weights = 1.0
+    elif ref.shape != live.shape:
+        raise ValueError("reference token log-probabilities do not match the sampled plan")
+    ratio = live.detach() - ref
+    return (weights * (ratio + ratio * (live - live.detach()))).sum()
+
+
 def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     clip: float = 0.2, kl_coef: float = 0.02,
                     batch_size: int = 8, lr: Optional[float] = None,
@@ -442,7 +472,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     median_tol: float = 0.02, kl_max_rows: int = 256,
                     label_ids: Optional[Sequence[int]] = None,
                     kl_mode: str = "v1",
-                    ref_logq: Optional[Sequence[float]] = None,
+                    ref_logq: Optional[Sequence] = None,
                     kl_seed: int = 0,
                     denom_mode: str = "behaviour",
                     update_mode: str = "pg",
@@ -497,7 +527,11 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
             g["lr"] = float(lr)
 
     n_rows = len(rows)
-    N = float(n_rows)
+    unit_keys = [r.unit or r.draw_id for r in rows]
+    unit_sizes = Counter(unit_keys)
+    row_weights = [1.0 / unit_sizes[u] for u in unit_keys]
+    N = float(len(unit_sizes))
+    stats["units"] = len(unit_sizes)
     # KL is estimated on a subset when the block is larger than the row budget; the subset is
     # drawn uniformly without replacement from a seed the caller controls, and the ids are
     # recorded so the estimate can be reproduced.
@@ -519,7 +553,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         else:
             kl_rows = list(eligible)
     kl_set = set(kl_rows)
-    n_kl = float(max(1, len(kl_rows)))
+    n_kl = sum(row_weights[i] for i in kl_rows) if kl_rows else 1.0
     stats["kl_rows"] = len(kl_rows)
     stats["kl_draw_ids"] = [rows[i].draw_id for i in kl_rows[:64]]
 
@@ -535,7 +569,10 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         if ref_logq is None:
             raise ValueError(f"kl_mode={kl_mode!r} needs ref_logq from the frozen SFT")
         for i in kl_rows:
-            ref_frozen[i] = float(ref_logq[i])
+            ref_frozen[i] = ref_logq[i]
+
+    kl_scale = (float(getattr(policy, "_kl_scale", 1.0) or 1.0)
+                if target_kl_per_token and kl_rows else 1.0)
 
     def one_pass(attempt: int, state: dict) -> None:
         pos = 0
@@ -580,47 +617,27 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     # nothing can fall outside of.  The KL term is *not* dropped: the
                     # ``continue`` that used to sit here skipped it, which is why every
                     # archived block reported kl = 0.
-                    pgs.append(-(a * lp_active))
+                    pgs.append(-(a * lp_active) * row_weights[i])
                 else:
                     ratio = torch.exp(lp_plan - state["denom"][i])
                     pgs.append(-torch.min(ratio * a,
-                                          torch.clamp(ratio, 1 - clip, 1 + clip) * a))
+                                          torch.clamp(ratio, 1 - clip, 1 + clip) * a)
+                               * row_weights[i])
                     clips.append(((ratio - 1).abs() > clip).float())
                 if i in kl_set and kl_coef:
                     if kl_mode == "v1":
-                        kls.append(torch.exp(ref_v1[i]) * (ref_v1[i] - lp_active))
+                        penalty = torch.exp(ref_v1[i]) * (ref_v1[i] - lp_active)
                     elif kl_mode == "sample_corrected":
-                        kls.append(kl_term(lp_active, float(r.logq_old) / n_tok,
-                                           ref_frozen[i]))
+                        penalty = kl_term(lp_active, float(r.logq_old) / n_tok,
+                                          ref_frozen[i])
                     else:
-                        # On-policy: the sample was drawn from the live policy, so the
-                        # single-sample estimate ``log p - log p_ref`` is already the KL
-                        # without an importance weight.  This avoids the bf16 mismatch
-                        # that makes the sampling-time log-probability a poor denominator
-                        # (same weights, different batch shape differs by ~0.01 nats/token).
-                        kls.append(lp_active - float(ref_frozen[i]))
+                        penalty = on_policy_kl(tok_i, ref_frozen[i], w)
+                    kls.append(penalty * row_weights[i])
             pg = torch.stack(pgs).sum() / N
             kl = (torch.stack(kls).sum().double() / n_kl) if kls else torch.zeros((),
                                                                                  dtype=torch.float64)
-            stats["kl_mean"] = float(kl.detach()) if kls else 0.0
-            # The coefficient follows the measured drift instead of being a constant nobody
-            # calibrated: above the target it tightens, well below it relaxes.  The scale
-            # lives on the policy so it survives across blocks of one run.
-            scale = 1.0
-            if target_kl_per_token and kls:
-                scale = float(getattr(policy, "_kl_scale", 1.0) or 1.0)
-                target = float(target_kl_per_token)
-                if stats["kl_mean"] > 1.5 * target:
-                    scale = min(8.0, scale * 1.5)
-                elif stats["kl_mean"] < 0.33 * target:
-                    scale = max(0.25, scale * 0.7)
-                try:
-                    policy._kl_scale = scale
-                except Exception:                          # noqa: BLE001
-                    pass
-                stats["kl_scale"] = scale
             if kl_coef and kl_mode in ("sample_corrected", "on_policy"):
-                loss = pg.double() + float(kl_coef) * scale * kl
+                loss = pg.double() + float(kl_coef) * kl_scale * kl
                 if not bool(torch.isfinite(loss)):
                     raise FloatingPointError("non-finite KL term")
             else:
@@ -670,6 +687,9 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
             return stats
 
     audit, agg = state["audit"], state["agg"]
+    stats["kl_mean"] = agg["kl"]
+    if target_kl_per_token and kl_rows:
+        stats["kl_scale"] = kl_scale
     d = sorted(audit["abs"])
     worst = d[-1] if d else 0.0
     med = d[len(d) // 2] if d else 0.0
@@ -692,6 +712,10 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         gn = torch.nn.utils.clip_grad_norm_(
             [p for p in policy.model.parameters() if p.requires_grad], float(grad_clip))
         stats["grad_norm"] = float(gn)
+        if not math.isfinite(stats["grad_norm"]):
+            policy.opt.zero_grad(set_to_none=True)
+            stats["reason"] = "non-finite plan gradient"
+            return stats
         if (update_mode == "pg" and target_kl_per_token is not None
                 and hasattr(policy, "masked_distributions")):
             # Acceptance instead of a KL penalty: take the step, measure how far the label
@@ -704,10 +728,13 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
             def probe_distributions():
                 out = []
                 for chunk, mask, temperature in _scoring_batches(rows, allowed, pbatch):
-                    out.extend(policy.masked_distributions(
-                        [r.prompt_ids for r in chunk], [r.label_ids for r in chunk],
-                        mask, n_trans, temperature=temperature,
-                        batch_size=len(chunk), label_ids=label_ids))
+                    def score(part):
+                        return policy.masked_distributions(
+                            [r.prompt_ids for r in part], [r.label_ids for r in part],
+                            mask, n_trans, temperature=temperature,
+                            batch_size=len(part), label_ids=label_ids)
+
+                    out.extend(bounded_forward(chunk, pbatch, score))
                 return out
 
             old = probe_distributions()
@@ -744,6 +771,17 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                 return stats
         else:
             policy.opt.step()
+    if target_kl_per_token and kl_rows:
+        # Set the next block's scale from the complete estimate. Retrying or
+        # repartitioning this block must not change its objective.
+        target = float(target_kl_per_token)
+        next_scale = kl_scale
+        if agg["kl"] > 1.5 * target:
+            next_scale = min(8.0, kl_scale * 1.5)
+        elif agg["kl"] < 0.33 * target:
+            next_scale = max(0.25, kl_scale * 0.7)
+        policy._kl_scale = next_scale
+        stats["kl_scale_next"] = next_scale
     stats.update(updated=True, pg_loss=agg["pg"], kl=agg["kl"],
                  clip_frac=(agg["clip"] / max(1.0, agg["rows"])),
                  tokens=agg["tokens"], chunk_size=int(attempt),

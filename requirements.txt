@@ -3,4 +3,5 @@
 # by RSS_PN_ROOT (see rss/core/sim.py and the README).
 numpy>=2.0
 torch>=2.4
-transformers>=4.50
+transformers>=4.51
+matplotlib>=3.7

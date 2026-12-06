@@ -37,7 +37,7 @@ def main() -> int:
     # A model candidate slower than the record is not a record, but it IS the model's best.
     led.submit(trace_of(1400.0, "r01-open"), "r01-open", round_idx=1)
     assert led.best_J == 1325.0, "a slower candidate must not become the incumbent"
-    assert led.rss_best_J is None or led.rss_best_J == 1400.0
+    assert led.rss_best_J == 1400.0
 
     led.submit(trace_of(1315.0, "r19-open"), "r19-open", round_idx=19)
     assert led.best_J == 1315.0 and led.best_source == "r19-open"
@@ -48,6 +48,12 @@ def main() -> int:
     led.submit(trace_of(1600.0, "r30-open"), "r30-open", round_idx=30)
     assert led.seed_best_J == 1325.0
     assert led.rss_best_J == 1315.0
+    led.submit(trace_of(1150.0, "prefix_rollout"), "prefix_rollout",
+               round_idx=31, kind="search")
+    assert led.best_J == 1150.0 and led.best_source == "prefix_rollout"
+    assert led.rss_best_J == 1315.0 and led.seed_best_J == 1325.0
+    led.submit(trace_of(1270.0, "r32-open"), "r32-open", round_idx=32)
+    assert led.rss_best_J == 1270.0 and led.best_J == 1150.0
     print(f"check_ledger_split OK: seed {led.seed_best_J:g} ({led.seed_best_source}), "
           f"model {led.rss_best_J:g} (round {led.rss_best_round}), "
           f"incumbent {led.best_J:g}")

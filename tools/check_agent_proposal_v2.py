@@ -587,7 +587,8 @@ def check_no_full_scan(net, index, tmp, cleanup):
     try:
         cfg = AgentProposalV2Config(instance=net.name, rounds=2, slots=6, plans_per_round=6,
                                     seed_rules=False,
-                                    update_every=8, seed=23, register_seed_library="",
+                                    anchor_mode="off",
+                                    update_every=0, seed=23, register_seed_library="",
                                     bootstrap_pool=0, out_dir=str(tmp), segment_cap=8,
                                     max_segments=24, max_choices=16)
         runner = AgentProposalV2Runner(ReadingPolicy(mode=GENERATE), net, index, cfg)
@@ -595,11 +596,17 @@ def check_no_full_scan(net, index, tmp, cleanup):
         runner.run()
         rounds = runner.store.rounds()
         assert len(rounds) == 2
+        assert runner.store.con.execute("select count(*) from block").fetchone() == (0,)
+        assert len({d["policy_id"] for d in runner.store.draws()}) == 1
         assert all("record_prefix" not in (row["metrics"].get("feedback") or {})
                    for row in rounds)
+        assert all(row["selector"]["anchor"] == 0 for row in rounds)
+        assert not any(row["training_protocol"] == "anchor_suffix"
+                       for result in runner.rows for row in result["rows"])
     finally:
         ObservedGraph.solve, AP.improved_prefix = saved_solve, saved_prefix
-    print("⑦ online: shortest-path solve and automatic prefix extraction are never called")
+    print("⑦ online: no shortest-path solve or automatic record prefix, and the "
+          "ordinary anchor switch is enforced")
 
 
 def check_closure_dedup(pn, H):

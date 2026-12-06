@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,11 +26,12 @@ from rss.policy.scripted import ScriptedPolicy  # noqa: E402
 
 def main() -> int:
     net = Net.read("ChenFig5_11")
-    with tempfile.TemporaryDirectory(prefix="rss_rule_seed_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="rss_rule_seed_") as tmp, ExitStack() as resources:
         cfg = AgentProposalV2Config(instance=net.name, rounds=1, slots=4,
                                     plans_per_round=4, seed=1, out_dir=tmp,
                                     seed_rules=True, register_seed_library="")
         runner = AgentProposalV2Runner(ScriptedPolicy(seed=1), net, None, cfg)
+        resources.callback(runner.store.con.close)
         info = runner._seed_rules()
         assert int(info.get("added") or 0) >= 1, f"no rule route inserted: {info}"
         assert info.get("best"), f"no best rule recorded: {info}"

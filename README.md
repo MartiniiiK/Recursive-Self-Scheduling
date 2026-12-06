@@ -18,17 +18,17 @@ the version history is in [`CHANGELOG.md`](CHANGELOG.md).
 pip install -r requirements.txt
 ```
 
-The Petri-net simulator is a separate checkout, not a package on PyPI. This
-repository expects it at `/home/kyle/PN_SPIRAL_ext/PN_SPIRAL`; point
-`RSS_PN_ROOT` somewhere else and nothing else has to change:
+Set `RSS_PN_ROOT` to the simulator checkout containing `LlamawithLora/` and
+`PNfiles/`. On the remote machine, verify the two instance files before
+starting a run.
 
 ```bash
 export RSS_PN_ROOT=/path/to/PN_SPIRAL
 ```
 
-A single 24 GB GPU is enough for the LLM path (Qwen3-4B-Instruct-2507 with a
-LoRA delta, rank 16). The CPU path (`--no-model`) needs no model at all and is
-what the regression checks use.
+The LLM path uses Qwen3-4B-Instruct-2507 in BF16 with rank-16 LoRA. Start
+with small generation and training batches on a 24 GB GPU. The CPU regression
+path (`--no-model`) uses a scripted policy.
 
 ## Run
 
@@ -40,7 +40,15 @@ python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \
 # one instance from a trained adapter
 python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \
     --init-ckpt runs/huang_sft/huang_base_4444.pt --rounds 48 --out runs/r01
+
+# CPU-assisted evolution from verified rule seeds
+python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \
+    --no-model --rounds 48 --slots 16 --seed 1 --prefix-rollouts 16 --out runs/huang_prefix
 ```
+
+`--prefix-rollouts` adds a separately counted CPU budget after the policy slots.
+Verified improvements become available as parents in the next round. The report
+shows their source and the best policy proposal separately.
 
 `--index-mode` selects how the marking graph is compiled: `forward` enumerates
 every reachable marking, `live` enumerates only the co-reachable set (one byte per
@@ -52,14 +60,51 @@ A run never writes weights unless asked, and never appends to an existing
 directory. `report.md` inside the output directory is rebuilt from the run's
 SQLite store, so every number it prints traces back to a committed row.
 
+### 4090 run using only RSS's own proposals
+
+Set the model and adapter paths on the server. Start with `RSS_ROUNDS=6` and
+a separate output directory to check sampling, optimization, and checkpointing.
+Set `RSS_UPDATE_EVERY=0` for a frozen-policy control with the same replay and
+proposal budget. Keep `RSS_UPDATE_EVERY=1` and set `RSS_FORK_SLOTS=0` to measure
+the contribution of fork replay under online training. Give each run its own
+output directory.
+
+```bash
+export RSS_PN_ROOT=/path/to/PN_SPIRAL
+export RSS_MODEL=/path/to/Qwen3-4B-Instruct-2507
+export RSS_ADAPTER=/path/to/huang_base_4444.pt
+
+python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \
+    --model "$RSS_MODEL" --init-ckpt "$RSS_ADAPTER" \
+    --rounds "${RSS_ROUNDS:-48}" --slots 16 --seed 1 --update-every "${RSS_UPDATE_EVERY:-1}" \
+    --sample-batch 4 --micro-batch 4 --checkpoint-every 8 --save-final-adapter \
+    --anchor-mode both --edit-window 0 --replay tree --intention on \
+    --compose-slots 0 --replay-slots 0 --seed-rules off --bootstrap-rules off \
+    --bootstrap-pool 0 --prefix-rollouts 0 --replay-distill off \
+    --own-fork-slots "${RSS_FORK_SLOTS:-2}" --out "${RSS_RUN_DIR:-runs/huang_own_fork_s1}"
+```
+
+Each checkpoint contains the committed database and the training state for that
+round. Resume in a new output directory. The checkpoint supplies the model and
+search configuration, and `--rounds` sets the final round number.
+
+```bash
+python -m rss --resume-from runs/huang_own_fork_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang_own_fork_s1_continued
+```
+
+For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
+`report.md`, and `best_trace.json` when the run produced a verified schedule.
+Keep `final_adapter.pt` locally for evaluation on fixed prefixes.
+
 ## Check
 
 Run these before any GPU work; they need no model and no GPU.
 
 ```bash
-for t in check_plan_step check_replay_backend check_intention \
-         check_no_index_decode check_flexible check_dynamic_replay \
-         check_graph_feedback check_agent_proposal check_agent_proposal_v2; do
+for t in check_plan_step check_replay_backend check_intention check_flexible \
+         check_checkpoint check_briefing check_own_forks check_edit_preferences \
+         check_dynamic_replay check_graph_feedback check_agent_proposal_v2; do
   printf '%-28s' "$t"
   python tools/$t.py > /dev/null 2>&1 && echo OK || echo FAIL
 done
@@ -84,7 +129,8 @@ On `Huang2012Fig1Revised_4444` (making-span; lower is better):
 | LPT | 1325 |
 | PPO | 1432 |
 | MCTS | 1907 |
-| RSS, system adapter, 48 rounds | 2551 |
+| RSS, historical system adapter, 48 rounds | 2551 |
+| RSS-V2, historical mixed-parent run, 48 rounds | 1315 |
 
 The baselines are produced by `tools/mcts_table.py`, `tools/train_rl_state.py`,
 `tools/pdr_table.py` and `tools/optimum.py`. The RSS row is produced by

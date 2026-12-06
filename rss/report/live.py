@@ -38,9 +38,11 @@ FAMILY = {
     "recombine_random": "recombine(rand)",
     "segment_refs": "compose",
     "reuse_refs": "replay",
+    "prefix_rollout": "CPU prefix rollout",
 }
 COLOR = {"edit": "#1f77b4", "plan": "#9467bd", "recombine": "#2ca02c",
-         "recombine(rand)": "#8c564b", "compose": "#ff7f0e", "replay": "#7f7f7f"}
+         "recombine(rand)": "#8c564b", "compose": "#ff7f0e", "replay": "#7f7f7f",
+         "CPU prefix rollout": "#008580"}
 
 
 # ----------------------------------------------------------------------- data
@@ -139,7 +141,7 @@ def render(data: dict, path: str, *, net_name: str = "", refs: Optional[dict] = 
 
     # 2 --- per-channel best
     ax = _panel(fig, 2, "2. best proposal per round, by channel")
-    fams = ("edit", "plan", "recombine", "compose", "replay")
+    fams = ("edit", "plan", "recombine", "compose", "replay", "CPU prefix rollout")
     for fam in fams:
         xs = [r for r in data["rounds"] if fam in data["best"].get(r, {})]
         ys = [data["best"][r][fam] for r in xs]
@@ -234,12 +236,14 @@ def write_live(runner, *, name: str = "live.png") -> str:
         path = os.path.join(out, name)
         data = collect(runner.store)
         best = runner.ledger.rss_best_J
-        state = "" if best is None else f"RSS best {float(best):g}"
+        incumbent = runner.ledger.best_J
+        state = "" if incumbent is None else f"RSS incumbent {float(incumbent):g}"
         render(data, path, net_name=getattr(runner.net, "name", ""),
                state=state)
         with open(os.path.join(out, "live.json"), "w") as f:
             json.dump({"rounds": data["rounds"][-1] if data["rounds"] else 0,
                        "rss_best": best,
+                       "incumbent": incumbent,
                        "records": data["record"]}, f, default=str)
         return path
     except Exception:                                        # noqa: BLE001

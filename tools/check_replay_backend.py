@@ -396,7 +396,7 @@ def check_cross_prefix(net, index, tmp: Path):
     runner.store.con.close()
 
     # ---- the same fixture with cross-prefix reuse switched off: the arm must refuse
-    cfg_off = build_cfg(tmp / "cross_off", "tree", rounds=1, slots=1, plans_per_round=1,
+    cfg_off = build_cfg(tmp / "cross_off", "tree", rounds=1, slots=2, plans_per_round=2,
                         replay_allow_cross_prefix=False)
     policy_off = ScriptedPolicy(prefer="state", vary=True)
     runner_off = AgentProposalV2Runner(policy_off, net, index, cfg_off)
@@ -425,6 +425,10 @@ def check_cross_prefix(net, index, tmp: Path):
           and any("cross-prefix" in str(o.get("reason")) for o in refused),
           f"templates={len(offered_off)} refusals="
           + str(sorted({(o.get('reason') or '')[:40] for o in refused})))
+    runner_off._slot_budget["replay"] = 0
+    _, no_reuse = runner_off._retrieve_tree(2)
+    check("⑥-zero-reuse-budget", "a zero reuse budget skips the reuse menu",
+          not no_reuse["replay"]["templates"] and not no_reuse["replay"]["outcomes"])
     runner_off.store.con.close()
 
 

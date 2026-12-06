@@ -14,8 +14,7 @@ Three supported ways to start:
         --init-ckpt weights/sft/adapter.pt --out runs/rss_run01
 
 The output directory must not exist or must be empty: a run is never appended to another.
-No weight file is written by this tool, by design; the adapter that enters the loop is the
-only adapter that exists.
+The final adapter is saved only when requested.
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ sys.path.insert(0, str(ROOT))
 import rss # noqa: E402,F401  (must precede torch; preloads the conda libstdc++)
 
 
-def build_policy(args):
+def build_policy(args, *, load_initial: bool = True):
     if args.no_model:
         from rss.policy.scripted import ScriptedPolicy
         print("[rss] no model: scripted policy, mechanics only", flush=True)
@@ -40,11 +39,11 @@ def build_policy(args):
     from rss.policy.llm import LoRAConfig, StepLoRAPolicy
     policy = StepLoRAPolicy(args.model, LoRAConfig(r=16, lr=args.lr,
                                                    max_prompt_tokens=3072))
-    if args.init_ckpt and os.path.exists(args.init_ckpt):
+    if load_initial and args.init_ckpt:
         policy.load(args.init_ckpt)
         print(f"[rss] adapter {args.init_ckpt} lora={policy.n_lora} "
               f"version={policy.version}", flush=True)
-    else:
+    elif load_initial:
         print("[rss] no adapter checkpoint: starting from the base model with a "
               "zero-initialised LoRA delta, so the frozen anchor is the base model",
               flush=True)
@@ -61,14 +60,14 @@ def main() -> int:
     ap.add_argument("--index-cap", type=int, default=2_000_000,
                     help="marking-graph enumeration cap; the shielding guarantee "
                          "is void when the enumeration is truncated")
-    ap.add_argument("--anchor-mode", default="off",
+    ap.add_argument("--anchor-mode", default="both",
                     choices=["off", "rules", "incumbent", "both"],
-                    help="generate only a suffix after a verified prefix; the prefix "
-                         "comes from the reference rules, the current best schedule, or "
-                         "both by slot")
+                    help="enable ordinary anchored suffix edits (default: both). "
+                         "rules and incumbent are aliases for both in V2. "
+                         "--parent-mode selects the parent. --own-fork-slots is independent")
     ap.add_argument("--anchor-slots", type=int, default=10,
-                    help="slots that rewrite the tail of the incumbent from a scored "
-                         "position; the remaining budget goes to compose and replay")
+                    help="initial slot allocation for ordinary anchored edits at scored "
+                         "positions. 0 disables ordinary anchored edits")
     ap.add_argument("--anchor-cuts", default="0.5",
                     help="comma-separated cut fractions of the anchor length; used only "
                          "when --meta off (the position scorer replaces it)")
@@ -107,13 +106,27 @@ def main() -> int:
                     help="rewrite live.png after every round")
     ap.add_argument("--replay-slots", type=int, default=3,
                     help="candidate reuses executed per round, charged against the budget")
+    ap.add_argument("--prefix-rollouts", type=int, default=0,
+                    help="additional CPU suffix probes per round from the verified record "
+                         "(0 disables; at most one candidate enters settlement)")
+    ap.add_argument("--own-fork-slots", type=int, default=0,
+                    help="reserve an even number of the existing generation slots to test a "
+                         "fork from earlier exact RSS proposals with and without its evidence")
+    ap.add_argument("--replay-distill", choices=("on", "off"), default="off",
+                    help="learn from independently verified pairs of edits after the online update")
+    ap.add_argument("--replay-distill-from", default="",
+                    help="import verified edit pairs from an earlier record.sqlite and enable "
+                         "replay distillation")
+    ap.add_argument("--save-final-adapter", action="store_true",
+                    help="write final_adapter.pt in the output directory for separate evaluation")
     ap.add_argument("--meta", choices=("on", "off"), default="on",
                     help="on: position bandit + edit memory + budget adaptation")
     ap.add_argument("--seed-rules", choices=("on", "off"), default="on",
                     help="on: register the reference dispatching rules as verified routes "
                          "and start from the best (LPT on these instances)")
     ap.add_argument("--fail-scale", type=float, default=0.25,
-                    help="multiplier on a group's advantages when nobody beat the parent")
+                    help="accepted for old configurations; groups with no improvements "
+                         "now get zero advantage")
     ap.add_argument("--mask-mode", choices=("physical", "abstract"), default="physical",
                     help="physical: mask every decoding step against the full marking, so "
                          "a sampled plan is executable as written; abstract: the old "
@@ -133,24 +146,30 @@ def main() -> int:
                          "first sampling")
     ap.add_argument("--model", default=(os.environ.get("RSS_MODEL")
                                         or "Qwen/Qwen3-4B-Instruct-2507"))
-    ap.add_argument("--init-ckpt", default="weights/sft/adapter.pt")
-    ap.add_argument("--rounds", type=int, default=48)
+    ap.add_argument("--init-ckpt",
+                    help="starting LoRA checkpoint (defaults to weights/sft/adapter.pt if present)")
+    ap.add_argument("--rounds", type=int, help="target round count, default 48 for a new run")
     ap.add_argument("--slots", type=int, default=16)
     ap.add_argument("--publish-every", type=int, default=1)
     ap.add_argument("--update-every", type=int, default=1,
-                    help="rounds per gradient step; 1 keeps every update on-policy")
+                    help="rounds per online gradient step; 0 freezes online weights")
     ap.add_argument("--report-every", type=int, default=8,
                     help="rounds per report rebuild; the report scans every committed row")
+    ap.add_argument("--checkpoint-every", type=int,
+                    help="save a resumable snapshot every N rounds, 0 disables (default)")
+    ap.add_argument("--resume-from", type=Path,
+                    help="continue a trusted round checkpoint in a new --out directory")
     ap.add_argument("--temperature", type=float, default=0.9)
     ap.add_argument("--lr", type=float, default=5e-5)
     ap.add_argument("--kl", type=float, default=0.02)
     ap.add_argument("--clip", type=float, default=0.2)
     ap.add_argument("--kl-mode", choices=("v1", "sample_corrected", "on_policy"),
                     default="on_policy",
-                    help="on_policy: mean(log p - log p_ref) over the active tokens; the "
-                         "sample was drawn from the live policy, so no importance weight "
-                         "is needed and the bf16 logq mismatch cannot bias it")
+                    help="on_policy: sampled token KL with a score-function gradient")
     ap.add_argument("--micro-batch", type=int, default=32)
+    ap.add_argument("--sample-batch", type=int, default=4,
+                    help="maximum inference batch for schedule generation and scoring; "
+                         "retry smaller batches on CUDA OOM")
     ap.add_argument("--token-budget", type=int, default=2600)
     ap.add_argument("--segment-cap", type=int, default=8)
     ap.add_argument("--max-segments", type=int, default=24)
@@ -227,6 +246,35 @@ def main() -> int:
     ap.add_argument("--max-shrinks", type=int, default=2,
                     help="how many times a rejected step may be retried at half the lr")
     args = ap.parse_args()
+    from rss.evolve.checkpoint import (checkpoint_manifest, copy_checkpoint_output,
+                                        restore_training, write_checkpoint)
+
+    resume = checkpoint_manifest(args.resume_from) if args.resume_from else None
+    if resume:
+        saved = resume["config"]
+        args.instance, args.model, args.seed = saved["instance"], saved["model"], saved["seed"]
+        args.no_model, args.index_mode, args.index_cap = (resume["no_model"], resume["index_mode"],
+                                                         resume["index_cap"])
+    if args.rounds is None:
+        args.rounds = resume["config"]["rounds"] if resume else 48
+    interval = args.checkpoint_every
+    if interval is None:
+        interval = resume["interval"] if resume else 0
+    if args.rounds < 1 or interval < 0:
+        ap.error("--rounds must be positive and --checkpoint-every non-negative")
+    if resume and args.rounds <= resume["round"]:
+        ap.error("--rounds must be later than the saved round")
+    if args.init_ckpt is None:
+        default_ckpt = Path("weights/sft/adapter.pt")
+        args.init_ckpt = str(default_ckpt) if default_ckpt.is_file() else ""
+    if not resume and not args.no_model and args.init_ckpt and not Path(args.init_ckpt).is_file():
+        ap.error(f"--init-ckpt is not a file: {args.init_ckpt}")
+    if args.sample_batch < 1:
+        ap.error("--sample-batch must be positive")
+    if args.update_every < 0:
+        ap.error("--update-every must be non-negative")
+    if args.save_final_adapter and args.no_model:
+        ap.error("--save-final-adapter requires an LLM policy")
 
     out = Path(args.out)
     if out.exists() and any(out.iterdir()):
@@ -234,6 +282,10 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     auto = str(args.seed).lower() in ("auto", "-1", "none")
     args.seed = (int.from_bytes(os.urandom(4), "little") % 100000) if auto else int(args.seed)
+    import torch
+    torch.manual_seed(args.seed)
+    if not args.no_model and not torch.cuda.is_available():
+        ap.error("the Qwen policy requires CUDA; use --no-model for CPU checks")
     print(f"[rss] seed {args.seed}{' (drawn from the OS)' if auto else ''}", flush=True)
 
     from rss.evolve.runner import (AgentProposalV2Config, AgentProposalV2Runner,
@@ -241,6 +293,8 @@ def main() -> int:
     from rss.core.full_schedule import Net, build_index, build_live_index
 
     net = Net.read(args.instance)
+    if resume and net.fingerprint != resume["fingerprint"]:
+        ap.error("the simulator instance does not match the saved checkpoint")
     if args.index_mode == "live":
         index = build_live_index(net, cap=int(args.index_cap))
     elif args.index_mode == "none":
@@ -263,7 +317,7 @@ def main() -> int:
         update_every=int(args.update_every), report_every=int(args.report_every),
         temperature=float(args.temperature),
         lr=float(args.lr), clip=float(args.clip), kl_coef=float(args.kl),
-        kl_mode=args.kl_mode, micro_batch=int(args.micro_batch),
+        kl_mode=args.kl_mode, micro_batch=int(args.micro_batch), sample_batch=int(args.sample_batch),
         token_budget=int(args.token_budget), segment_cap=int(args.segment_cap),
         max_segments=int(args.max_segments), max_choices=int(args.max_choices),
         seed=int(args.seed), init_ckpt=str(args.init_ckpt), out_dir=str(out), resume=False,
@@ -288,6 +342,10 @@ def main() -> int:
         live_plot=(str(args.live_plot) == "on"),
         replay_slots=int(args.replay_slots),
         edit_window=int(args.edit_window),
+        prefix_rollouts=int(args.prefix_rollouts),
+        own_fork_slots=int(args.own_fork_slots),
+        replay_distill=(args.replay_distill == "on"),
+        replay_distill_from=args.replay_distill_from,
         seed_rules=(str(args.seed_rules) == "on"),
         meta=str(args.meta),
         fail_scale=float(args.fail_scale),
@@ -308,6 +366,10 @@ def main() -> int:
         denom_mode=str(args.denom), update_mode=str(args.update_mode),
         target_kl_per_token=float(args.target_kl),
         max_shrinks=int(args.max_shrinks))
+    if resume:
+        cfg = AgentProposalV2Config(**dict(resume["config"], rounds=args.rounds,
+                                             resume=True, out_dir=str(out)))
+        copy_checkpoint_output(args.resume_from, out)
     with open(out / "record_config.json", "w", encoding="utf-8") as f:
         json.dump(cfg.__dict__, f, indent=1, default=str)
     print(f"[rss] replay arm: {cfg.replay}"
@@ -322,8 +384,22 @@ def main() -> int:
              if cfg.intention == "on" else ""), flush=True)
 
     t0 = time.time()
-    runner = AgentProposalV2Runner(build_policy(args), net, index, cfg)
-    runner.run()
+    runner = AgentProposalV2Runner(build_policy(args, load_initial=not resume), net, index, cfg)
+    if resume:
+        restore_training(runner, args.resume_from)
+
+    def checkpoint(runner, r):
+        if r % interval == 0 or r == cfg.rounds:
+            path = write_checkpoint(runner, r, index_mode=args.index_mode,
+                                    index_cap=args.index_cap, no_model=args.no_model,
+                                    interval=interval)
+            print(f"[rss] checkpoint: {path}", flush=True)
+
+    runner.run(checkpoint=checkpoint if interval else None, state_loaded=bool(resume))
+    if args.save_final_adapter:
+        final_adapter = out / "final_adapter.pt"
+        runner.policy.save(str(final_adapter), extra={"seed": cfg.seed,
+                                                      "instance": cfg.instance})
     offline = write_offline_pass(runner)
     runner.write_reports()
     seconds = time.time() - t0
@@ -331,6 +407,8 @@ def main() -> int:
     weights = [str(p) for p in out.rglob("*")
                if p.suffix in (".pt", ".pth", ".bin", ".safetensors")]
     summary = runner.summary()
+    runner.store.con.execute("pragma wal_checkpoint(TRUNCATE)").fetchone()
+    runner.store.con.close()
     print(f"[rss] done: B0={summary.get('B0')} final={summary.get('final_J')} "
           f"offline_best={offline.get('observed_best')} weight_files={len(weights)} "
           f"{seconds:.0f}s", flush=True)

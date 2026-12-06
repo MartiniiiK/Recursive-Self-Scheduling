@@ -80,15 +80,68 @@ $$
 
 $$
 u_i=\frac{J_{\text{parent}}-J_i}{J_{\text{parent}}},\qquad
-A_i=\operatorname{clip}\!\big(u_i+0.25\,(u_i-\bar u_g),-1,1\big)
+A_i=\operatorname{clip}\!\big(u_i + \operatorname{clip}(0.25 B_i,
+-0.25|u_i|, 0.25|u_i|),-1,1\big)
 $$
+
+$B_i$ 是同组的整计划优势项。它只调整信号大小，持平的优势为零，优势符号随父代比较结果。
 
 - 用**相对父代的改进比例**，不用 $-J/\sigma$。$\sigma$ 是总工时，$J$ 是完工期，量级差两个数量级；$-J/\sigma$ 的组内跨度足以让 $[-1,1]$ 截断饱和，优势又退化成「快/慢」而丢掉「快多少」。除以父代之后，$J=3000$ 上省 600 就是 $0.20$。
 - 不做组内跨度归一化。旧版本把增量除以 $\max|u-u_{\text{parent}}|$，使「改进 1 单位」和「改进 3000 单位」拿到同样的优势，正好抹掉最有价值的方向。
-- 全组都没超过父代时，整组乘以 `fail_scale` 并夹到 $\le 0$：失败的轮次仍然教组内排序，但不能奖励任何一条。
+- 全组都没超过父代时，整组优势为零。有明确父代和完整核验记录的单条改进也能训练。
 - 组 =（轮次，通道，父代）。同一父代下不同位置的后缀共享一个基线，因此「哪个位置值得改」在梯度里是有方向的。
 
 落点：`rss/distill/schedule_grpo.py::improvement_advantages`、`build_plan_block`。
+
+## CPU 前缀续排
+
+`--prefix-rollouts N` 在每轮额外采样至多 $N$ 条续排。它从已核验排程的赋时前缀出发，在物理使能集中用处理时长、等待时间和剩余工时等特征采样派工优先级。每轮至多一条达到严格改进的候选进入正式结算。通过重放的纪录进入历史轨迹库，后续模型可以选择它为父代。CPU 候选没有模型采样概率，策略更新使用原有的模型候选。
+
+报告单独记录 CPU 续排数、仿真发火数、纪录来源和模型提案的最低 makespan。默认预算为零。对比实验同时报告模型提案数和额外 CPU 续排数。
+
+在 `Huang2012Fig1Revised_4444` 上，用同一 seed 跑 12 轮、每轮 16 条 scripted 提案。关闭 CPU 续排时，1325 保持到结束。每轮加入 64 次 CPU 续排后，账本记录 1325 → 1300 → 1252 → 1207 → 1187 → 1177，五次新纪录均通过原模拟器重放。单独运行续排算子 48 轮、每轮 64 次，seed 1–5 得到 1140、1125、1107、1149、1152。这些是 CPU 搜索结果。
+
+```bash
+python tools/check_prefix_rollouts.py --instance Huang2012Fig1Revised_4444 \
+    --rounds 48 --budget 64 --seed 1
+```
+
+## 从已核验的改进中学习
+
+CPU 续排和模型自己找到的严格改进都可提供训练证据。回放蒸馏取同一赋时前缀的快、慢两条续写。固定窗口只有在接回同一父代尾部并完成严格重放后，仍能缩短工期，才进入训练。完整后缀模式核验两个分支各自直到完工，允许不同路线长度。在 Huang 4444 的已有运行中，8 步窗口无法复现五条 CPU 纪录中的任何一条。完整后缀能为五条纪录都构造有效对照。
+
+用 `--replay-distill on` 收集并学习本轮已核验的父子改进，或用 `--replay-distill-from <record.sqlite>` 复用历史运行。历史轨迹经过重新核验后只作为训练样本，启动时的纪录和回放库仍从本次实验起点构建。蒸馏在在线梯度步之后执行，用相同提示和物理掩码分别给两条续写打分，同时提高较快续写的概率。提示不提供续写答案。偏好更新、样本来源和受限 KL 分别记录在 `edit_preference` 表和 `round.update_json.edit_replay`。
+
+比较是否从历史经验学到了可迁移的调度策略时，两组共享同一份 SFT 后的 LoRA，使用 `--bootstrap-pool 0 --anchor-mode both --edit-window 0 --prefix-rollouts 0 --save-final-adapter`。对照组沿用原在线更新，蒸馏组加入 `--replay-distill-from <record.sqlite>`。相同的 seed、轮数和生成槽位提供可比预算。输出的 `final_adapter.pt` 可交给独立评估入口。
+
+```bash
+python tools/probe_edit_reuse.py --cases heldout.json --model /path/to/Qwen3-4B-Instruct-2507 \
+    --init-ckpt runs/arm/final_adapter.pt --k 16 --seed 1 \
+    --exclude-replay-db runs/distilled/record.sqlite --out runs/arm-probe.json
+```
+
+`heldout.json` 格式为 `{"instance":"Huang2012Fig1Revised_4444","cases":[{"id":"case1","parent_actions":[...],"position":10,"window":0}]}`。评估样例提前固定，并使用未出现于训练对照中的赋时状态。可为每个样例提供预定工期 `target_J`，并记录第一次严格回放达到该目标的提案序号。相同的样例和随机种子用于两组，评估会单独记录复现过的训练轨迹。模型提案之外的 CPU 搜索预算为零。另报告训练及推理墙钟，以便和纯 CPU 搜索做成本对照。
+
+## 由 RSS 自己发现并复查分叉
+
+`--own-fork-slots 2` 从已有生成槽中拿出一对。RSS 在前序轮次的精确模型提案里，查找具有相同标识与剩余时间、下一步由模型生成且不同的两条延续。比较的是从该状态开始的剩余工期。候选菜单优先靠近当前纪录，模型从菜单选一个分叉，再从同一个已核验前缀独立生成完整后缀。一条提示包含两条历史延续的首个动作和剩余工期，另一条省去这段信息。两条都只描述赋时状态与工期目标，历史完整后缀不作为提示答案。
+
+严格回放新提案后，分别记录复现历史后缀、生成不同后缀、超过**同态历史最快续写**、刷新正式纪录。后续生成的总工期低于某条慢路径，只能证明对该路径有改进。前缀到达时刻不同也可能让总工期下降，所以用同态剩余工期作为独立验收。用于选分叉的模型菜单调用单独计入成本。
+
+在 Huang 4444 上比较纯自有经验路径时，两组使用相同的初始 LoRA、seed 和生成槽。只切换 `--own-fork-slots 0/2`。以下设置关闭规则起跑、外部经验、CPU 续排和直接复用的候选槽，保留 Tree 检索。
+
+```bash
+python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \
+    --model /path/to/Qwen3-4B-Instruct-2507 --init-ckpt /path/to/adapter.pt \
+    --rounds 48 --slots 16 --seed 1 --anchor-mode both --edit-window 0 \
+    --replay tree --intention on --compose-slots 0 --replay-slots 0 \
+    --seed-rules off --bootstrap-rules off --bootstrap-pool 0 \
+    --prefix-rollouts 0 --replay-distill off --own-fork-slots 2 --out runs/huang_own_fork
+```
+
+逐轮的菜单证据、已选分叉、历史门槛和 paired 结果在 `round.metrics_json.own_fork`，续写来源在 `draw.lane`。在本地加 `--no-model` 可验证流程。脚本策略按提示哈希采样，因此两条提示的差异无法作为模型理解证据的依据。
+
+本地 scripted 验证使用 seed 1、12 轮、每轮 8 条候选，两组均从 2401 起跑。保留原调度预算时最终为 1795，开启分叉复查后为 1839。复查组比较了 9 个不同赋时状态，带证据的 10 条续写中有 2 条严格超过同态历史最优，无证据的 10 条中有 0 条。从严格回放确认的收益看，分叉机制可以产生局部改进。该次运行的最终纪录没有超过对照组。
 
 ## 信用掩码
 
@@ -99,7 +152,7 @@ w_k=\mathbb 1\big[k\ge\text{lcp}\big],\qquad
 \mathcal L=-\frac1N\sum_i A_i\frac{\sum_k w_k\log\pi_\theta(y_{ik})}{\sum_k w_k}
 $$
 
-按活跃 token 数取均值，而不是按计划求和：否则长后缀天然梯度更大。
+按活跃 token 数取均值，使长后缀与短后缀处在同一尺度。一条组合提案的多个菜单选择共享同一个提案权重。
 
 落点：`sampling.py::longest_common_prefix`、`schedule_grpo.py::token_weights`、`llm.py::score_schedule_tokens(return_tokens=True)`。
 
@@ -111,9 +164,7 @@ $$
 \widehat{\mathrm{KL}}=\frac1N\sum_i\frac1{|M_i|}\sum_{k\in M_i}\big(\log\pi_\theta(y_{ik})-\log\pi_{\text{ref}}(y_{ik})\big)
 $$
 
-样本就是 live 策略采的，单样本差已经是 KL 的无偏估计，不需要 importance weight。这一条同时绕开了 bf16 的 logq 失配：同一权重、不同 batch 组合，采样时记的 $\log q$ 与更新时前向差约 0.01 nats/token，plan 级可放大到 1 nat，用它当 PPO 分母会让 ratio 在权重未变时就不等于 1。
-
-`pg` 模式不再跳过 KL——旧代码在 `if update_mode == "pg": ... continue` 里把整个 KL 收集绕过了，6 个 block 全部 `kl = 0.0`。
+对固定的采样前缀，日志用逐 token 对数概率差估计 KL。梯度使用该差的停止梯度版本乘当前 token 的 score-function。这样采样分布提供正确的概率权重，日志仍显示原始 KL 估计。步后验收另外在同一批前缀上比较完整的屏蔽后类别分布。若超出预算，恢复权重与优化器状态，再缩小学习率重试。KL 系数在整个训练块内固定，下一块的系数依据本块完整估计更新。
 
 落点：`schedule_grpo.py::plan_block_step`、`runner.py::_update_block`。
 

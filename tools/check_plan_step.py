@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss # noqa: E402  (must precede torch: it loads the conda libstdc++ globally)
 import torch  # noqa: E402
 
-from rss.distill.schedule_grpo import build_plan_block, plan_block_step  # noqa: E402
+from rss.distill.schedule_grpo import build_plan_block, on_policy_kl, plan_block_step  # noqa: E402
+from rss.policy.batching import bounded_forward  # noqa: E402
 
 FAILURES: list = []
 
@@ -242,6 +243,43 @@ def main() -> int:
     check("pg-mixed-grammar", "whole plans and suffixes share a guarded update",
           st3["updated"] and st3["samples"] == 4
           and policy3.calls == {"gradient": expected, "kl": expected * 2})
+
+    logits = torch.tensor([0.2, -0.7, 0.1], requires_grad=True, dtype=torch.float64)
+    logp = logits.log_softmax(dim=0)
+    ref = torch.tensor([-0.1, 0.6, -0.3], dtype=logp.dtype).log_softmax(dim=0)
+    exact = (logp.exp() * (logp - ref)).sum()
+    per_action = torch.stack([on_policy_kl(logp[i:i + 1], ref[i:i + 1], torch.ones(1))
+                              for i in range(len(logp))])
+    estimate = (logp.detach().exp() * per_action).sum()
+    exact_grad, = torch.autograd.grad(exact, logits, retain_graph=True)
+    sampled_grad, = torch.autograd.grad(estimate, logits)
+    check("kl-score-function", "expected sampled value and gradient match categorical KL",
+          torch.allclose(exact, estimate) and torch.allclose(exact_grad, sampled_grad))
+
+    weighted = make_block(tokens=1, utilities=(-40.0, -40.0, -40.0, -60.0))
+    for row in weighted.rows[:3]:
+        row.unit = "first-proposal"
+        row.advantage = 0.2
+    weighted.rows[-1].advantage = -0.2
+    toy = FixedPolicy(value=1.0)
+    weighted_stats = plan_block_step(toy, weighted, None, 4, lr=0.0, kl_coef=0.0,
+                                     update_mode="pg", tol=2.0, median_tol=2.0)
+    check("proposal-weight", "three menu choices still count as one proposal",
+          weighted_stats["updated"] and weighted_stats["units"] == 2
+          and abs(weighted_stats["pg_loss"]) < 1e-9)
+
+    attempts = []
+
+    def small_forward(items):
+        attempts.append(tuple(items))
+        if items[0] == 3 and len(items) > 2:
+            raise torch.OutOfMemoryError("synthetic CUDA batch limit")
+        return [10 * item for item in items]
+
+    bounded = bounded_forward(list(range(7)), 3, small_forward)
+    check("inference-oom", "failed chunk halves without losing or duplicating prior outputs",
+          bounded == list(range(0, 70, 10))
+          and attempts == [(0, 1, 2), (3, 4, 5)] + [(i,) for i in range(3, 7)])
 
     print("\n" + ("all checks passed" if not FAILURES
                   else f"{len(FAILURES)} failed: {', '.join(FAILURES)}"))

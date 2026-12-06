@@ -14,7 +14,8 @@ invents information -- it only surfaces what the harness already knows.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+import json
+from typing import Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -45,15 +46,11 @@ def _next_transitions(net) -> dict:
     return out
 
 
-def _resource_of(net) -> dict:
-    """``transition -> resource place`` (the resource it holds while running)."""
-    out: dict = {}
+def _resource_inputs(net) -> dict:
+    """Resource places consumed by each transition."""
     minus = np.asarray(net.minus)
-    for t in range(int(net.n_t)):
-        for p in net.resource_places:
-            if minus[int(p), t] > 0:
-                out[int(t)] = int(p)
-    return out
+    return {t: [int(p) for p in net.resource_places if minus[int(p), t] > 0]
+            for t in range(int(net.n_t))}
 
 
 def _residual_rows(net, state) -> dict:
@@ -90,9 +87,8 @@ def objective_block(*, instance: str, record_J: Optional[float],
         parts.append(f"Current best verified makespan: J={float(record_J):g}.")
         if parent_J is not None:
             gap = float(parent_J) - float(record_J)
-            parts.append(f"The schedule you are about to rewrite has J={float(parent_J):g}"
-                         + (f", which is {gap:g} worse than the record." if gap > 1e-9
-                            else " (it is the record)."))
+            parts.append(f"Reference continuation from this prefix: J={float(parent_J):g} "
+                         f"({gap:+g} vs the committed record).")
         parts.append(f"Objective: minimise the makespan; you must get below {tgt:g}.")
     if budget:
         parts.append(f"Decision budget: {int(budget)} firing label(s)"
@@ -112,7 +108,7 @@ def resource_block(net, state, *, tail: Optional[np.ndarray] = None,
     without the queue per machine the model can only imitate the order it was shown.
     """
     nxt = _next_transitions(net)
-    res = _resource_of(net)
+    res = _resource_inputs(net)
     rows = _residual_rows(net, state)
     if not rows:
         return ""
@@ -123,22 +119,20 @@ def resource_block(net, state, *, tail: Optional[np.ndarray] = None,
     for p, times in rows.items():
         options = nxt.get(int(p)) or []
         for t in options:
-            r = res.get(int(t))
-            if r is None:
-                continue
-            queue.setdefault(int(r), []).append(
-                {"place": int(p), "residual": max(times), "op": float(net.op_time[p]),
-                 "label": _lab(int(t)), "tokens": len(times)})
+            for r in res[int(t)]:
+                queue.setdefault(r, []).append(
+                    {"place": int(p), "residual": max(times), "op": float(net.op_time[p]),
+                     "label": _lab(int(t))})
     lines = ["# Machine state (measured clock, not an estimate)"]
     for r in sorted(queue, key=lambda k: (-len(queue[k]), k))[:int(top)]:
         jobs = sorted(queue[r], key=lambda x: -x["residual"])[:int(top)]
         free = int(m[int(r)])
         busiest = "  ".join(
             f"p{j['place']}:{j['residual']:g}/{j['op']:g}->{j['label']}" for j in jobs)
-        lines.append(f"machine p{r}: {free} free, {len(queue[r])} waiting | {busiest}")
+        lines.append(f"machine p{r}: {free} free, {len(queue[r])} possible next uses | {busiest}")
     if bound is not None:
-        lines.append(f"Earliest possible finish from here (lower bound, contention "
-                     f"ignored): {float(bound):g}")
+        lines.append(f"Remaining-time lower bound (contention ignored): {float(bound):g}. "
+                     f"Absolute finish lower bound: {float(state.clock) + float(bound):g}.")
     if tail is not None:
         slow = sorted(((float(tail[p]), int(p)) for p in net.job_places),
                       reverse=True)[:3]
@@ -164,8 +158,10 @@ def candidate_block(net, state, roller, *, tail: Optional[np.ndarray] = None,
     R = np.asarray(state.residual, dtype=np.float64)
     if R.ndim == 1:
         R = R.reshape(np.asarray(roller.R0).shape)
-    res = _resource_of(net)
     minus = np.asarray(net.minus)
+    plus = np.asarray(net.plus)
+    resources = net.resource_places
+    jobs = net.job_places
     rows = []
     for t in np.nonzero(net.enabled(M))[0]:
         try:
@@ -176,11 +172,12 @@ def candidate_block(net, state, roller, *, tail: Optional[np.ndarray] = None,
             bound = float(delta) + remaining_time_bound(net, M2, R2, tail=tail)
         except Exception:                                  # noqa: BLE001
             bound = float("nan")
-        job = next((int(p) for p in net.job_places if minus[int(p), int(t)] > 0), -1)
+        src = ",".join(f"p{p}" for p in jobs if minus[p, t]) or "-"
+        dst = ",".join(f"p{p}" for p in jobs if plus[p, t]) or "-"
+        takes = ",".join(f"p{p}×{int(minus[p, t])}" for p in resources if minus[p, t]) or "-"
+        releases = ",".join(f"p{p}×{int(plus[p, t])}" for p in resources if plus[p, t]) or "-"
         rows.append({"t": int(t), "delta": float(delta), "bound": bound,
-                     "job": job, "resource": res.get(int(t)),
-                     "idles": bool(res.get(int(t)) is not None
-                                   and int(M2[res[int(t)]]) > int(M[res[int(t)]]) )})
+                     "src": src, "dst": dst, "takes": takes, "releases": releases})
     if not rows:
         return ""
     rows.sort(key=lambda x: (x["bound"], x["delta"]))
@@ -188,50 +185,46 @@ def candidate_block(net, state, roller, *, tail: Optional[np.ndarray] = None,
     lines = ["# Legal next firings and their consequence (lower bound = if the rest were "
              "optimal)"]
     for row in keep:
-        res_id = "-" if row["resource"] is None else f"p{row['resource']}"
-        lines.append(f"{_lab(row['t'])}: advances clock {row['delta']:g}, job p{row['job']} "
-                     f"on {res_id}, finish no earlier than {row['bound']:g}"
-                     + (", frees a machine" if row["idles"] else ""))
+        lower_J = float(state.clock) + row["bound"]
+        lines.append(f"{_lab(row['t'])}: advances clock {row['delta']:g}, job "
+                     f"{row['src']}→{row['dst']}, takes {row['takes']}, releases "
+                     f"{row['releases']}, finish no earlier than {lower_J:g} (absolute clock)")
     if len(rows) > len(keep):
         lines.append(f"({len(rows) - len(keep)} further legal firings have a later bound)")
     return "\n".join(lines)
 
 
 # ------------------------------------------------------------ C4 failure ledger
-def failure_ledger(store, *, position: int, lane: str = "anchor", k: int = 4) -> str:
-    """What was tried at this exact position and why it lost.
-
-    Only successful edits used to be shown.  A model that never sees its own failures at
-    a position can only re-sample the same mistake, which is what 513 edits of one
-    incumbent with a 0.2% hit rate looks like.
-    """
-    try:
-        rows = list(store.con.execute(
-            "select round_id, J, parent_j, lcp, label_json from draw "
-            "where position=? and exact=1 and J is not null and parent_j is not null "
-            "order by round_id desc limit ?", (int(position), int(k) + 4)))
-    except Exception:                                      # noqa: BLE001
-        return ""
+def failure_ledger(store, *, anchor: Mapping, k: int = 4) -> str:
+    """Verified edit outcomes at the same timed state and under the same edit budget."""
+    fields = ("marking", "residual", "window", "budget", "tail_after")
+    scope = tuple(anchor.get(key) for key in fields)
+    rows = store.con.execute(
+        "select round_id, J, parent_j, lcp, anchor_json from draw "
+        "where training_protocol='anchor_suffix' and exact=1 and replay_ok=1 "
+        "and J is not null and parent_j is not null and anchor_json is not null "
+        "order by round_id desc, slot")
     lost, won = [], []
-    for rr, J, par, lcp, labels in rows:
+    for rr, J, par, lcp, raw in rows:
+        old = json.loads(raw)
+        if old.get("clock") is None or tuple(old.get(key) for key in fields) != scope:
+            continue
         delta = float(J) - float(par)
-        item = {"round": int(rr), "J": float(J), "delta": delta, "lcp": int(lcp or 0),
-                "n": len(labels or "")}
+        item = {"round": int(rr), "remaining": float(J) - float(old["clock"]),
+                "delta": delta, "lcp": int(lcp or 0)}
         (won if delta < -1e-9 else lost).append(item)
-    if not rows:
-        return (f"# History at this position\nstep {int(position)} has not been edited yet "
-                f"in this run; nothing here is known to work or fail.")
-    lines = [f"# History at this position (step {int(position)})"]
+        if len(won) + len(lost) >= k + 4:
+            break
+    lines = ["# Verified edits at this timed state and horizon"]
+    if not (lost or won):
+        return "\n".join([*lines, "No comparable verified edit in this run."])
     if won:
-        best = min(won, key=lambda x: x["J"])
-        lines.append(f"best edit here: round {best['round']} produced J={best['J']:g} "
-                     f"({best['delta']:+.1f} vs its parent)")
+        best = min(won, key=lambda x: x["remaining"])
+        lines.append(f"Best here: round {best['round']} used {best['remaining']:g} remaining time "
+                     f"({best['delta']:+g} vs its parent).")
     for item in lost[:int(k)]:
-        lines.append(f"round {item['round']}: J={item['J']:g} ({item['delta']:+.1f}), "
-                     f"reproduced {item['lcp']} label(s) of the recorded window exactly")
-    if lost and not won:
-        lines.append("every edit at this step has been slower than the schedule it edited; "
-                     "changing the same firings again is unlikely to help.")
+        lines.append(f"Round {item['round']}: {item['remaining']:g} remaining time "
+                     f"({item['delta']:+g} vs its parent), copied {item['lcp']} leading label(s).")
     return "\n".join(lines)
 
 

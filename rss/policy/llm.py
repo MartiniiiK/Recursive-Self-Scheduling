@@ -160,7 +160,7 @@ class StepLoRAPolicy:
         # No ``device_map``: that path requires ``accelerate``, which is not part of
         # this environment.  Loading in bf16 and moving the whole model to the GPU is
         # equivalent here because there is exactly one device.
-        self.model = AutoModelForCausalLM.from_pretrained(model_path, dtype=torch.bfloat16)
+        self.model = AutoModelForCausalLM.from_pretrained(model_path, torch_dtype=torch.bfloat16)
         self.model = self.model.to(device)
         self.model.config.use_cache = False
         # Activation checkpointing only engages while the module is in training mode.

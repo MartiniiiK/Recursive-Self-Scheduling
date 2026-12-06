@@ -842,7 +842,7 @@ def write_agent_report(runner) -> None:
     L.append(f"- 实例：`{runner.net.name}`（H={runner.net.H}，{runner.net.n_t} 个变迁）")
     L.append(f"- 协议：`{getattr(runner.cfg, 'protocol', 'agent_proposal/v1')}`，"
              f"{len(rounds)} 轮 × {runner.cfg.slots} 槽，每轮由模型自己选择生成或组合")
-    L.append(f"- 种子：{runner.cfg.seed}（OS 抽取，已写入 seed.json）")
+    L.append(f"- 种子：{runner.cfg.seed}")
     L.append(f"- 轮零见证 B0：{_fmt(B0)}；最终交付 J：**{_fmt(final)}**；"
              f"严格下降 {len(recs)} 次")
     if first_rec is not None:
@@ -1132,7 +1132,7 @@ def write_agent_report_v2(runner) -> None:
                      f"{stats.get('reuse_verified', 0)} 个、不成立 "
                      f"{stats.get('reuse_failed', 0)} 个（跨前缀成立 "
                      f"{stats.get('cross_prefix_verified', 0)} 个）")
-    L.append(f"- 种子：{runner.cfg.seed}（OS 抽取，已写入 `seed.json`）；"
+    L.append(f"- 种子：{runner.cfg.seed}；"
              f"起跑适配器 sha256：`{_init_sha(runner)}`")
     if str(getattr(runner.cfg, "intention", "off")) == "on":
         L.append(f"- 意图臂：**`--intention on`**（B_h {runner.cfg.relation_budget}，"
@@ -1145,9 +1145,6 @@ def write_agent_report_v2(runner) -> None:
     chain = " → ".join(f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）" for x in records)
     L.append(f"- 初始经验 B0 {_fmt(B0)}，经验库最低 {_fmt(summary.get('archive_best_J'))}，"
              f"RSS 正式最优 **{_fmt(final)}**。")
-    # Two numbers, never one: the rules seed the search and a run whose model never beat
-    # them has produced no result of its own.  Mixing them is how a one-line dispatching
-    # rule ends up reported as the method's makespan.
     L.append(f"- 规则种子 {_fmt(summary.get('seed_best_J'))}"
              f"（`{summary.get('seed_best_source') or '-'}`）；模型自有最优 "
              f"**{_fmt(summary.get('model_best_J'))}**"
@@ -1155,6 +1152,33 @@ def write_agent_report_v2(runner) -> None:
                 if summary.get("model_best_round") is not None else "") )
     if chain:
         L.append(f"- RSS 正式纪录 {chain}")
+    if getattr(runner.cfg, "prefix_rollouts", 0):
+        cpu = [(row["metrics"] or {}).get("prefix_rollout") or {} for row in rounds]
+        probes = sum(row.get("probes", 0) for row in cpu)
+        firings = sum(row.get("firings", 0) for row in cpu)
+        cpu_best = min((row["best_J"] for row in cpu if row.get("best_J") is not None),
+                       default=None)
+        L.append(f"- CPU 前缀搜索共 {probes} 次续排、{firings} 次发火，"
+                 f"最好核验候选 **{_fmt(cpu_best)}**。当前纪录来源 "
+                 f"`{summary.get('rss_best_source') or '-'}`。")
+    if getattr(runner.cfg, "replay_distill", False) or getattr(runner.cfg, "replay_distill_from", ""):
+        verified, attempted, accepted = runner.store.con.execute(
+            "select count(*), count(attempted_round), coalesce(sum(accepted), 0) "
+            "from edit_preference").fetchone()
+        L.append(f"- 改进回放蒸馏核验 {verified} 对后缀，尝试训练 {attempted} 对，"
+                 f"通过更新门限 {accepted} 对。逐轮概率和 KL 见 `round.update_json.edit_replay`。")
+    if getattr(runner.cfg, "own_fork_slots", 0):
+        evidence = [(row["metrics"] or {}).get("own_fork") or {} for row in rounds]
+        selected = {row["selected"]["state_id"] for row in evidence if row.get("arms")}
+        L.append(f"- 自有分叉搜索复查 {len(selected)} 个不同赋时状态，"
+                 f"累计 {sum(row.get('selection_model_calls', 0) for row in evidence)} 次菜单调用或打分。")
+        for lane, name in (("fork_guided", "带分叉证据"), ("fork_open", "无分叉证据")):
+            arms = [(row.get("arms") or {}).get(lane) or {} for row in evidence]
+            totals = {k: sum(arm.get(k, 0) for arm in arms) for k in
+                      ("attempts", "novel_beats_history", "novel_beats_incumbent", "records")}
+            L.append(f"  - {name} {totals['attempts']} 条，严格超过同态历史最快续写 "
+                     f"{totals['novel_beats_history']} 条，低于轮初纪录 "
+                     f"{totals['novel_beats_incumbent']} 条，正式刷新 {totals['records']} 次。")
     src = str(summary.get("rss_best_source") or "")
     if src.startswith("rule:"):
         L.append(f"- 当前最优来自**种子规则** `{src}`：模型尚未刷新它。规则只作为搜索"
@@ -1516,9 +1540,9 @@ def write_agent_report_v2(runner) -> None:
                 color="#1f77b4", label="round best (this round's proposals)")
         ax.step(xs, [x if x is not None else nan for x in best_line], where="post",
                 color="#d62728", lw=1.7, label="delivered best (strict improvements only)")
-        for r in xs:
-            if r % max(1, int(runner.cfg.update_every)) == 0:
-                ax.axvline(r, color="0.85", lw=0.8, zorder=0)
+        for row in rounds:
+            if row.get("update") is not None:
+                ax.axvline(row["round"], color="0.85", lw=0.8, zorder=0)
         ax.set_xlabel("round")
         ax.set_ylabel("makespan J")
         ax.set_title("agent_proposal/v2: per-round best and the delivered best")

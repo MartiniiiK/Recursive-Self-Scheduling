@@ -18,7 +18,7 @@ rather than a guess:
 
 ``contention``
     The number of enabled transition pairs that need the same resource place.  Contention
-    is what makes an ordering matter at all; a position with none is a forced move.
+    measures direct resource conflicts. An ordering can also matter without a direct conflict.
 
 ``slack``
     ``J - (clock_i + LB(state_i))`` where ``LB`` is :func:`remaining_time_bound`.  This is
@@ -97,7 +97,7 @@ def score_positions(net, actions: Sequence[int], roller, J: float, *,
         if internal:
             deltas = feasible_deltas(net, M, R, roller)
             chosen = next((d for (tt, d) in deltas if tt == int(t)), None)
-            if chosen is not None and deltas:
+            if chosen is not None and len(deltas) > 1:
                 gap = max(0.0, float(chosen) - min(d for _tt, d in deltas))
                 count = 0
                 for a in range(len(deltas)):
