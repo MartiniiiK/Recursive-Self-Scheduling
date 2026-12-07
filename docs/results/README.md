@@ -17,6 +17,7 @@ sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_ga
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_1111_role_3c1cc7b` | 7,515,050 B | `386b19636f035163be7de6862f0e74d1972b07ec4b7bef326e9b739f889fb130` |
 | `huang_1111_resource_f404e65` | 6,523,371 B | `a399d7fcbb772632c74d31a0724a7f487dbd48a36c277c1acd8afb9198a21a2d` |
 | `huang_1111_plan_08a0537` | 6,938,714 B | `7ac5006b8a9c91cd1b9bdd43b0d4a8d1a3c1d4ef0ccee4550f4db7dd412d6d8e` |
 | `huang_1111_evolve_06d8dad` | 6,860,144 B | `54fb057900f22dbfaf92d369faa0cfa74443edc56f829b56d9edbb7d3e2357ea` |
@@ -37,6 +38,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_1111_role_3c1cc7b` | [`3c1cc7b`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/3c1cc7b) | role-conditioned dispatch from measured rejoins | `evolve` + coordination | every round |
 | `huang_1111_resource_f404e65` | [`f404e65`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/f404e659c97fccffa7f84d612374971e05abd8fa) | verified resource advice + splice replay | `evolve` + resource trials | every round |
 | `huang_1111_plan_08a0537` | [`a959781`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a959781) (features [`3a28b2a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/3a28b2a), [`08a0537`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/08a0537)) | plan experience from self-generated traces | `evolve` + plan trials | every round |
 | `huang_1111_evolve_06d8dad` | [`06d8dad`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/06d8dad) | `Run the 4090 workflow on Huang1111 with instance-specific post-run references` | `evolve` | every round |
@@ -194,6 +196,30 @@ verification works — 71 % of the agent's advice is thrown out before it reache
 and only 17 % survives — and the splice selector does find the profitable cut (the 412
 record diverges at cut 17, the same depth as the 411 trace: 17 inherited actions, clock
 262, 149 remaining, 14 saved). But the run still cannot improve after r22.
+
+### `3c1cc7b` — role-conditioned dispatch from measured rejoins: 351 (best)
+
+`huang_1111_role_3c1cc7b`.
+
+| | value |
+|---|---:|
+| final makespan | **351** |
+| offline observed best | 351 (gap 0) |
+| records | 12 |
+| exactly executed | 768 / 768 |
+| coordination pairs measured | 8,372 |
+| rejoin junctions (mid-way / only at completion) | 435 (**189 / 246**) |
+| pairs whose rejoin lead survives to the finish | 7,722 of 8,372 |
+| pairs carrying local credit | 68 |
+| PPO `MaskablePPO` reference (3 seeds) | 350 / greedy 351 |
+
+**20 shorter than the previous best (371) and level with PPO on this instance.** The last
+two records are the ones that matter: 412 -> 406 at r29 and **406 -> 351 at r38 with cut 2**,
+i.e. a shallow rewrite at the second firing. Earlier versions never rewrote that early.
+
+The rejoin measurement is the majority case rather than a rare one — 7,722 of 8,372 pairs
+keep the lead measured at the rejoin exactly to the end, which is the evidence that
+separates "this coordination saved time" from "this trajectory happened to be shorter".
 
 ## A/B/C change set (`a508d48`, `2ca8b84`)
 
