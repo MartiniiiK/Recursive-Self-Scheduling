@@ -17,6 +17,7 @@ sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_ga
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_1111_resource_f404e65` | 6,523,371 B | `a399d7fcbb772632c74d31a0724a7f487dbd48a36c277c1acd8afb9198a21a2d` |
 | `huang_1111_plan_08a0537` | 6,938,714 B | `7ac5006b8a9c91cd1b9bdd43b0d4a8d1a3c1d4ef0ccee4550f4db7dd412d6d8e` |
 | `huang_1111_evolve_06d8dad` | 6,860,144 B | `54fb057900f22dbfaf92d369faa0cfa74443edc56f829b56d9edbb7d3e2357ea` |
 | `huang_4444_revisit_b3383d9` | 27,711,144 B | `7736b5941c097ac4d8e4445b45ba3ae084764032049152cd483a416354691552` |
@@ -36,6 +37,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_1111_resource_f404e65` | [`f404e65`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/f404e659c97fccffa7f84d612374971e05abd8fa) | verified resource advice + splice replay | `evolve` + resource trials | every round |
 | `huang_1111_plan_08a0537` | [`a959781`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a959781) (features [`3a28b2a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/3a28b2a), [`08a0537`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/08a0537)) | plan experience from self-generated traces | `evolve` + plan trials | every round |
 | `huang_1111_evolve_06d8dad` | [`06d8dad`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/06d8dad) | `Run the 4090 workflow on Huang1111 with instance-specific post-run references` | `evolve` | every round |
 | `huang_4444_revisit_b3383d9` | [`b3383d9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/b3383d9) | `Revisit failed continuations with their original timed-state reference` | `evolve` + failure revisits | every round |
@@ -168,7 +170,33 @@ than the same round's reference, so the counterexample path is half the data rat
 a rare correction. See `huang_1111_plan_08a0537/PROVENANCE.md` for the per-round
 comparison and the plan tables.
 
+### `f404e65` — two-check verification + splice replay: 412
+
+`huang_1111_resource_f404e65`.
+
+| | value |
+|---|---:|
+| final makespan | 412 |
+| offline observed best | 407 |
+| records | 10 |
+| exactly executed | 768 / 768 |
+| contrasts extracted | 192 |
+| advice attempts (proposals) | 396 |
+| rejected by the two checks (`unsupported_order` + `unobserved_capacity`) | **283 (71 %)** |
+| parsed but unreadable (`unparsed`) | 46 |
+| passed both checks and were shown | **67 (17 %)** |
+| decision points where an advice was evaluated | 293 over 43 states |
+| of those, the advised action was actually taken | 183 |
+| draws that met an advice and beat their round reference | **0 of 243** |
+
+**41 worse than `06d8dad`'s 371 and 1 worse than the plan-only version's 411.** The
+verification works — 71 % of the agent's advice is thrown out before it reaches a prompt,
+and only 17 % survives — and the splice selector does find the profitable cut (the 412
+record diverges at cut 17, the same depth as the 411 trace: 17 inherited actions, clock
+262, 149 remaining, 14 saved). But the run still cannot improve after r22.
+
 ## A/B/C change set (`a508d48`, `2ca8b84`)
+
 | run | setting | record | gradient steps | positive samples | edits beating their parent | recombination mean |
 |---|---|---:|---:|---:|---:|---:|
 | `aepo_4444_mcr_baseline` | AEPO v3 before this change set | **1325 -> 1315** | 10 / 48 | 1 in the whole run | 1 / 513 (0.2%) | 1386 |
