@@ -17,6 +17,7 @@ sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_ga
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_1111_plan_08a0537` | 6,938,714 B | `7ac5006b8a9c91cd1b9bdd43b0d4a8d1a3c1d4ef0ccee4550f4db7dd412d6d8e` |
 | `huang_1111_evolve_06d8dad` | 6,860,144 B | `54fb057900f22dbfaf92d369faa0cfa74443edc56f829b56d9edbb7d3e2357ea` |
 | `huang_4444_revisit_b3383d9` | 27,711,144 B | `7736b5941c097ac4d8e4445b45ba3ae084764032049152cd483a416354691552` |
 | `huang_4444_decision_waves_edf1830` | 20,628,505 B | `ecbb499cad86a702cd6ad6334d3dadc09d43951cf717f65de7c32b4d42593577` |
@@ -35,6 +36,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_1111_plan_08a0537` | [`a959781`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a959781) (features [`3a28b2a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/3a28b2a), [`08a0537`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/08a0537)) | plan experience from self-generated traces | `evolve` + plan trials | every round |
 | `huang_1111_evolve_06d8dad` | [`06d8dad`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/06d8dad) | `Run the 4090 workflow on Huang1111 with instance-specific post-run references` | `evolve` | every round |
 | `huang_4444_revisit_b3383d9` | [`b3383d9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/b3383d9) | `Revisit failed continuations with their original timed-state reference` | `evolve` + failure revisits | every round |
 | `huang_4444_decision_waves_edf1830` | [`edf1830`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/edf18301c5e72b27e562237c050f6916cce7974d) | `Use timed decision feedback between waves of self-generated schedules` | `evolve` + two waves | every round |
@@ -104,11 +106,13 @@ Reading of that table:
   records are now attributable to a single resource decision) without yet beating the
   earlier record.
 
-## Huang 1111 (lot size 1111, H=24) — `06d8dad`
+## Huang 1111 (lot size 1111, H=24)
 
 A different instance of the same system, run with the same 48 rounds x 16 slots, seed 1
 and per-round online update, starting from base Qwen with a fresh LoRA and an empty
 archive.
+
+### `06d8dad` — no plan experience: 371
 
 | | `huang_1111_evolve_06d8dad` |
 |---|---:|
@@ -138,6 +142,31 @@ Operational note: the first attempt died at round 40 with `database or disk is f
 checkpoint). Checkpoints of four already-exported runs were deleted, and the run was
 resumed from `round-0032` into `runs/huang1111_s1_continued`; that database contains all
 48 rounds. Both logs are in the directory.
+
+### `3a28b2a` + `08a0537` — plan experience from self-generated traces: 411
+
+`huang_1111_plan_08a0537` (launched with `bash tools/run_huang1111.sh` on `a959781`).
+
+| | value |
+|---|---:|
+| final makespan | 411 |
+| offline observed best | 407 |
+| records | 12 |
+| exactly executed | 768 / 768 |
+| plan examples extracted | 192 |
+| plan trials | 402 |
+| plans whose window was met / trigger absent / opportunity displaced | 193 / 88 / 86 |
+| plan-carrying draws faster / slower than their round reference | **198 / 199** |
+| plan text that failed to parse into a threshold | 35 |
+
+**40 worse than the version without plan experience** (411 vs 371), and it never reaches
+the r31 breakthrough (407 -> 371) that the earlier run had. The channel itself works: the
+contrasts are extracted from self-generated traces, the plans are carried into fresh
+builds, the condition is checked against the simulation, and preemption is recorded. But
+the plans do not predict a faster schedule — half the plan-carrying draws end up slower
+than the same round's reference, so the counterexample path is half the data rather than
+a rare correction. See `huang_1111_plan_08a0537/PROVENANCE.md` for the per-round
+comparison and the plan tables.
 
 ## A/B/C change set (`a508d48`, `2ca8b84`)
 | run | setting | record | gradient steps | positive samples | edits beating their parent | recombination mean |
