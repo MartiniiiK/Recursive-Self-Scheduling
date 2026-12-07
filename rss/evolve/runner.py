@@ -242,7 +242,8 @@ class AgentProposalRunner(RecordSearchRunner):
         if len(ids) > budget:
             keep = ("# Objective", "# Menu options", "# Candidate intentions",
                     "# This round's judgement", "# Transition labels",
-                    "# Scheduling intention", "# Compared schedule segments", "# Prior continuations at this timed state",
+                    "# Scheduling intention", "# Timed manufacturing state", "# Immediate effects of offered choices",
+                    "Offered first choices before sibling exclusions",
                     "Answer with one option label only",
                     "Emit the complete firing sequence")
             msgs = [dict(m) for m in messages]
@@ -4453,12 +4454,25 @@ class AgentProposalV2Runner(AgentProposalRunner):
         dispatch_choices: Dict[str, dict] = {}
         system_rows: List[dict] = []
         system_masks = {}
+        record_gains = {
+            draw: (old, new) for draw, old, new in self.store.con.execute(
+                "select draw_id,old_J,new_J from record where round_id between ? and ? "
+                "and old_J is not null and new_J<old_J and replay_ok=1", (lo, r))
+        }
+        record_credit = {}
         policy_version = self.policy.version
         for d in gen:
             if not d.get("exact"):
                 continue
             if d.get("training_protocol") == SYSTEM_TOKENS:
                 segments = system_samples(self, d, policy_version, system_masks)
+                if segments and d["draw_id"] in record_gains:
+                    old, new = record_gains[d["draw_id"]]
+                    if new == d["J"]:
+                        gain = (old - new) / max(1.0, abs(old))
+                        for segment in segments:
+                            segment["record_advantage"] = gain
+                        record_credit[d["draw_id"]] = dict(previous=old, makespan=new, advantage=gain)
                 if not segments:
                     skipped.append({"reason": "incomplete system rollout behaviour",
                                     "draw": d["draw_id"]})
@@ -4576,7 +4590,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self.cfg.update_mode == "pg":
             active = {s["update_key"] for s in system_rows
                       if s["parent_J"] is None or s["J"] < s["parent_J"]
-                      or s.get("decision_advantage")}
+                      or s.get("decision_advantage") or s.get("record_advantage")}
             trainable_system = [s for s in system_rows if s["update_key"] in active]
         samples.extend(trainable_system)
         samples.extend(self._recombine_samples(gen))
@@ -4599,6 +4613,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  "system_proposals": len({row["unit"] for row in system_rows}),
                  "system_segments": len(system_rows),
                  "system_pg_segments_selected": len(trainable_system),
+                 "system_record_credit": record_credit,
                  "composed": sum(1 for d in draws
                                  if d.get("training_protocol") == SEGMENT_REFS),
                  "recombine_rows": sum(d.get("training_protocol") == SEGMENT_CHOICES
@@ -4676,7 +4691,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "anchor_suffix_rows", "anchor_suffix_samples",
                                           "dispatch_proposals",
                                           "system_proposals", "system_segments",
-                                          "system_pg_segments_selected",
+                                          "system_pg_segments_selected", "system_record_credit",
                                           "recombine_rows", "recombine_samples",
                                           "positives")})
         out.update(focus_stats)

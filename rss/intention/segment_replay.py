@@ -72,9 +72,12 @@ class SegmentReplay:
 def comparison_pairs(visits):
     early = min(visits, key=lambda v: (v.arrival, v.remaining))
     short = min(visits, key=lambda v: (v.remaining, v.arrival))
-    late = short if short.arrival > early.arrival else max(visits, key=lambda v: v.arrival)
-    long = early if early.remaining > short.remaining else max(visits, key=lambda v: v.remaining)
-    return (early, late), (short, long)
+    if early == short:
+        # At a single decision compare against one other execution. Prefer an
+        # observable difference in remaining time, then in arrival time.
+        rival = max(visits, key=lambda v: (v.remaining, v.arrival))
+        return (early, rival), (short, rival)
+    return (early, short), (short, early)
 
 
 def _interval(net, witness, start, end):

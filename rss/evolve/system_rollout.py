@@ -213,13 +213,10 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     if opening is not None and branch is not None:
         required += "\nThe group compares these actual competing first operations."
     target_context = (getattr(episode.target, "evidence", "") if not episode.segments else "")
-    local_context = context(round_id, state) if callable(context) else context
-    comparison = ""
-    if local_context and local_context.startswith("Same marking and residual timers."):
-        comparison, _, local_context = local_context.partition("\n")
-    if target_context and getattr(episode.target, "replay_kind", None) == "segment_comparison":
-        comparison = target_context
-        target_context = ""
+    comparison = (runner._system.failures.prompt(round_id, dispatch_state_key(state.marking, state.residual))
+                  or target_context)
+    if not comparison:
+        comparison = context(round_id, state) if callable(context) else context
     prior = " ".join(choice_label(t) for t in episode.actions[-10:])
     tail = (f"Emit the next {budget} firing labels from this state, one label per firing. "
             f"At a finished marking use {choice_label(runner.stop_label)} to stop. "
@@ -227,31 +224,41 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     if branch is not None:
         tail = ("Use these firings to decide the order of competing operations and start "
                 "compatible work on other machines. " + tail)
-    sections = [
-        "# Transition labels\n" + links, feedback,
-        system_status_block(runner.net, state, legal, topology=status_topology),
-        f"# Recent actual firings\n{prior}" if prior else "",
-        f"# Evidence at this opening\n{target_context}" if target_context else "",
-        "# Immediate effects of offered choices\n" + "\n".join(effects[t] for t in offered),
-        f"# Evidence from this run's schedules\n{local_context}" if local_context else "",
-        required,
-        f"Your scheduling plan (revise the order if queues have changed): {episode.plan}" if episode.plan else "",
-        ("Give one short plan. Name a wait or resource handoff that explains the observed "
-         "time difference if comparable runs exist. Choose a feasible order and work to overlap."
-         if planning else tail),
-    ]
-    if comparison:
-        # Keep the measured intervals in both the planning and firing prompts.
-        sections.insert(0 if planning else -1, "# Compared schedule segments\n" + comparison)
-    key = dispatch_state_key(state.marking, state.residual)
-    failed = runner._system.failures.prompt(round_id, key)
-    if failed:
-        sections.insert(0 if planning else -1, "# Prior continuations at this timed state\n" + failed)
-    return [{"role": "system", "content": "You construct schedules on a timed Petri net."},
-            {"role": "user", "content": "\n\n".join(s for s in sections if s)}]
+    status = system_status_block(runner.net, state, legal, topology=status_topology)
+    choices = "# Immediate effects of offered choices\n" + "\n".join(effects[t] for t in offered)
+    instruction = ("Give one short plan for the current queues, legal order and work to overlap."
+                   if planning else tail)
+    # Lowest priority first. Apply the same budget to planning and action generation.
+    background = "\n".join(part for part in (feedback, f"Recent firings: {prior}" if prior else "",
+                                           f"Previous plan: {episode.plan}" if episode.plan else "") if part)
+    optional = [background,
+                "# Transition labels\n" + links,
+                "# Historical comparison\n" + comparison if comparison else ""]
+    optional = [part for part in optional if part]
+    model_cap = getattr(getattr(runner.policy, "cfg", None), "max_prompt_tokens", None)
+    prompt_budget = min(runner.cfg.token_budget, model_cap - 1) if model_cap else runner.cfg.token_budget
+    while True:
+        content = "\n\n".join([*optional, status, required, choices, instruction])
+        messages = [{"role": "system", "content": "You construct schedules on a timed Petri net."},
+                    {"role": "user", "content": content}]
+        if len(runner.policy.encode_schedule_prompt(messages)) <= prompt_budget:
+            return messages
+        if optional:
+            optional.pop(0)
+            continue
+        # For large nets even the detailed state can exceed the configured budget.
+        # Keep the observed marking, clocks and complete physical menu in the compact form.
+        occupied = ", ".join(f"p{p}={int(M[p])}" for p in np.flatnonzero(M))
+        timers = ", ".join(f"p{p}={list(row[row > 0])}" for p, row in enumerate(R) if np.any(row > 0))
+        menu = " ".join(f"{choice_label(t)}=T{t}(+{wait:g})" for t, wait in legal.items())
+        messages[-1]["content"] = (f"# Timed manufacturing state\nClock {state.clock:g}, marking {occupied}, "
+                                   f"active timers {timers or 'none'}.\n\n"
+                                   f"# Immediate effects of offered choices\nLegal: {menu}. Offered: {now}.\n\n"
+                                   + instruction)
+        return messages
 
 
-def _apply_segment(runner, episode, draw, grammar, blocked, failed_states):
+def _apply_segment(runner, episode, draw, grammar, blocked):
     labels = draw["label_ids"]
     actions = draw["raw_suffix"]
     logq = draw["logq"]
@@ -264,7 +271,6 @@ def _apply_segment(runner, episode, draw, grammar, blocked, failed_states):
     R = np.asarray(initial.residual, dtype=float).reshape(roller.R0.shape)
     clock = initial.clock
     event = ""
-    failure_key = None
     branch_window = episode.branch is not None and not episode.segments
     watch_release = (not branch_window and sum(bool(s.get("refresh_event")) for s in episode.segments) < 2)
     minimum = 3 if len(episode.actions) < 24 else 8
@@ -289,16 +295,12 @@ def _apply_segment(runner, episode, draw, grammar, blocked, failed_states):
             episode.completed = True
         # Keep the sampled first-branch window comparable. At later releases
         # re-observe before committing more labels and score only the executed prefix.
-        if not branch_window and failed_states and i + 1 < len(actions):
-            key = dispatch_state_key(M, R.ravel())
-            if key in failed_states:
-                failure_key = key
         if watch_release and minimum <= i + 1 < len(actions):
             released = runner._system.releases[action]
             unlocked = np.logical_and(runner.net.enabled(M), np.logical_not(runner.net.enabled(old_marking)))
             if released and np.any(unlocked):
                 event = f"T{action} released capacity and enabled new operations"
-        if failure_key or event:
+        if event:
             actions, labels = actions[:i + 1], labels[:i + 1]
             logq = sum(draw["step_logps"][:i + 1])
             break
@@ -311,8 +313,6 @@ def _apply_segment(runner, episode, draw, grammar, blocked, failed_states):
                                  if grammar.first_actions is not None else None)}
     if event:
         segment["refresh_event"] = event
-    if failure_key:
-        segment["failure_state_reached"] = failure_key
     if blocked:
         segment["branch_blocks"] = [{"prefix": list(prefix), "actions": list(actions)}
                                     for prefix, actions in blocked]
@@ -406,7 +406,6 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
         waves[i % 2].extend(group)
     rows = []
     recent = []
-    failed_states = runner._system.failures.states_before(r)
     for wave, assigned in enumerate(waves, 1):
         if not assigned:
             continue
@@ -415,7 +414,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
             def wave_context(rr, state):
                 return runner._system.context(rr, state, recent)
         completed = _sample_wave(runner, r, assigned, targets, behaviour_version, wave,
-                                 wave_context, rows, failed_states)
+                                 wave_context, rows)
         rows.extend(completed)
         if wave == 1:
             recent = wave_lessons(completed, runner._system)
@@ -425,7 +424,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
     return rows
 
 
-def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, earlier, failed_states):
+def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, earlier):
     topology = _resource_topology(runner.net)
     status_topology = system_status_topology(runner.net)
     feedback = _round_feedback(runner, r)
@@ -553,5 +552,5 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
         by_slot = {draw["slot"]: draw for draw in sampled}
         for ep in active:
             if ep.slot in specs:
-                _apply_segment(runner, ep, by_slot[ep.slot], *grammars[ep.slot], failed_states)
+                _apply_segment(runner, ep, by_slot[ep.slot], *grammars[ep.slot])
     return [_finish(runner, ep, r, behaviour_version) for ep in episodes]

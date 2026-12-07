@@ -306,11 +306,13 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
         else:
             us = [utility(blk.rows[units[u][0]].J, sigma) for u in ukeys]
             adv = plan_advantages(us, variant=variant)
-        if all(abs(a) < 1e-12 for a in adv):
-            n_flat += 1
         for u, a in zip(ukeys, adv):
             for i in units[u]:
-                blk.rows[i].advantage = float(a)
+                # A verified online record has its own whole-schedule baseline.
+                # The short same-state decision still uses its separate mask and reference.
+                blk.rows[i].advantage = float(samples[i].get("record_advantage", a))
+        if all(abs(blk.rows[i].advantage) < 1e-12 for i in idx):
+            n_flat += 1
         blk.groups.append(list(idx))
     blk.info = {"groups": len(blk.groups), "flat_groups": n_flat,
                 "samples": len(blk.rows),

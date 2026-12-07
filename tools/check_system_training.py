@@ -80,6 +80,21 @@ def main():
         stats = plan_block_step(policy, block, {}, 4, kl_coef=0, update_mode="pg")
         assert stats["updated"] and stats["units"] == 3, stats
 
+        # Both suffixes lose to the same-state reference, but one is a new online record.
+        gain = (1745 - 1650) / 1745
+        current = fixture(runner, "new-record", [0, 2, 3, 1, 1], 1650.0,
+                          parent_id="self-parent", reference=90.0)
+        on_policy = system_samples(runner, current, policy.version)
+        winner = [dict(s, parent_J=1620, record_advantage=gain) for s in on_policy]
+        sibling = [dict(s, J=1800, parent_J=1620, unit="losing-sibling") for s in on_policy]
+        global_only = build_plan_block(winner + sibling, 100, group_key=lambda s: s["update_key"])
+        weights = system_pg_weights(global_only.rows)
+        assert weights[0][0] == 0 and abs(sum(w.sum() for w in weights[:2]) - gain) < 1e-12
+        assert all(w.sum() == 0 for w in weights[2:])
+        assert all(r.decision_advantage is None for r in global_only.rows)
+        stats = plan_block_step(policy, global_only, {}, 4, kl_coef=0, update_mode="pg")
+        assert stats["updated"], stats
+
         c = fixture(runner, "changed", [0, 2, 3, 1, 1], 70.0,
                     parent_id="self-parent", reference=90.0)
         rival = fixture(runner, "rival", [0, 2, 0, 1, 1], 108.0,

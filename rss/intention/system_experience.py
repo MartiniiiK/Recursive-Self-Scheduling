@@ -477,8 +477,7 @@ class SystemExperience:
             if incumbent is not None and bound >= incumbent - _EPS:
                 continue
             if retry:
-                evidence = (f"Revisit this timed state at clock {arrival:g}. Best observed remaining "
-                            f"time {short_remaining:g}. Compare the earlier failed continuation below.")
+                evidence = f"Best verified remaining time at this decision: {short_remaining:g}."
             else:
                 other_w, _ = self._segment_witness(other)
                 evidence = segment_evidence(self.net, pairs, {draw: w, other: other_w})
@@ -504,6 +503,7 @@ class SystemExperience:
             "productive_recall_selected": 0,
             "segment_comparison_selected": 0,
             "failure_revisit_selected": 0,
+            "failure_groups_returned_to_fresh": 0,
         }
         if limit <= 0:
             return []
@@ -632,13 +632,17 @@ class SystemExperience:
             )
         if len(picked) < limit:
             next_recall = recall_pick or next((entry for entry in recall if entry.state not in states), None)
-            retry = (self._segment_target(round_id, incumbent, states, retry=True)
-                     if round_id % 2 == 0 or next_recall is None else None)
+            retry_turn = round_id % 2 == 0 or next_recall is None
+            retry = self._segment_target(round_id, incumbent, states, retry=True) if retry_turn else None
             if retry is not None:
                 picked.append(retry)
                 states.add(retry.state_key)
                 families.add(retry.family)
                 self.target_stats["failure_revisit_selected"] = 1
+            elif retry_turn:
+                # Leave this pair unassigned so the rollout starts both proposals at the root.
+                limit -= 1
+                self.target_stats["failure_groups_returned_to_fresh"] = 1
             elif next_recall is not None:
                 pick(next_recall)
 
@@ -684,8 +688,10 @@ class SystemExperience:
         if len(legal) < 2:
             return ""
         state_key = dispatch_state_key(marking, clocks.ravel())
+        current = [(gap, detail) for key, _, _, _, gap, detail in recent if key == state_key]
+        if current:
+            return "Same timed state, this round: " + max(current)[1]
         observed = self._witnesses((state_key,))[state_key]
-        facts = []
         ranked = sorted((remaining, t) for t, (remaining, _, _) in observed.items() if t in legal)
         visits = self.segments.visits(state_key, round_id) if ranked else []
         if len(visits) > 1:
@@ -697,14 +703,13 @@ class SystemExperience:
             if long.remaining - short.remaining > _EPS:
                 draws.update((short.draw, long.draw))
             if draws:
-                facts.append(segment_evidence(self.net, pairs,
-                                             {d: self._segment_witness(d)[0] for d in draws}))
-        if ranked and not facts:
-            completions = ", ".join(f"T{t} → {state.clock + remaining:g}" for remaining, t in ranked[:4])
+                return segment_evidence(self.net, pairs, {d: self._segment_witness(d)[0] for d in draws})
+        if ranked:
+            completions = ", ".join(f"T{t} → {state.clock + remaining:g}" for remaining, t in ranked[:2])
             _, best = ranked[0]
             _, draw, start = observed[best]
-            facts.append(f"Same timed state, best verified completion by first firing: {completions}."
-                         + self._replay_window(draw, start))
+            return (f"Same timed state, best verified completion by first firing: {completions}."
+                    + self._replay_window(draw, start))
 
         # A repair is matched by the actual named operations, phase, readiness,
         # shared capacity and queue sizes. Both orientations refer to the same choice.
@@ -723,9 +728,6 @@ class SystemExperience:
             if count >= 2:
                 gain = sum(outcomes) / count
                 examples.append((abs(gain) * count / (count + 3), t, other, count, gain))
-        for _, t, other, count, gain in sorted(examples, reverse=True)[:2]:
-            facts.append(f"T{t} versus T{other} in {count} other comparable timed states: "
-                         f"observed mean remaining-time gain {gain:+.1%} for T{t}.")
         eligible = set(patterns.values()) | set(reverse.values())
         candidates = [(key == state_key, 1, gap, detail) for key, pattern, _, _, gap, detail
                       in recent if key == state_key or pattern in eligible]
@@ -739,18 +741,16 @@ class SystemExperience:
             candidates.extend(self.con.execute(
                 "select 1,0,gap,detail from system_lesson where state_key=? and round_id<? "
                 "order by gap desc limit 2", (state_key, round_id)))
-        seen = set()
-        for same, immediate, _, detail in sorted(candidates, reverse=True):
-            if detail in seen:
-                continue
-            seen.add(detail)
+        if candidates:
+            same, immediate, _, detail = max(candidates)
             scope = "same timed state" if same else "similar resource choice"
             source = "this round" if immediate else "previous round"
-            facts.append(f"Compared executions ({scope}, {source}): {detail} "
-                         "Later decisions can also affect the completion gap.")
-            if len(seen) == 2:
-                break
-        return "\n".join(facts)
+            return f"Compared executions ({scope}, {source}): {detail}"
+        if examples:
+            _, t, other, count, gain = max(examples)
+            return (f"T{t} versus T{other} in {count} other comparable timed states: "
+                    f"observed mean remaining-time gain {gain:+.1%} for T{t}.")
+        return ""
 
     def observe(self, round_id, rows, incumbent) -> dict:
         """Store verified completions and only credit newly generated decisions."""
