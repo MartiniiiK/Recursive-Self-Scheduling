@@ -20,9 +20,14 @@ the path, so a result cannot be attributed to expert input design.
 Everything else is held identical to the feature-based baselines: the same episode
 loop (:class:`rsi.traj.EpisodeTask`, which also produces the reward), the same
 reward (``-delta / norm``, telescoping to ``-J / norm`` with a deadlock scored
-``-1``), the same budgets (5000 episodes, extended where a run has not plateaued),
-and the same two update rules (clipped policy gradient / epsilon-greedy Q-learning
-with a replay buffer and a target network).
+``-1``), and the same two update rules (clipped policy gradient with GAE, and
+vanilla epsilon-greedy Q-learning with a replay buffer and a target network).
+
+The two algorithms are the textbook versions, not tuned variants: PPO uses
+``gamma=0.99`` with GAE ``lambda=0.95`` and bootstrapped value targets; DQN uses
+the plain ``r + gamma * max_a Q(s', a)`` target with an MSE loss (no double
+estimator, no Huber).  ``returns="mc"``/``gamma=1.0`` and ``double=True``/
+``huber=1.0`` reproduce the earlier, stronger variants for comparison.
 """
 
 from __future__ import annotations
@@ -81,22 +86,27 @@ class RLStateConfig:
     seed: int = 0
     lr: float = 1e-3
     hidden: int = 128
-    gamma: float = 1.0
+    # Textbook PPO / DQN settings: gamma 0.99 and GAE(lambda=0.95) as in the
+    # original papers.  ``returns="mc"`` with ``gamma=1.0`` reproduces the
+    # earlier "undiscounted Monte-Carlo return" variant.
+    gamma: float = 0.99
+    returns: str = "gae"          # "gae" | "mc"
+    gae_lambda: float = 0.95
     clip: float = 0.2
     epochs: int = 6
     minibatch: int = 256
     value_coef: float = 0.5
     entropy_coef: float = 0.02
     max_grad_norm: float = 1.0
-    # DQN only
+    # DQN only.  ``double=False`` and ``huber=0`` is the plain DQN of Mnih et al.
     batch: int = 64
     buffer: int = 50_000
     target_sync: int = 200
     eps_start: float = 1.0
     eps_end: float = 0.05
     eps_decay_frac: float = 0.6
-    double: bool = True
-    huber: float = 1.0
+    double: bool = False
+    huber: float = 0.0
 
 
 class _Base:
@@ -145,7 +155,7 @@ class _Base:
 
 
 class PPOStatePolicy(_Base):
-    """Clipped policy gradient on the raw state, Monte-Carlo returns."""
+    """Clipped policy gradient on the raw state, GAE(0.99, 0.95) advantages."""
 
     def act(self, state: np.ndarray, acts: Sequence[int],
             rng: np.random.Generator, temperature: float = 1.0,
@@ -172,13 +182,30 @@ class PPOStatePolicy(_Base):
             if not ep.steps:
                 continue
             T = len(ep.steps)
-            g, ret = 0.0, np.zeros(T)
-            for t in reversed(range(T)):
-                g = ep.rewards[t] + cfg.gamma * g
-                ret[t] = g
             base = np.asarray(ep.values, dtype=np.float64)
+            if cfg.returns == "gae":
+                # GAE(gamma, lambda) with the value baseline; the last step of an
+                # episode is terminal (completion or deadlock), so it does not
+                # bootstrap.
+                adv = np.zeros(T)
+                ret = np.zeros(T)
+                run = 0.0
+                for t in reversed(range(T)):
+                    nonterm = 0.0 if t == T - 1 else 1.0
+                    next_v = base[t + 1] if t + 1 < T else 0.0
+                    delta = (ep.rewards[t] + cfg.gamma * next_v * nonterm
+                             - base[t])
+                    run = delta + cfg.gamma * cfg.gae_lambda * nonterm * run
+                    adv[t] = run
+                    ret[t] = run + base[t]
+            else:
+                g, ret = 0.0, np.zeros(T)
+                for t in reversed(range(T)):
+                    g = ep.rewards[t] + cfg.gamma * g
+                    ret[t] = g
+                adv = ret - base
             ret = ret / max(1e-6, self.ret_scale)
-            adv = ret - base
+            adv = adv / max(1e-6, self.ret_scale)
             for t, rec in enumerate(ep.steps):
                 states.append(self._vec(rec))
                 acts.append([int(c["transition"]) for c in rec["feasible"]])
@@ -279,10 +306,14 @@ class DQNStatePolicy(_Base):
         added = 0
         for ep in episodes:
             for i, rec in enumerate(ep.steps):
-                nxt = (self._vec(ep.steps[i + 1]) if i + 1 < len(ep.steps) else None)
+                last = i + 1 == len(ep.steps)
+                nxt = None if last else self._vec(ep.steps[i + 1])
+                nxt_acts = (None if last else
+                            [int(c["transition"])
+                             for c in ep.steps[i + 1]["feasible"]])
                 self.buffer.append((self._vec(rec), int(rec["chosen"]),
-                                    float(ep.rewards[i]), nxt,
-                                    i + 1 == len(ep.steps)))
+                                    float(ep.rewards[i]), nxt, last,
+                                    nxt_acts))
                 added += 1
         if len(self.buffer) > self.cfg.buffer:
             del self.buffer[: len(self.buffer) - self.cfg.buffer]
@@ -303,22 +334,32 @@ class DQNStatePolicy(_Base):
             q_sa = q_all.gather(1, pos).squeeze(1)
             r = torch.tensor([b[2] for b in batch], dtype=torch.float32,
                              device=self.device)
-            live = [(i, b) for i, b in enumerate(batch) if not b[4] and b[3] is not None]
+            live = [(i, b) for i, b in enumerate(batch)
+                    if not b[4] and b[3] is not None]
             target = r.clone()
             if live:
                 rows = [i for i, _ in live]
                 nx = torch.from_numpy(np.stack([b[3] for _, b in live])).to(self.device)
+                # The enabled set is part of the action space, so it masks the
+                # bootstrap pick exactly as it masks the acting policy.
+                nmask = torch.zeros((len(live), self.n_t), dtype=torch.bool,
+                                    device=self.device)
+                for j, (_, b) in enumerate(live):
+                    nmask[j, list(b[5] or [])] = True
+                q_t, _ = self.target(nx)
                 if cfg.double:
                     q_on, _ = self.net(nx)
-                    best = q_on.argmax(dim=1, keepdim=True)
+                    best = _masked(q_on, nmask).argmax(dim=1, keepdim=True)
                 else:
-                    q_on, _ = self.target(nx)
-                    best = q_on.argmax(dim=1, keepdim=True)
-                q_t, _ = self.target(nx)
+                    best = _masked(q_t, nmask).argmax(dim=1, keepdim=True)
                 boot = q_t.gather(1, best).squeeze(1).detach()
                 idx_t = torch.tensor(rows, dtype=torch.long, device=self.device)
                 target[idx_t] = r[idx_t] + cfg.gamma * boot
-            loss = torch.nn.functional.smooth_l1_loss(q_sa, target, beta=cfg.huber)
+            if cfg.huber > 0:
+                loss = torch.nn.functional.smooth_l1_loss(q_sa, target,
+                                                          beta=cfg.huber)
+            else:
+                loss = torch.nn.functional.mse_loss(q_sa, target)
             self.opt.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(self.net.parameters(), 10.0)

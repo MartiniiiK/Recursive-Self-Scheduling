@@ -179,6 +179,19 @@ def main(argv=None) -> int:
     ap.add_argument("--succ-tol", type=float, default=0.01)
     ap.add_argument("--eval-greedy", type=int, default=4)
     ap.add_argument("--batch", type=int, default=64)
+    ap.add_argument("--gamma", type=float, default=0.99,
+                    help="discount; the textbook PPO/DQN value is 0.99")
+    ap.add_argument("--returns", choices=("gae", "mc"), default="gae",
+                    help="gae: bootstrapped GAE(lambda) advantages (textbook PPO); "
+                         "mc: undiscounted Monte-Carlo returns (stronger variant, "
+                         "pair with --gamma 1.0)")
+    ap.add_argument("--gae-lambda", type=float, default=0.95)
+    ap.add_argument("--dqn-variant", choices=("vanilla", "double"),
+                    default="vanilla",
+                    help="vanilla: r + gamma*max_a Q(s',a) with an MSE loss "
+                         "(textbook DQN); double: Double DQN with a Huber loss")
+    ap.add_argument("--huber", type=float, default=0.0,
+                    help="beta of a smooth-L1 loss; 0 keeps the MSE loss")
     ap.add_argument("--reward", choices=("raw", "normalized"), default="raw",
                     help="raw: the per-step reward is exactly -tau, the firing "
                          "delay, and an episode returns -J; normalized: the "
@@ -205,7 +218,10 @@ def main(argv=None) -> int:
     cfg = RLStateConfig(seed=args.seed, hidden=args.hidden,
                         lr=(args.lr if args.lr > 0 else
                             (1e-3 if args.algo == "ppo" else 5e-4)),
-                        batch=args.batch)
+                        batch=args.batch, gamma=args.gamma,
+                        returns=args.returns, gae_lambda=args.gae_lambda,
+                        double=(args.dqn_variant == "double"),
+                        huber=args.huber)
     kw = {"m_scale": m_scale, "r_scale": r_scale, "n_p": n_p, "n_tok": n_tok}
     policy = make_policy(args.algo, n_in, n_t, cfg, device, **kw)
     # With the reference reward (scaled to O(1)) the critic needs no rescaling;
@@ -213,7 +229,9 @@ def main(argv=None) -> int:
     policy.ret_scale = 1.0 if args.reward == "raw" else (
         float(work_total(roller)) or 1.0)
     print(f"[rls] {args.algo} {args.instance} state_dim={n_in} "
-          f"(M:{n_p} + R:{n_p}x{n_tok}) device={device}", flush=True)
+          f"(M:{n_p} + R:{n_p}x{n_tok}) device={device} "
+          f"gamma={cfg.gamma} returns={cfg.returns if args.algo == 'ppo' else 'td'} "
+          f"dqn={args.dqn_variant} huber={cfg.huber}", flush=True)
 
     t0 = time.time()
     t_sample = 0.0
@@ -315,6 +333,12 @@ def main(argv=None) -> int:
                         "m_scale": m_scale, "r_scale": r_scale,
                         "actions": "one output per transition, masked to enabled"},
         "critic_scale": policy.ret_scale,
+        "algorithm": {"gamma": cfg.gamma,
+                      "returns": cfg.returns,
+                      "gae_lambda": cfg.gae_lambda,
+                      "dqn_variant": args.dqn_variant,
+                      "dqn_loss": ("huber" if cfg.huber > 0 else "mse"),
+                      "huber_beta": cfg.huber},
         "reward": {"mode": args.reward,
                    "per_step": ("-tau, the firing delay of the chosen transition"
                                 if args.reward == "raw" else
