@@ -262,7 +262,7 @@ class StepLoRAPolicy:
                 chunk = list(prompts[i:i + bs])
                 try:
                     enc = self.tok(chunk, return_tensors="pt", padding=True,
-                                   truncation=True,
+                                   return_token_type_ids=False, truncation=True,
                                    max_length=self.cfg.max_prompt_tokens).to(self.device)
                     gen = self.model.generate(
                         **enc,

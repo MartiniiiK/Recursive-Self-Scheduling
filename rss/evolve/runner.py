@@ -3779,6 +3779,13 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                    "opening_families": len(families - {None}),
                                    "best": min((row["J"] for row in exact), default=None)}
             metrics["system"]["portfolio"] = portfolio
+            for wave in (1, 2):
+                draws = [row for row in rows if row["system"]["wave"] == wave]
+                scores = [row["J"] for row in draws if row["rss_proposed"]]
+                metrics["system"][f"wave_{wave}"] = {
+                    "slots": len(draws), "verified": len(scores), "best": min(scores, default=None)}
+            metrics["system"]["lessons_added"] = self.store.con.execute(
+                "select count(*) from system_lesson where round_id=?", (r,)).fetchone()[0]
         if self._dispatch is not None:
             dispatch_stats = self._dispatch.observe(r, rows, before)
             metrics["dispatch"] = dict(dispatch_stats, experience_through=r - 1,
@@ -4562,7 +4569,16 @@ class AgentProposalV2Runner(AgentProposalRunner):
         focus_stats = (add_system_decision_credit(system_rows)
                        if system_rows and self.cfg.update_mode == "pg" else {})
         samples.extend(dispatch_choices.values())
-        samples.extend(system_rows)
+        # An anchored group with no improvement has zero task advantage.
+        # Keep its executions in replay; spend the PG forward/backward budget
+        # on groups with useful contrasts, including their slower siblings.
+        trainable_system = system_rows
+        if self.cfg.update_mode == "pg":
+            active = {s["update_key"] for s in system_rows
+                      if s["parent_J"] is None or s["J"] < s["parent_J"]
+                      or s.get("decision_advantage")}
+            trainable_system = [s for s in system_rows if s["update_key"] in active]
+        samples.extend(trainable_system)
         samples.extend(self._recombine_samples(gen))
         positives = len({s.get("unit") or s["draw_id"] for s in samples
                         if s.get("parent_J") is not None and s.get("J") is not None
@@ -4582,6 +4598,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  "dispatch_proposals": len(dispatch_choices),
                  "system_proposals": len({row["unit"] for row in system_rows}),
                  "system_segments": len(system_rows),
+                 "system_pg_segments_selected": len(trainable_system),
                  "composed": sum(1 for d in draws
                                  if d.get("training_protocol") == SEGMENT_REFS),
                  "recombine_rows": sum(d.get("training_protocol") == SEGMENT_CHOICES
@@ -4659,6 +4676,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "anchor_suffix_rows", "anchor_suffix_samples",
                                           "dispatch_proposals",
                                           "system_proposals", "system_segments",
+                                          "system_pg_segments_selected",
                                           "recombine_rows", "recombine_samples",
                                           "positives")})
         out.update(focus_stats)

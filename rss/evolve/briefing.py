@@ -150,6 +150,7 @@ class _SystemTopology:
     families: tuple[tuple[int, ...], ...]
     holds: dict[int, tuple]
     tail: np.ndarray
+    downstream_load: dict
 
 
 def system_status_topology(net) -> _SystemTopology:
@@ -217,7 +218,14 @@ def system_status_topology(net) -> _SystemTopology:
                 predecessors[dest] -= 1
                 if not predecessors[dest]:
                     queue.append(dest)
-    return _SystemTopology(resources, moves, tuple(families), holds, tail_time(net))
+    # Per resource, minimise required unit-time over the available routes independently.
+    # Only publish this bound on job-flow DAGs with known held capacities throughout.
+    load = {}
+    if len(holds) == len(jobs) and all(None not in units for units in holds.values()):
+        for p in reversed(holds):
+            options = [load[q] + np.asarray(holds[q]) * net.op_time[q] for q, _ in outgoing[p]]
+            load[p] = np.min(options, axis=0) if options else np.zeros(len(resources))
+    return _SystemTopology(resources, moves, tuple(families), holds, tail_time(net), load)
 
 
 def _machine_allocation(net, topology, marking, rows, index):
@@ -252,6 +260,13 @@ def system_status_block(net, state, legal: Mapping[int, float], *,
     finished = {p for family in topology.families for p in family
                 if net.goal[p] and not np.any(net.minus[p, :])}
     lines = ["# Timed manufacturing state"]
+    if topology.downstream_load:
+        work = np.zeros(len(resources))
+        for p, times in rows.items():
+            work += marking[p] * topology.downstream_load[p] + sum(times) * np.asarray(topology.holds[p])
+        bounds = [f"p{p} ≥{work[i] / net.start[p]:g}" for i, p in enumerate(resources) if net.start[p] > 0]
+        lines.append("Minimum remaining processing time per machine pool (capacity-adjusted): "
+                     + ", ".join(bounds))
     progress = []
     completed_lots = total_lots = 0
     for family in topology.families:

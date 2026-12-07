@@ -71,6 +71,20 @@ same-state pairs, with two reserved for early physical contention whenever
 eligible states are available. The other pairs can revisit earlier successes
 and explore different archived openings.
 
+The round uses two waves with unchanged weights. Before each trajectory the base
+model writes a short scheduling plan; paired siblings share one plan. The
+schedule adapter generates the actual firings. Decision prompts show available
+parallel work, mutually blocking choices, and capacity-adjusted compulsory
+processing where the job topology supports it. Up to two resource releases per
+trajectory can trigger an extra observation.
+
+After the first wave, exact executions from a shared timed state supply a slower
+and a faster continuation, their initial waits, window durations, and remaining
+makespans. Applicable contrasts can enter the second wave immediately. The
+`system_lesson` table retains both source draws for use in future rounds.
+The `system` object in each draw's `anchor_json` records its wave, plan and
+segment boundaries. The full completion gap includes subsequent choices.
+
 Each group samples short decisions and continues each branch with the same
 Qwen policy. After each segment, the prompt describes the new clock, job
 progress, resource occupancy, blocked queues and legal actions. It includes
@@ -96,7 +110,7 @@ python -m rss --search-policy evolve --instance Huang2012Fig1Revised_4444 --inde
     --model "$RSS_MODEL" \
     --rounds 48 --slots 16 --seed 1 --update-every 1 \
     --sample-batch 4 --micro-batch 4 --checkpoint-every 8 --save-final-adapter \
-    --out runs/huang_evolve_loop_s1
+    --out runs/huang_decision_waves_s1
 ```
 
 Each checkpoint contains the committed database and the training state for that
@@ -104,8 +118,8 @@ round. Resume in a new output directory. The checkpoint supplies the model and
 search configuration, and `--rounds` sets the final round number.
 
 ```bash
-python -m rss --resume-from runs/huang_evolve_loop_s1/checkpoints/round-0008 \
-    --rounds 48 --save-final-adapter --out runs/huang_evolve_loop_s1_continued
+python -m rss --resume-from runs/huang_decision_waves_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang_decision_waves_s1_continued
 ```
 
 For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,

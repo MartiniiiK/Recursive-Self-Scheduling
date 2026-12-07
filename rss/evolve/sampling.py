@@ -930,7 +930,11 @@ class RecordSearchRunner:
                     [out[i]["prompt_ids"] for i in chunk],
                     [out[i]["label_ids"] for i in chunk],
                     allowed, self.net.n_t, temperature=self.cfg.temperature,
-                    batch_size=len(chunk), label_ids=self.labels)
+                    batch_size=len(chunk), label_ids=self.labels,
+                    **({"return_tokens": True, "requires_grad": False} if lanes[chunk[0]] == "system" else {}))
+                for index, lp in zip(chunk, logp):
+                    if lanes[index] == "system":
+                        out[index]["step_logps"] = lp.detach().reshape(-1).cpu().tolist()
                 return [float(lp.sum().detach()) for lp in logp]
 
             scores.update(zip(indices, bounded_forward(indices, batch_limit, score, on_retry=on_oom)))
@@ -976,7 +980,7 @@ class RecordSearchRunner:
             draws.append({"slot": int(slots[i]), "lane": lane, "plan": plan,
                           "label_ids": [int(x) for x in d["label_ids"]],
                           "prompt_ids": [int(x) for x in d["prompt_ids"]],
-                          "logq": scores.get(i),
+                          "logq": scores.get(i), "step_logps": d.get("step_logps"),
                           "origin_reason": spec["origin"] if spec else "",
                           "anchor_label": spec["origin"] if spec else "",
                           "anchor": anchor,

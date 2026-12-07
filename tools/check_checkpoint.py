@@ -34,6 +34,7 @@ def trajectory(path: Path, *, dispatch: bool, evolve: bool = False):
             "select * from dispatch_outcome order by round_id, draw_id")) if dispatch else []
         if evolve:
             experience = list(db.execute("select * from system_outcome order by round_id, draw_id"))
+            experience += list(db.execute("select * from system_lesson order by round_id, state_key, slower, faster"))
             experience += list(db.execute("select * from system_opening order by opening"))
             experience += list(db.execute("select * from system_evidence order by draw_id, cut"))
             experience += list(db.execute("select * from system_state_witness order by state_key, action"))
@@ -72,6 +73,19 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
                 assert metrics["root_slots"] >= 4
                 assert metrics["coverage_slots"] == metrics["root_slots"] // 2
                 assert metrics["early_contention_selected"] <= metrics["early_contention_requested"]
+            assert db.execute("select count(*) from system_lesson").fetchone()[0] > 0
+            segments = db.execute(
+                "select json_extract(d.anchor_json,'$.system.wave'), p.text from draw d, "
+                "json_each(d.anchor_json,'$.system.segments') s join prompt p "
+                "on p.sha=json_extract(s.value,'$.prompt_sha')")
+            waves = set()
+            for wave, prompt in segments:
+                waves.add(wave)
+                assert "Your scheduling plan" in prompt
+                if wave == 1:
+                    assert "First wave this round" not in prompt
+                    assert ", this round):" not in prompt
+            assert waves == {1, 2}
             siblings = defaultdict(list)
             for r, raw in db.execute("select round_id, anchor_json from draw"):
                 anchor = json.loads(raw)

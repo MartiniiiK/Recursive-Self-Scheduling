@@ -25,6 +25,13 @@ _FOCUS_STATES = 32
 _EARLY_CUT = 12
 
 _SCHEMA = """
+create table if not exists system_lesson(
+    round_id integer not null, state_key text not null, pattern text not null,
+    slower text not null, faster text not null, gap real not null, detail text not null,
+    primary key(round_id, state_key, slower, faster)
+);
+create index if not exists system_lesson_pattern on system_lesson(pattern, round_id);
+create index if not exists system_lesson_state on system_lesson(state_key, round_id);
 create table if not exists system_opening(
     opening text primary key, draw_id text not null, round_id integer not null,
     J real not null, opening_bound real not null, actions_json text not null,
@@ -479,6 +486,14 @@ class SystemExperience:
                       if incumbent is None or candidate[4].bound < incumbent - _EPS]
         keys = {candidate[4].state for candidate in candidates}
         history = self._history(keys)
+        # Revisit a decision for which independent slow continuations have a
+        # measured alternative. Cooldowns and the fixed early quota still apply.
+        loss_support = {}
+        for batch in _batches(keys):
+            marks = ",".join("?" for _ in batch)
+            loss_support.update((key, (count, gap)) for key, count, gap in self.con.execute(
+                f"select state_key,count(distinct slower),avg(gap) from system_lesson "
+                f"where round_id<? and state_key in ({marks}) group by state_key", (round_id, *batch)))
         witnesses = self._witnesses(keys)
         target_attempts = self._attempt_history(keys, round_id)
         patterns = {pattern for _, _, _, _, d, _, _, _, _ in candidates for pattern in d.rivals.values()}
@@ -521,6 +536,8 @@ class SystemExperience:
             score = (potential + 0.4 * max(support.values(), default=0.0) - 0.18 * d.cut / len(path)
                      - 0.035 * min(8, sum(action_counts.values())) - 0.035 * min(8, len(attempts))
                      - 0.32 * max(0.0, reference - scale) / scale + priority)
+            losses, gap = loss_support.get(d.state, (0, 0.0))
+            score += min(1.0, gap / scale) * losses / (losses + 2)
             target = SystemTarget(path[:d.cut], draw, reference, d.action, d.clock, d.bound,
                                   evidence, d.state, tuple(actions + [d.action]), reference_draw,
                                   reference_cut, family, kind,
@@ -599,7 +616,7 @@ class SystemExperience:
                     outcomes[key].append(sign * gain)
         return [sum(gains) / len(gains) for gains in outcomes.values()]
 
-    def context(self, round_id, state=None) -> str:
+    def context(self, round_id, state=None, recent=()) -> str:
         if state is None:
             return ""
         marking = np.asarray(state.marking, dtype=np.int64)
@@ -638,6 +655,30 @@ class SystemExperience:
         for _, t, other, count, gain in sorted(examples, reverse=True)[:2]:
             facts.append(f"T{t} versus T{other} in {count} other comparable timed states: "
                          f"observed mean remaining-time gain {gain:+.1%} for T{t}.")
+        eligible = set(patterns.values()) | set(reverse.values())
+        candidates = [(key == state_key, 1, gap, detail) for key, pattern, _, _, gap, detail
+                      in recent if key == state_key or pattern in eligible]
+        for batch in _batches(eligible):
+            marks = ",".join("?" for _ in batch)
+            candidates.extend(self.con.execute(
+                f"select state_key=?,0,gap,detail from system_lesson where round_id<? "
+                f"and (state_key=? or pattern in ({marks})) order by 1 desc,gap desc limit 2",
+                (state_key, round_id, state_key, *batch)))
+        if not eligible:
+            candidates.extend(self.con.execute(
+                "select 1,0,gap,detail from system_lesson where state_key=? and round_id<? "
+                "order by gap desc limit 2", (state_key, round_id)))
+        seen = set()
+        for same, immediate, _, detail in sorted(candidates, reverse=True):
+            if detail in seen:
+                continue
+            seen.add(detail)
+            scope = "same timed state" if same else "similar resource choice"
+            source = "this round" if immediate else "previous round"
+            facts.append(f"Compared executions ({scope}, {source}): {detail} "
+                         "Later decisions can also affect the completion gap.")
+            if len(seen) == 2:
+                break
         return "\n".join(facts)
 
     def observe(self, round_id, rows, incumbent) -> dict:

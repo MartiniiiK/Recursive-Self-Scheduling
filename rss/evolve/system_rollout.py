@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import math
+from contextlib import nullcontext
 from collections import defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from rss.core.full_schedule import State, feasible_deltas, remaining_bound
+from rss.core.full_schedule import State, remaining_bound
+from rss.evolve.decision_feedback import wave_lessons
 from rss.evolve.briefing import system_status_block, system_status_topology
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.policy.llm import choice_label
@@ -99,6 +101,8 @@ class _Episode:
     branch_exhausted: bool = False
     completed: bool = False
     failure: str = ""
+    plan: str = ""
+    wave: int = 1
 
 
 def _resource_topology(net):
@@ -126,7 +130,7 @@ def _coverage_menu(legal, attempts, resource_groups, slot, rng):
     rng.shuffle(ranked)
     ranked.sort(key=lambda t: attempts.get(t, 0))
     # Keep two model choices, with the earlier rotation visiting the least used actions.
-    pool = ranked[:max(2, (len(ranked) + 1) // 2)]
+    pool = ranked
     first = pool[slot % len(pool)]
     partner = min((t for t in pool if t != first),
                   key=lambda t: (resource_groups[t] == resource_groups[first],
@@ -168,13 +172,24 @@ def _branch_grammar(base, previous, budget, stop_label, opening):
 
 
 def _messages(runner, episode, round_id, budget, opening, topology, status_topology,
-              feedback, context, branch):
+              feedback, context, branch, *, planning=False):
     state = episode.state
     roller = runner._roll()
     machines, links, _ = topology
     M = np.asarray(state.marking, dtype=np.int64)
     R = np.asarray(state.residual, dtype=float).reshape(roller.R0.shape)
-    legal = dict(feasible_deltas(runner.net, M, R, roller))
+    net = runner.net
+    enabled = set(map(int, np.flatnonzero(net.enabled(M))))
+    legal, effects = {}, {}
+    def labels(seq):
+        return ",".join(f"T{a}" for a in sorted(seq)[:4]) or "-"
+    for t in sorted(enabled):
+        wait, _, _, after, timers = roller.step_at(M, R, t)
+        legal[t] = float(wait)
+        following = set(map(int, np.flatnonzero(net.enabled(after))))
+        ready = [a for a in enabled & following if a != t and runner._system._wait(a, after, timers) == 0]
+        effects[t] = (f"{choice_label(t)}=T{t} +{wait:g}: no longer enabled {labels(enabled - following - {t})}, "
+                      f"newly enabled {labels(following - enabled)}, other ready after {labels(ready)}")
     runner.cost["sim_firings"] += len(legal)
     offered = list(opening) if opening is not None else list(legal)
     prompt_slot = episode.slot if episode.branch is None else episode.branch.prompt_slot
@@ -192,7 +207,7 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                 f"Clock {state.clock:g}; executed firings {len(episode.actions)}; "
                 f"inherited firings {len(episode.prefix)}.\n"
                 f"Goal: minimize the completion time of all jobs. {intent}\n"
-                f"First legal choices (current wait): {now}\n"
+                f"Offered first choices before sibling exclusions (current wait): {now}\n"
                 f"{focus}")
     if opening is not None and branch is not None:
         required += "\nThe group compares these actual competing first operations."
@@ -206,12 +221,17 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
         tail = ("Use these firings to decide the order of competing operations and start "
                 "compatible work on other machines. " + tail)
     sections = [
-        required, tail, feedback,
+        "# Transition labels\n" + links, feedback,
         system_status_block(runner.net, state, legal, topology=status_topology),
         f"# Recent actual firings\n{prior}" if prior else "",
         f"# Evidence at this opening\n{target_context}" if target_context else "",
-        "# Transition labels\n" + links,
+        "# Immediate effects of offered choices\n" + "\n".join(effects[t] for t in offered),
         f"# Evidence from this run's schedules\n{local_context}" if local_context else "",
+        required,
+        f"Your scheduling plan (revise the order if queues have changed): {episode.plan}" if episode.plan else "",
+        ("Give one short scheduling plan naming the competing operations, a route or resource "
+         "to prioritise, and compatible work to overlap. Use the observed evidence."
+         if planning else tail),
     ]
     return [{"role": "system", "content": "You construct schedules on a timed Petri net."},
             {"role": "user", "content": "\n\n".join(s for s in sections if s)}]
@@ -229,11 +249,16 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
     M = np.asarray(initial.marking, dtype=np.int64)
     R = np.asarray(initial.residual, dtype=float).reshape(roller.R0.shape)
     clock = initial.clock
+    event = ""
+    branch_window = episode.branch is not None and not episode.segments
+    watch_release = (not branch_window and sum(bool(s.get("refresh_event")) for s in episode.segments) < 2)
+    minimum = 3 if len(episode.actions) < 24 else 8
     for i, action in enumerate(actions):
         if (not 0 <= action < runner.net.n_t or labels[i] != runner.labels[action]
                 or not runner.net.enabled(M)[action] or not grammar.permits(actions[:i], action)):
             episode.failure = "illegal action in model segment"
             return
+        old_marking = M
         delta, done, success, M, R = roller.step_at(M, R, action)
         runner.cost["sim_firings"] += 1
         if not math.isfinite(delta) or delta < 0:
@@ -245,6 +270,16 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             return
         if done:
             episode.completed = True
+        # Keep the sampled first-branch window comparable. At later releases
+        # re-observe before committing more labels and score only the executed prefix.
+        if watch_release and minimum <= i + 1 < len(actions):
+            released = runner._system.releases[action]
+            unlocked = np.logical_and(runner.net.enabled(M), np.logical_not(runner.net.enabled(old_marking)))
+            if released and np.any(unlocked):
+                event = f"T{action} released capacity and enabled new operations"
+                actions, labels = actions[:i + 1], labels[:i + 1]
+                logq = sum(draw["step_logps"][:i + 1])
+                break
     start = len(episode.actions)
     episode.actions.extend(actions)
     segment = {"prompt_sha": draw["prompt_sha"], "label_ids": list(labels),
@@ -252,6 +287,8 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
                "marking": list(initial.marking),
                "first_actions": (list(grammar.first_actions)
                                  if grammar.first_actions is not None else None)}
+    if event:
+        segment["refresh_event"] = event
     if blocked:
         segment["branch_blocks"] = [{"prefix": list(prefix), "actions": list(actions)}
                                     for prefix, actions in blocked]
@@ -272,6 +309,7 @@ def _finish(runner, episode, r, behaviour_version):
         branch_length = first["stop"] - first["start"]
     branch_start = len(episode.prefix)
     system = {"root": target is None, "segments": episode.segments,
+              "wave": episode.wave, "scheduling_plan": episode.plan,
               "portfolio": episode.portfolio,
               "state_key": getattr(target, "state_key", None),
               "parent_draw": getattr(target, "parent_draw", None),
@@ -316,6 +354,7 @@ def _finish(runner, episode, r, behaviour_version):
         episode.failure = "full replay did not match the completed segments"
     # A partial model trace remains a failed proposal; the decoder cannot
     # fill in missing decisions to turn it into a completed schedule.
+    system["failure"] = episode.failure or "model did not reach the goal"
     return {**draw, "J": None, "outcome": "rejected", "replay_ok": False,
             "replay_problems": [], "moved": 0, "inserted": 0, "actual": episode.actions,
             "witness": None, "trace": None, "exact": False, "duplicate_of": None,
@@ -328,9 +367,44 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
     """Fill each slot with a fresh or early-start policy-generated trajectory."""
     if not slots:
         return []
+    # Preserve whole sibling cohorts, and leave fresh starts in both waves.
+    roots = [s for s in slots if s not in targets]
+    grouped = defaultdict(list)
+    for s in slots:
+        if s in targets:
+            target = targets[s]
+            grouped[target.state_key, target.parent_draw, tuple(target.prefix)].append(s)
+    split = (len(roots) + 1) // 2
+    waves = [roots[:split], roots[split:]]
+    for i, group in enumerate(grouped.values()):
+        waves[i % 2].extend(group)
+    rows = []
+    recent = []
+    for wave, assigned in enumerate(waves, 1):
+        if not assigned:
+            continue
+        wave_context = context
+        if recent:
+            def wave_context(rr, state):
+                return runner._system.context(rr, state, recent)
+        completed = _sample_wave(runner, r, assigned, targets, behaviour_version, wave,
+                                 wave_context, rows)
+        rows.extend(completed)
+        if wave == 1:
+            recent = wave_lessons(completed, runner._system)
+    lessons = wave_lessons(rows, runner._system)
+    runner.store.con.executemany("insert or replace into system_lesson values (?,?,?,?,?,?,?)",
+                                 [(r, *lesson) for lesson in [*recent, *lessons]])
+    return rows
+
+
+def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, earlier):
     topology = _resource_topology(runner.net)
     status_topology = system_status_topology(runner.net)
     feedback = _round_feedback(runner, r)
+    scores = [row["J"] for row in earlier if row.get("exact") and row.get("replay_ok") and row["J"] is not None]
+    if scores:
+        feedback += f" First wave this round: best verified {min(scores):g} across {len(scores)} completions."
     episodes = []
     cohorts = {}
     for slot in sorted(slots):
@@ -352,10 +426,42 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
             branch = cohorts[key]
         portfolio = "replay" if target is not None else ("coverage" if slot % 2 else "open")
         episodes.append(_Episode(int(slot), prefix, state, anchor, target, branch,
-                                 portfolio, actions=list(prefix)))
+                                 portfolio, actions=list(prefix), wave=wave))
+    # Siblings share their plan and first prompt. Only the firing labels receive PG credit.
+    leaders = [ep for ep in episodes if ep.branch is None or ep.slot == ep.branch.prompt_slot]
+    action_attempts = {}
+
+    def coverage_options(ep, legal):
+        state_key = dispatch_state_key(ep.state.marking, ep.state.residual)
+        if state_key not in action_attempts:
+            action_attempts[state_key] = dict(runner.store.con.execute(
+                "select action,n from system_state_action where state_key=?", (state_key,)))
+        rng = np.random.default_rng([int(runner.cfg.seed or 0) % (2**32), r, int(state_key[:8], 16)])
+        return _coverage_menu(legal, action_attempts[state_key], topology[2], ep.slot // 2, rng)
+
+    prompts = []
+    for ep in leaders:
+        menu = getattr(ep.target, "contention_actions", ()) or None
+        if ep.portfolio == "coverage":
+            legal = tuple(map(int, np.flatnonzero(runner.net.enabled(ep.state.marking))))
+            if len(legal) > 2:
+                menu = coverage_options(ep, legal)
+        messages = _messages(runner, ep, r, 0, menu, topology, status_topology,
+                             feedback, context, ep.branch, planning=True)
+        prompts.append(runner.policy.render(messages))
+    mode = getattr(runner.policy, "base_text_mode", None)
+    with mode() if mode else nullcontext():
+        batch = max(1, int(runner.cfg.sample_batch))
+        plans = runner.policy.generate(prompts, temperature=runner.cfg.temperature,
+                                       max_new_tokens=48, micro_batch=batch)
+    runner.cost["model_calls"] += (len(prompts) + batch - 1) // batch
+    if len(plans) != len(leaders):
+        raise RuntimeError("missing scheduling plan for a system proposal")
+    by_slot = {ep.slot: " ".join(plan.split())[:480] for ep, plan in zip(leaders, plans)}
+    for ep in episodes:
+        ep.plan = by_slot[ep.branch.prompt_slot if ep.branch else ep.slot]
     masks = {}
     base_grammars = {}
-    action_attempts = {}
     while True:
         active = [ep for ep in episodes if not ep.completed and not ep.failure]
         if not active:
@@ -379,6 +485,9 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
             if marking not in base_grammars:
                 base_grammars[marking] = runner._grammar(marking, physical=True)
             base = base_grammars[marking]
+            if (len(ep.actions) < 24 and branch is None
+                    and sum(bool(s.get("refresh_event")) for s in ep.segments) < 2):
+                budget = min(budget, _OPENING_HORIZON)
             if branch is not None:
                 budget = min(budget, _BRANCH_LENGTH)
                 contention = tuple(t for t in getattr(ep.target, "contention_actions", ()) if t in legal)
@@ -392,14 +501,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
                 if ep.portfolio == "coverage":
                     budget = min(budget, _BRANCH_LENGTH)
                     if len(legal) > 2:
-                        state_key = dispatch_state_key(marking, ep.state.residual)
-                        if state_key not in action_attempts:
-                            action_attempts[state_key] = dict(runner.store.con.execute(
-                                "select action,n from system_state_action where state_key=?", (state_key,)))
-                        state_seed = int(state_key[:8], 16)
-                        rng = np.random.default_rng([int(runner.cfg.seed or 0) % (2**32), r, state_seed])
-                        opening = _coverage_menu(legal, action_attempts[state_key], topology[2],
-                                                 ep.slot // 2, rng)
+                        opening = coverage_options(ep, legal)
             key = marking, opening, blocked
             if key not in masks:
                 branch_blocks = [{"prefix": prefix, "actions": actions} for prefix, actions in blocked]
