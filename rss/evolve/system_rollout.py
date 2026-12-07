@@ -101,6 +101,7 @@ class _Episode:
     branch_exhausted: bool = False
     completed: bool = False
     failure: str = ""
+    executed_suffix: list = field(default_factory=list)
     plan: str = ""
     wave: int = 1
 
@@ -242,11 +243,15 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     if comparison:
         # Keep the measured intervals in both the planning and firing prompts.
         sections.insert(0 if planning else -1, "# Compared schedule segments\n" + comparison)
+    key = dispatch_state_key(state.marking, state.residual)
+    failed = runner._system.failures.prompt(round_id, key)
+    if failed:
+        sections.insert(0 if planning else -1, "# Prior continuations at this timed state\n" + failed)
     return [{"role": "system", "content": "You construct schedules on a timed Petri net."},
             {"role": "user", "content": "\n\n".join(s for s in sections if s)}]
 
 
-def _apply_segment(runner, episode, draw, grammar, blocked):
+def _apply_segment(runner, episode, draw, grammar, blocked, failed_states):
     labels = draw["label_ids"]
     actions = draw["raw_suffix"]
     logq = draw["logq"]
@@ -259,6 +264,7 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
     R = np.asarray(initial.residual, dtype=float).reshape(roller.R0.shape)
     clock = initial.clock
     event = ""
+    failure_key = None
     branch_window = episode.branch is not None and not episode.segments
     watch_release = (not branch_window and sum(bool(s.get("refresh_event")) for s in episode.segments) < 2)
     minimum = 3 if len(episode.actions) < 24 else 8
@@ -274,6 +280,8 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             episode.failure = "invalid simulated clock advance"
             return
         clock += delta
+        if episode.target is not None:
+            episode.executed_suffix.append((int(action), float(delta)))
         if done and (not success or i + 1 != len(actions)):
             episode.failure = "segment does not end at a successful terminal state"
             return
@@ -281,14 +289,19 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             episode.completed = True
         # Keep the sampled first-branch window comparable. At later releases
         # re-observe before committing more labels and score only the executed prefix.
+        if not branch_window and failed_states and i + 1 < len(actions):
+            key = dispatch_state_key(M, R.ravel())
+            if key in failed_states:
+                failure_key = key
         if watch_release and minimum <= i + 1 < len(actions):
             released = runner._system.releases[action]
             unlocked = np.logical_and(runner.net.enabled(M), np.logical_not(runner.net.enabled(old_marking)))
             if released and np.any(unlocked):
                 event = f"T{action} released capacity and enabled new operations"
-                actions, labels = actions[:i + 1], labels[:i + 1]
-                logq = sum(draw["step_logps"][:i + 1])
-                break
+        if failure_key or event:
+            actions, labels = actions[:i + 1], labels[:i + 1]
+            logq = sum(draw["step_logps"][:i + 1])
+            break
     start = len(episode.actions)
     episode.actions.extend(actions)
     segment = {"prompt_sha": draw["prompt_sha"], "label_ids": list(labels),
@@ -298,6 +311,8 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
                                  if grammar.first_actions is not None else None)}
     if event:
         segment["refresh_event"] = event
+    if failure_key:
+        segment["failure_state_reached"] = failure_key
     if blocked:
         segment["branch_blocks"] = [{"prefix": list(prefix), "actions": list(actions)}
                                     for prefix, actions in blocked]
@@ -365,6 +380,7 @@ def _finish(runner, episode, r, behaviour_version):
     # A partial model trace remains a failed proposal; the decoder cannot
     # fill in missing decisions to turn it into a completed schedule.
     system["failure"] = episode.failure or "model did not reach the goal"
+    system["partial_suffix"] = episode.executed_suffix
     return {**draw, "J": None, "outcome": "rejected", "replay_ok": False,
             "replay_problems": [], "moved": 0, "inserted": 0, "actual": episode.actions,
             "witness": None, "trace": None, "exact": False, "duplicate_of": None,
@@ -390,6 +406,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
         waves[i % 2].extend(group)
     rows = []
     recent = []
+    failed_states = runner._system.failures.states_before(r)
     for wave, assigned in enumerate(waves, 1):
         if not assigned:
             continue
@@ -398,7 +415,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
             def wave_context(rr, state):
                 return runner._system.context(rr, state, recent)
         completed = _sample_wave(runner, r, assigned, targets, behaviour_version, wave,
-                                 wave_context, rows)
+                                 wave_context, rows, failed_states)
         rows.extend(completed)
         if wave == 1:
             recent = wave_lessons(completed, runner._system)
@@ -408,7 +425,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
     return rows
 
 
-def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, earlier):
+def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, earlier, failed_states):
     topology = _resource_topology(runner.net)
     status_topology = system_status_topology(runner.net)
     feedback = _round_feedback(runner, r)
@@ -536,5 +553,5 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
         by_slot = {draw["slot"]: draw for draw in sampled}
         for ep in active:
             if ep.slot in specs:
-                _apply_segment(runner, ep, by_slot[ep.slot], *grammars[ep.slot])
+                _apply_segment(runner, ep, by_slot[ep.slot], *grammars[ep.slot], failed_states)
     return [_finish(runner, ep, r, behaviour_version) for ep in episodes]

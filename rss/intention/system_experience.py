@@ -15,6 +15,7 @@ import numpy as np
 from rss.core.full_schedule import remaining_time_bound, tail_time
 from rss.evolve.positions import resource_inputs
 from rss.intention.dispatch_experience import dispatch_state_key
+from rss.intention.continuation_failures import ContinuationFailures
 from rss.intention.segment_replay import SegmentReplay, comparison_pairs, segment_evidence
 
 
@@ -226,6 +227,7 @@ class SystemExperience:
         ):
             self._restore_witnesses()
         self.segments = SegmentReplay(self.con)
+        self.failures = ContinuationFailures(self.con)
 
     def _has_column(self, table, name):
         return any(column[1] == name for column in self.con.execute(f"pragma table_info({table})"))
@@ -459,8 +461,9 @@ class SystemExperience:
             "from draw where draw_id=?", (draw,)).fetchone()
         return json.loads(payload), family
 
-    def _segment_target(self, round_id, incumbent, used):
-        for key, in self.segments.opportunities(round_id, incumbent):
+    def _segment_target(self, round_id, incumbent, used, *, retry=False):
+        candidates = self.failures.candidates if retry else self.segments.opportunities
+        for key, in candidates(round_id, incumbent):
             if key in used:
                 continue
             pairs = comparison_pairs(self.segments.visits(key, round_id))
@@ -473,12 +476,18 @@ class SystemExperience:
             bound = _finish_bound(self.net, m, clocks, self.tail, arrival, arrival + remaining)
             if incumbent is not None and bound >= incumbent - _EPS:
                 continue
-            other_w, _ = self._segment_witness(other)
+            if retry:
+                evidence = (f"Revisit this timed state at clock {arrival:g}. Best observed remaining "
+                            f"time {short_remaining:g}. Compare the earlier failed continuation below.")
+            else:
+                other_w, _ = self._segment_witness(other)
+                evidence = segment_evidence(self.net, pairs, {draw: w, other: other_w})
             return SystemTarget(tuple(w["actions"][:cut]), draw, arrival + short_remaining,
                                 action, arrival, bound,
-                                segment_evidence(self.net, pairs, {draw: w, other: other_w}),
+                                evidence,
                                 key, tuple(map(int, np.flatnonzero(self.net.enabled(m)))),
-                                other, other_cut, family or "", "segment_comparison",
+                                other, other_cut, family or "",
+                                "failure_revisit" if retry else "segment_comparison",
                                 segment_timings={"parent_arrival": arrival, "parent_remaining": remaining,
                                                  "reference_arrival": short.arrival,
                                                  "reference_remaining": short_remaining})
@@ -494,6 +503,7 @@ class SystemExperience:
             "early_contention_fallback": None,
             "productive_recall_selected": 0,
             "segment_comparison_selected": 0,
+            "failure_revisit_selected": 0,
         }
         if limit <= 0:
             return []
@@ -622,7 +632,14 @@ class SystemExperience:
             )
         if len(picked) < limit:
             next_recall = recall_pick or next((entry for entry in recall if entry.state not in states), None)
-            if next_recall is not None:
+            retry = (self._segment_target(round_id, incumbent, states, retry=True)
+                     if round_id % 2 == 0 or next_recall is None else None)
+            if retry is not None:
+                picked.append(retry)
+                states.add(retry.state_key)
+                families.add(retry.family)
+                self.target_stats["failure_revisit_selected"] = 1
+            elif next_recall is not None:
                 pick(next_recall)
 
         if len(picked) < limit:
@@ -758,6 +775,8 @@ class SystemExperience:
             reference = row.get("parent_J")
             exact = _verified(row)
             j = float(row["J"]) if exact else None
+            if prefix:
+                self.failures.observe(draw, round_id, anchor, j, row.get("witness"))
             global_gain = float(incumbent) - j if exact and incumbent is not None else None
             state_key = info.get("state_key")
             opening = None
