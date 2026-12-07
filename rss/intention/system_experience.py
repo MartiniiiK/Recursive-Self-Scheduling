@@ -15,6 +15,7 @@ import numpy as np
 from rss.core.full_schedule import remaining_time_bound, tail_time
 from rss.evolve.positions import resource_inputs
 from rss.intention.dispatch_experience import dispatch_state_key
+from rss.intention.segment_replay import SegmentReplay, comparison_pairs, segment_evidence
 
 
 _EPS = 1e-9
@@ -85,6 +86,7 @@ class SystemTarget:
     replay_kind: str = "archive"
     contention_actions: tuple[int, ...] = ()
     contention_kind: str | None = None
+    segment_timings: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -223,6 +225,7 @@ class SystemExperience:
             or self.con.execute("select 1 from system_opening where family is null limit 1").fetchone()
         ):
             self._restore_witnesses()
+        self.segments = SegmentReplay(self.con)
 
     def _has_column(self, table, name):
         return any(column[1] == name for column in self.con.execute(f"pragma table_info({table})"))
@@ -450,6 +453,36 @@ class SystemExperience:
                 scores[pattern][state] = paired_gain if paired_gain is not None else gain
         return scores
 
+    def _segment_witness(self, draw):
+        payload, family = self.con.execute(
+            "select witness_json,json_extract(anchor_json,'$.system.opening_family') "
+            "from draw where draw_id=?", (draw,)).fetchone()
+        return json.loads(payload), family
+
+    def _segment_target(self, round_id, incumbent, used):
+        for key, in self.segments.opportunities(round_id, incumbent):
+            if key in used:
+                continue
+            pairs = comparison_pairs(self.segments.visits(key, round_id))
+            early, short = pairs[0][0], pairs[1][0]
+            draw, cut, arrival, remaining, action = early
+            other, other_cut, _, short_remaining, _ = short
+            w, family = self._segment_witness(draw)
+            m = np.asarray(w["states"][cut - 1])
+            clocks = np.asarray(w["rs"][cut - 1]).reshape(self.shape)
+            bound = _finish_bound(self.net, m, clocks, self.tail, arrival, arrival + remaining)
+            if incumbent is not None and bound >= incumbent - _EPS:
+                continue
+            other_w, _ = self._segment_witness(other)
+            return SystemTarget(tuple(w["actions"][:cut]), draw, arrival + short_remaining,
+                                action, arrival, bound,
+                                segment_evidence(self.net, pairs, {draw: w, other: other_w}),
+                                key, tuple(map(int, np.flatnonzero(self.net.enabled(m)))),
+                                other, other_cut, family or "", "segment_comparison",
+                                segment_timings={"parent_arrival": arrival, "parent_remaining": remaining,
+                                                 "reference_arrival": short.arrival,
+                                                 "reference_remaining": short_remaining})
+
     def targets(self, round_id, limit, incumbent) -> list[SystemTarget]:
         """Give early physical choices and productive replay their own cohort budgets."""
         early_quota = min(2, max(1, limit // 2)) if limit > 0 else 0
@@ -460,6 +493,7 @@ class SystemExperience:
             "early_contention_selected": 0,
             "early_contention_fallback": None,
             "productive_recall_selected": 0,
+            "segment_comparison_selected": 0,
         }
         if limit <= 0:
             return []
@@ -591,6 +625,14 @@ class SystemExperience:
             if next_recall is not None:
                 pick(next_recall)
 
+        if len(picked) < limit:
+            segment = self._segment_target(round_id, incumbent, states)
+            if segment is not None:
+                picked.append(segment)
+                states.add(segment.state_key)
+                families.add(segment.family)
+                self.target_stats["segment_comparison_selected"] = 1
+
         while len(picked) < limit:
             available = [entry for entry in ranked if not entry.contention and entry.state not in states]
             if not available:
@@ -628,7 +670,19 @@ class SystemExperience:
         observed = self._witnesses((state_key,))[state_key]
         facts = []
         ranked = sorted((remaining, t) for t, (remaining, _, _) in observed.items() if t in legal)
-        if ranked:
+        visits = self.segments.visits(state_key, round_id) if ranked else []
+        if len(visits) > 1:
+            pairs = comparison_pairs(visits)
+            draws = set()
+            (early, late), (short, long) = pairs
+            if late.arrival - early.arrival > _EPS:
+                draws.update((early.draw, late.draw))
+            if long.remaining - short.remaining > _EPS:
+                draws.update((short.draw, long.draw))
+            if draws:
+                facts.append(segment_evidence(self.net, pairs,
+                                             {d: self._segment_witness(d)[0] for d in draws}))
+        if ranked and not facts:
             completions = ", ".join(f"T{t} → {state.clock + remaining:g}" for remaining, t in ranked[:4])
             _, best = ranked[0]
             _, draw, start = observed[best]
@@ -760,6 +814,7 @@ class SystemExperience:
         paired_comparisons = 0
         for schedule in completed:
             self._store_visits(schedule)
+            self.segments.record(schedule.draw, round_id, schedule.j, schedule.visits)
             self._store_opening(schedule, round_id)
             phases = {}
             paired_win = None

@@ -213,6 +213,12 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
         required += "\nThe group compares these actual competing first operations."
     target_context = (getattr(episode.target, "evidence", "") if not episode.segments else "")
     local_context = context(round_id, state) if callable(context) else context
+    comparison = ""
+    if local_context and local_context.startswith("Same marking and residual timers."):
+        comparison, _, local_context = local_context.partition("\n")
+    if target_context and getattr(episode.target, "replay_kind", None) == "segment_comparison":
+        comparison = target_context
+        target_context = ""
     prior = " ".join(choice_label(t) for t in episode.actions[-10:])
     tail = (f"Emit the next {budget} firing labels from this state, one label per firing. "
             f"At a finished marking use {choice_label(runner.stop_label)} to stop. "
@@ -229,10 +235,13 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
         f"# Evidence from this run's schedules\n{local_context}" if local_context else "",
         required,
         f"Your scheduling plan (revise the order if queues have changed): {episode.plan}" if episode.plan else "",
-        ("Give one short scheduling plan naming the competing operations, a route or resource "
-         "to prioritise, and compatible work to overlap. Use the observed evidence."
+        ("Give one short plan. Name a wait or resource handoff that explains the observed "
+         "time difference if comparable runs exist. Choose a feasible order and work to overlap."
          if planning else tail),
     ]
+    if comparison:
+        # Keep the measured intervals in both the planning and firing prompts.
+        sections.insert(0 if planning else -1, "# Compared schedule segments\n" + comparison)
     return [{"role": "system", "content": "You construct schedules on a timed Petri net."},
             {"role": "user", "content": "\n\n".join(s for s in sections if s)}]
 
@@ -319,6 +328,7 @@ def _finish(runner, episode, r, behaviour_version):
               "target_evidence": getattr(target, "evidence", ""),
               "reference_draw": getattr(target, "reference_draw", None),
               "reference_cut": getattr(target, "reference_cut", None),
+              "segment_timings": getattr(target, "segment_timings", None),
               "family": getattr(target, "family", None),
               "replay_kind": getattr(target, "replay_kind", None),
               "contention_kind": getattr(target, "contention_kind", None),

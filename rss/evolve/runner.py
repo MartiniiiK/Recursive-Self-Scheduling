@@ -242,7 +242,7 @@ class AgentProposalRunner(RecordSearchRunner):
         if len(ids) > budget:
             keep = ("# Objective", "# Menu options", "# Candidate intentions",
                     "# This round's judgement", "# Transition labels",
-                    "# Scheduling intention",
+                    "# Scheduling intention", "# Compared schedule segments",
                     "Answer with one option label only",
                     "Emit the complete firing sequence")
             msgs = [dict(m) for m in messages]
