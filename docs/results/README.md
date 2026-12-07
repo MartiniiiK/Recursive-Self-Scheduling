@@ -115,13 +115,20 @@ archive.
 | offline observed best | 371 (gap 0) |
 | records | 11 |
 | exactly executed | 768 / 768 |
-| PDR / LPT reference | 415 (**-10.6 %**) |
-| RL reference (PNC-MLPPO) | 431 (**-13.9 %**) |
+| PPO (best / greedy) | **350 / 351** |
+| DQN (best / greedy) | 350 / 406 |
+| LPT (best rule) | 415 |
 
-**This is the first instance in the repository where the RSS record is shorter than both
-baselines**, and the report's reference block is instance-specific rather than inherited
-from Huang 4444. The improvements are mostly full reconstructions from the initial
-marking (6 of 11 records at cut 0), with two mid-schedule rewrites at cuts 17 and 22.
+**Honest ranking on this instance: PPO 350/351 < RSS 371 < DQN-greedy 406 < LPT 415.**
+RSS beats the dispatch rules and DQN's greedy policy, but it is 20-21 worse than basic
+PPO. The run's own `report.md` reports "-10.6 % vs LPT, -13.9 % vs RL"; that RL line is
+PNC-MLPPO (431), not PPO, so it must not be quoted as an RL win. The improvements are
+mostly full reconstructions from the initial marking (6 of 11 records at cut 0), with two
+mid-schedule rewrites at cuts 17 and 22.
+
+Baseline provenance: rules recomputed here with `tools/pdr_table.py`; PPO and DQN trained
+on the raw state `(M, R)` for 1,000 episodes, seed 0, in
+`runs/rl_state_1k_huang/<instance>/<algo>/summary.json` (`best_over_all` and `greedy`).
 
 Operational note: the first attempt died at round 40 with `database or disk is full`
 (the volume was at 100 %, because each run keeps a full database snapshot per

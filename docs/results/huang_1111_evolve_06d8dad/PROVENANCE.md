@@ -49,16 +49,35 @@ numbers are run-complete.
   committed record (gap 0).
 - Best retained opening 371, worst 607; 24 openings, 24 resource-opening families.
 
-## Post-run references for this instance (the commit added these to `report.md`)
+## References for this instance (basic rules, PPO and DQN only)
 
-| reference | makespan | RSS (371) vs it |
+The project's own `report.md` compares against PNC-MLPPO (431) and PDR/LPT (415). Those
+RL entries are the multi-variant PNC family; when the RL side is restricted to the basic
+PPO and DQN baselines, the picture is different and less flattering.
+
+Rule baselines, recomputed on this machine with `tools/pdr_table.py` (all complete):
+
+| rule | makespan |
+|---|---:|
+| LPT | **415** |
+| FIFO | 524 |
+| LRPT | 582 |
+| SRPT | 1,001 |
+| SPT | 1,081 |
+
+PPO and DQN, trained on the raw state `(M, R)` for 1,000 episodes, seed 0
+(`runs/rl_state_1k_huang/<instance>/<algo>/summary.json`):
+
+| baseline | training best | greedy evaluation |
 |---|---:|---:|
-| PDR / LPT | 415 | **-10.6 %** |
-| RL baseline (PNC-MLPPO) | 431 | **-13.9 %** |
+| PPO | **350** (episode 632) | **351** |
+| DQN | 350 (episode 423) | 406 |
+| **RSS (this run)** | — | **371** |
 
-This is the first instance in this project where RSS's own self-generated record is
-**shorter than both baselines**, and the report's reference block is instance-specific
-(it does not reuse the Huang 4444 numbers).
+So on Huang 1111 the honest ranking is **PPO 350/351 < RSS 371 < DQN 406 ≈ LPT 415**:
+RSS is 20-21 worse than PPO and 35-44 better than DQN-greedy and LPT. It beats the rules
+and DQN, it does **not** beat basic PPO. The "beats both references" sentence that the
+run's own `report.md` prints comes from comparing against PNC-MLPPO, not against PPO.
 
 ## Mechanism readings
 
