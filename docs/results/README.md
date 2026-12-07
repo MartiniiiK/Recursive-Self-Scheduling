@@ -17,6 +17,7 @@ sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_ga
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_1111_evolve_06d8dad` | 6,860,144 B | `54fb057900f22dbfaf92d369faa0cfa74443edc56f829b56d9edbb7d3e2357ea` |
 | `huang_4444_revisit_b3383d9` | 27,711,144 B | `7736b5941c097ac4d8e4445b45ba3ae084764032049152cd483a416354691552` |
 | `huang_4444_decision_waves_edf1830` | 20,628,505 B | `ecbb499cad86a702cd6ad6334d3dadc09d43951cf717f65de7c32b4d42593577` |
 | `huang_4444_evolve_branches_4e0ce3b` | 13,337,669 B | `7f2e3cb236d795dee877aa304e86f268bb9bd4254aaf11773a13ac455af5e074` |
@@ -34,6 +35,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_1111_evolve_06d8dad` | [`06d8dad`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/06d8dad) | `Run the 4090 workflow on Huang1111 with instance-specific post-run references` | `evolve` | every round |
 | `huang_4444_revisit_b3383d9` | [`b3383d9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/b3383d9) | `Revisit failed continuations with their original timed-state reference` | `evolve` + failure revisits | every round |
 | `huang_4444_decision_waves_edf1830` | [`edf1830`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/edf18301c5e72b27e562237c050f6916cce7974d) | `Use timed decision feedback between waves of self-generated schedules` | `evolve` + two waves | every round |
 | `huang_4444_evolve_branches_4e0ce3b` | [`4e0ce3b`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/4e0ce3b) | `Replay verified resource states to evolve paired scheduling decisions` | `evolve` + same-state branch replay | every round |
@@ -101,8 +103,33 @@ Reading of that table:
   records are now attributable to a single resource decision) without yet beating the
   earlier record.
 
-## A/B/C change set (`a508d48`, `2ca8b84`)
+## Huang 1111 (lot size 1111, H=24) — `06d8dad`
 
+A different instance of the same system, run with the same 48 rounds x 16 slots, seed 1
+and per-round online update, starting from base Qwen with a fresh LoRA and an empty
+archive.
+
+| | `huang_1111_evolve_06d8dad` |
+|---|---:|
+| final makespan | **371** |
+| offline observed best | 371 (gap 0) |
+| records | 11 |
+| exactly executed | 768 / 768 |
+| PDR / LPT reference | 415 (**-10.6 %**) |
+| RL reference (PNC-MLPPO) | 431 (**-13.9 %**) |
+
+**This is the first instance in the repository where the RSS record is shorter than both
+baselines**, and the report's reference block is instance-specific rather than inherited
+from Huang 4444. The improvements are mostly full reconstructions from the initial
+marking (6 of 11 records at cut 0), with two mid-schedule rewrites at cuts 17 and 22.
+
+Operational note: the first attempt died at round 40 with `database or disk is full`
+(the volume was at 100 %, because each run keeps a full database snapshot per
+checkpoint). Checkpoints of four already-exported runs were deleted, and the run was
+resumed from `round-0032` into `runs/huang1111_s1_continued`; that database contains all
+48 rounds. Both logs are in the directory.
+
+## A/B/C change set (`a508d48`, `2ca8b84`)
 | run | setting | record | gradient steps | positive samples | edits beating their parent | recombination mean |
 |---|---|---:|---:|---:|---:|---:|
 | `aepo_4444_mcr_baseline` | AEPO v3 before this change set | **1325 -> 1315** | 10 / 48 | 1 in the whole run | 1 / 513 (0.2%) | 1386 |
