@@ -42,6 +42,9 @@ def trajectory(path: Path, *, dispatch: bool, evolve: bool = False):
             experience += list(db.execute("select * from system_resource_contrast order by round_id,state_key"))
             experience += list(db.execute("select * from system_resource_proposal order by draw_id"))
             experience += list(db.execute("select * from system_resource_use order by draw_id,cut"))
+            experience += list(db.execute("select * from system_coordination order by round_id,draw_id,cut,rival,rival_cut"))
+            experience += list(db.execute("select * from system_coordination_support order by round_id,guard,state_key"))
+            experience += list(db.execute("select * from system_coordination_junction order by round_id,draw_id,rival"))
         return draws, records, decisions, experience
 
 

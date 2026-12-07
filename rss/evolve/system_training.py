@@ -205,6 +205,7 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
             samples.append({
                 "draw_id": f"{draw['draw_id']}#system-{i}",
                 "unit": draw["draw_id"],
+                "start": start,
                 "prompt_ids": ids,
                 "label_ids": labels,
                 "plan": plan,
@@ -225,69 +226,39 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
     return samples if start == len(actual) else []
 
 
-def add_system_decision_credit(samples):
-    """Credit the sampled part of a short decision using exact sibling completions.
+def add_system_decision_credit(samples, con):
+    """Bound a verified interval's token bonus by the selection-time historical return."""
 
-    Compare sequences only if they arrive at different timed states. The credit for
-    an improvement is measured against the historical completion from the same state.
-    A regressing arm can receive negative contrast bounded by a rival's verified gain.
-    The ordinary makespan objective stays on the entire newly generated continuation.
-    """
-    cohorts = defaultdict(list)
-    by_proposal = defaultdict(list)
-    for sample in samples:
-        by_proposal[sample["unit"]].append(sample)
-        branch = sample.get("system_branch")
-        if branch:
-            cohorts[branch["key"]].append(sample)
-
+    by_draw = defaultdict(list)
+    for part in samples:
+        by_draw[part["unit"]].append(part)
     details = []
-    compared = 0
-    credited_tokens = 0
-    for contenders in cohorts.values():
-        distinct = {}
-        for row in sorted(contenders, key=lambda s: (s["J"], s["unit"])):
-            distinct.setdefault(row["system_branch"]["actions"], row)
-        arms = list(distinct.values())
-        rivals = [(row, next((other for other in arms
-                              if row["system_branch"]["end"] != other["system_branch"]["end"]), None))
-                  for row in arms]
-        if not any(other is not None for _, other in rivals):
-            continue
-        compared += 1
-        for row, rival in rivals:
-            if rival is None:
+    for draw, parts in by_draw.items():
+        candidates = con.execute(
+            "select facts,credit from system_coordination where draw_id=? and credit>0 "
+            "order by credit desc,cut,rival", (draw,))
+        for raw, credit in candidates:
+            f = json.loads(raw)
+            start, stop = f["arm"]["cut"], f["arm"]["stop"]
+            advantage = min(1.,credit/max(1.,f["history"]))
+            masks = []
+            for part in parts:
+                plan = part["plan"]
+                base = part["token_mask"] or [1]*len(plan)
+                mask = [float(start <= part["start"]+k < stop and base[k]>0
+                              and len(part["allowed"](plan[:k]))>1) for k in range(len(plan))]
+                if any(mask):
+                    masks.append((part,mask))
+            if not masks:
                 continue
-            branch = row["system_branch"]
-            arrival = branch["clock"]
-            delta = row["parent_J"] - row["J"]
-            rival_delta = rival["parent_J"] - rival["J"]
-            advantage = delta / max(1.0, row["parent_J"] - arrival)
-            if delta < -1e-9:
-                if rival_delta <= 1e-9:
-                    continue
-                rival_gain = rival_delta / max(1.0, rival["parent_J"] - arrival)
-                advantage = max(advantage, -rival_gain)
-            if abs(delta) <= 1e-9 or abs(advantage) <= 1e-12:
-                continue
-            first_difference = _same_actions(branch["actions"], rival["system_branch"]["actions"], 0)
-            cut = max(first_difference, branch["changed"] - branch["start"])
-            active = [float(j >= cut and available) for j, available in enumerate(branch["trainable"])]
-            n_active = sum(active)
-            if not n_active:
-                continue
-            advantage = max(-1.0, min(1.0, advantage))
-            for part in by_proposal[row["unit"]]:
-                part["decision_advantage"] = advantage
-            row["decision_mask"] = active
-            credited_tokens += int(n_active)
-            details.append({"draw": row["unit"], "rival": rival["unit"], "J": row["J"],
-                            "rival_J": rival["J"], "reference_J": row["parent_J"],
-                            "sibling_gap": rival["J"] - row["J"],
-                            "historical_delta": delta, "rival_historical_delta": rival_delta,
-                            "state": branch["state_key"], "branch": list(branch["actions"]),
-                            "credit_from": branch["start"] + active.index(1.0),
-                            "credited_tokens": int(n_active), "advantage": advantage})
-    return {"decision_credit": {"candidate_states": len(cohorts), "paired_states": compared,
-                                "credited_proposals": len(details),
-                                "credited_tokens": credited_tokens, "comparisons": details}}
+            for part,mask in masks:
+                part.update(decision_advantage=advantage, decision_mask=mask)
+            details.append(dict(draw=draw, rival=f["other"]["draw"], state=f["state"],
+                                credit_from=start, credit_stop=stop, join_state=f["join_state"],
+                                historical_remaining=f["history"], endpoint_lead=f["lead"],
+                                retained_gain=f["finish"], advantage=advantage,
+                                credited_tokens=int(sum(sum(mask) for _,mask in masks))))
+            break
+    return {"decision_credit": {"credited_proposals":len(details),
+                                "credited_tokens":sum(d["credited_tokens"] for d in details),
+                                "comparisons":details}}

@@ -148,19 +148,8 @@ class _Schedule:
     start: int
     visits: list[tuple[str, int, float, int]]
     decisions: list[_Decision]
-    terminal_state: str
     group: str | None = None
-    branch_length: int = 1
-    local_gain: float = 0.0
     global_gain: float = 0.0
-
-    def outcome_at_branch_end(self):
-        end = self.start + self.branch_length
-        if end >= len(self.visits):
-            return self.terminal_state, self.j
-        key, _, remaining, _ = self.visits[end]
-        return key, self.j - remaining
-
 
 def _batches(values):
     keys = sorted(set(values))
@@ -170,11 +159,6 @@ def _batches(values):
 
 def _signed(value):
     return int(value > _EPS) - int(value < -_EPS)
-
-
-def _reversed_pattern(pattern):
-    first, other, phase, shared, ready, other_ready, wait, queues = json.loads(pattern[3:])
-    return "op:" + _encode([other, first, phase, shared, other_ready, ready, -wait, queues[::-1]])
 
 
 def _encode(value):
@@ -387,9 +371,8 @@ class SystemExperience:
             if rivals:
                 bound = _finish_bound(self.net, marking, clocks, self.tail, clock, j)
                 decisions.append(_Decision(cut, state, chosen, clock, bound, rivals))
-        terminal_state = dispatch_state_key(witness.states[-1], witness.rs[-1])
         return _Schedule(draw, j, actions, opening, family, opening_bound, start, visits,
-                         decisions, terminal_state)
+                         decisions)
 
     def _history(self, states):
         history = defaultdict(dict)
@@ -444,19 +427,6 @@ class SystemExperience:
         actions = " ".join(f"T{t}" for t in self.replay[draw][cut:cut + 4])
         return f" Verified short continuation: {actions}." if actions else ""
 
-    def _support(self, patterns, round_id):
-        """Give each exact state one vote before aggregating structural matches."""
-        scores = defaultdict(dict)
-        for batch in _batches(patterns):
-            params = ",".join("?" for _ in batch)
-            sql = ("select pattern, state_key, avg(relative_gain), "
-                   "avg(case when paired=1 then relative_gain end) "
-                   f"from system_evidence where round_id<? and pattern in ({params}) "
-                   "group by pattern, state_key")
-            for pattern, state, gain, paired_gain in self.con.execute(sql, (round_id, *batch)):
-                scores[pattern][state] = paired_gain if paired_gain is not None else gain
-        return scores
-
     def _segment_witness(self, draw):
         payload, family = self.con.execute(
             "select witness_json,json_extract(anchor_json,'$.system.opening_family') "
@@ -473,8 +443,8 @@ class SystemExperience:
             draw, cut, arrival, remaining, action = early
             other, other_cut, _, short_remaining, _ = short
             w, family = self._segment_witness(draw)
-            m = np.asarray(w["states"][cut - 1])
-            clocks = np.asarray(w["rs"][cut - 1]).reshape(self.shape)
+            m = np.asarray(w["states"][cut - 1] if cut else self.net.start)
+            clocks = np.asarray(w["rs"][cut - 1] if cut else self.initial_residual).reshape(self.shape)
             bound = _finish_bound(self.net, m, clocks, self.tail, arrival, arrival + remaining)
             if incumbent is not None and bound >= incumbent - _EPS:
                 continue
@@ -494,42 +464,44 @@ class SystemExperience:
                                                  "reference_remaining": short_remaining})
 
     def _gain_junction(self, round_id, incumbent, used):
-        """Return to the actual splice of a verified improvement, including a global-only win."""
+        """Replay the first measured opportunity in the winning continuation."""
         rows = self.con.execute("""
-            select o.state_key, o.draw_id, o.cut, o.J, p.J-o.J as saved, o.parent_draw, o.round_id
-            from system_outcome o join system_outcome p on p.draw_id=o.parent_draw
-            where o.round_id<? and o.cut>0 and o.exact and p.exact and p.J>o.J
-              and (o.global_gain>0 or o.local_gain>0)
-            order by o.J, saved desc, o.round_id desc, o.draw_id""", (round_id,)).fetchall()
+            select c.state_key,c.draw_id,c.cut,o.J,c.lead,c.rival,c.round_id,c.terminal
+            from system_coordination_junction c join system_outcome o using(draw_id)
+            where c.round_id<? and o.exact
+            order by c.terminal,o.J,c.cut,c.lead desc,c.draw_id""", (round_id,)).fetchall()
         history = self._attempt_history({row[0] for row in rows} - used, round_id)
-        for key, draw, cut, cost, saved, parent, won_round in rows:
+        for key, draw, cut, cost, saved, parent, won_round, terminal in rows:
             if key in used:
                 continue
             attempts = [a for a in history[key] if a.kind == "gain_junction" and a.round_id > won_round]
             if self._on_cooldown(attempts, round_id):
                 continue
             w, family = self._segment_witness(draw)
-            m = np.asarray(w["states"][cut - 1])
-            clocks = np.asarray(w["rs"][cut - 1]).reshape(self.shape)
+            m = np.asarray(w["states"][cut - 1] if cut else self.net.start)
+            clocks = np.asarray(w["rs"][cut - 1] if cut else self.initial_residual).reshape(self.shape)
             actions = tuple(map(int, np.flatnonzero(self.net.enabled(m))))
             if len(actions) < 2:
                 continue
-            arrival = w["g"][cut - 1]
+            arrival = w["g"][cut - 1] if cut else 0.
             bound = _finish_bound(self.net, m, clocks, self.tail, arrival, cost)
             if incumbent is not None and bound >= incumbent - _EPS:
                 continue
-            best = min(self.segments.visits(key, round_id), key=lambda v: (v.remaining, v.draw, v.cut))
-            evidence = (f"At this splice {draw} kept {cut} firings from {parent} and saved "
-                        f"{saved:g} on the completed continuation. Best verified remaining time "
-                        f"here: {best.remaining:g}." + self._replay_window(best.draw, best.cut))
-            return SystemTarget(tuple(w["actions"][:cut]), draw, arrival + best.remaining,
+            remaining, ref_draw, ref_cut = min(self._witnesses([key])[key].values())
+            ref_arrival = self._segment_witness(ref_draw)[0]["g"][ref_cut-1] if ref_cut else 0.
+            endpoint = "completion (whole interval only)" if terminal else "the next shared timed state"
+            evidence = (f"At this decision {draw} changed resource use against {parent}. "
+                        f"It reached {endpoint} {saved:g} earlier from here. "
+                        f"Best verified remaining time {remaining:g}.")
+            return SystemTarget(tuple(w["actions"][:cut]), draw, arrival + remaining,
                                 w["actions"][cut], arrival, bound, evidence, key, actions,
-                                best.draw, best.cut, family or "", "gain_junction",
-                                segment_timings={"source_parent": parent, "source_saved": saved,
+                                ref_draw, ref_cut, family or "", "gain_junction",
+                                segment_timings={"source_rival": parent, "source_saved": saved,
+                                                 "terminal_only": bool(terminal),
                                                  "source_cut": cut, "source_round": won_round,
                                                  "parent_arrival": arrival, "parent_remaining": cost-arrival,
-                                                 "reference_arrival": best.arrival,
-                                                 "reference_remaining": best.remaining})
+                                                 "reference_arrival": ref_arrival,
+                                                 "reference_remaining": remaining})
 
     def targets(self, round_id, limit, incumbent) -> list[SystemTarget]:
         """Give early physical choices and productive replay their own cohort budgets."""
@@ -560,7 +532,8 @@ class SystemExperience:
                               for decision, contention in self._early_decisions(draw, path, j))
         focus = self.con.execute(
             "select family, draw_id, J, actions_json, cut_json, gain, record, following, round_id "
-            "from system_focus where round_id<? and round_id>=?", (round_id, round_id - 8))
+            "from system_focus f where round_id<? and round_id>=? and exists (select 1 "
+            "from system_coordination_junction c where c.draw_id=f.draw_id and c.state_key=f.state_key)", (round_id, round_id - 8))
         for family, draw, j, actions, cut, gain, record, following, won_round in focus:
             kind = "after_win" if following else "winning_state"
             priority = (0.12 + 2 * gain + 0.15 * record) * (0.85 if following else 1.0)
@@ -581,8 +554,6 @@ class SystemExperience:
                 f"where round_id<? and state_key in ({marks}) group by state_key", (round_id, *batch)))
         witnesses = self._witnesses(keys)
         target_attempts = self._attempt_history(keys, round_id)
-        patterns = {pattern for _, _, _, _, d, _, _, _, _ in candidates for pattern in d.rivals.values()}
-        prior = self._support(patterns | {_reversed_pattern(p) for p in patterns}, round_id)
         ranked = []
         stopped_focus = 0
         for family, draw, j, path, d, kind, priority, contention, won_round in candidates:
@@ -595,17 +566,13 @@ class SystemExperience:
                     stopped_focus += 1
                     continue
                 priority *= 0.65 ** missed
-            rivals = {a: _reversed_pattern(pattern) for a, pattern in d.rivals.items()}
+            rivals = d.rivals
             observed = history[d.state]
-            support = {}
-            for a, pattern in rivals.items():
-                transferable = self._transfer(prior, pattern, _reversed_pattern(pattern), d.state)
-                support[a] = sum(transferable) / (len(transferable) + 3)
             remaining, reference_draw, reference_cut = min(
                 [(j - d.clock, draw, d.cut), *witnesses[d.state].values()])
             reference = d.clock + remaining
             action_counts = {a: observed.get(a, (None, None, 0))[2] for a in rivals}
-            actions = sorted(rivals, key=lambda a: (action_counts[a] != 0, -support[a], action_counts[a], a))
+            actions = sorted(rivals, key=lambda a: (action_counts[a], a))
             if len(actions) < 2:
                 legal_recorded = set(witnesses[d.state]) - {d.action, *actions}
                 actions.extend(sorted(legal_recorded)[:1])
@@ -618,7 +585,7 @@ class SystemExperience:
             scale = max(1.0, float(incumbent if incumbent is not None else j))
             potential = max(0.0, scale - d.bound) / scale
             novelty = sum(n == 0 for n in action_counts.values())
-            score = (potential + 0.4 * max(support.values(), default=0.0) - 0.18 * d.cut / len(path)
+            score = (potential - 0.18 * d.cut / len(path)
                      - 0.035 * min(8, sum(action_counts.values())) - 0.035 * min(8, len(attempts))
                      - 0.32 * max(0.0, reference - scale) / scale + priority)
             losses, gap = loss_support.get(d.state, (0, 0.0))
@@ -717,15 +684,6 @@ class SystemExperience:
             target.replay_kind in {"winning_state", "after_win"} for target in picked)
         return picked
 
-    @staticmethod
-    def _transfer(prior, pattern, reverse, state_key):
-        outcomes = defaultdict(list)
-        for oriented, sign in ((pattern, 1), (reverse, -1)):
-            for key, gain in prior[oriented].items():
-                if key != state_key:
-                    outcomes[key].append(sign * gain)
-        return [sum(gains) / len(gains) for gains in outcomes.values()]
-
     def context(self, round_id, state=None, recent=()) -> str:
         if state is None:
             return ""
@@ -758,45 +716,7 @@ class SystemExperience:
             return (f"Same timed state, best verified completion by first firing: {completions}."
                     + self._replay_window(draw, start))
 
-        # A repair is matched by the actual named operations, phase, readiness,
-        # shared capacity and queue sizes. Both orientations refer to the same choice.
-        cut = max(0, self.net.phi(marking) - self.initial_level)
-        patterns = {}
-        for t in legal:
-            for other, pattern in self._rivals(t, marking, clocks, legal, cut).items():
-                if t < other:
-                    patterns[t, other] = pattern
-        reverse = {pair: _reversed_pattern(pattern) for pair, pattern in patterns.items()}
-        prior = self._support(set(patterns.values()) | set(reverse.values()), round_id)
-        examples = []
-        for (t, other), pattern in patterns.items():
-            outcomes = self._transfer(prior, pattern, reverse[t, other], state_key)
-            count = len(outcomes)
-            if count >= 2:
-                gain = sum(outcomes) / count
-                examples.append((abs(gain) * count / (count + 3), t, other, count, gain))
-        eligible = set(patterns.values()) | set(reverse.values())
-        candidates = [(key == state_key, 1, gap, detail) for key, pattern, _, _, gap, detail
-                      in recent if key == state_key or pattern in eligible]
-        for batch in _batches(eligible):
-            marks = ",".join("?" for _ in batch)
-            candidates.extend(self.con.execute(
-                f"select state_key=?,0,gap,detail from system_lesson where round_id<? "
-                f"and (state_key=? or pattern in ({marks})) order by 1 desc,gap desc limit 2",
-                (state_key, round_id, state_key, *batch)))
-        if not eligible:
-            candidates.extend(self.con.execute(
-                "select 1,0,gap,detail from system_lesson where state_key=? and round_id<? "
-                "order by gap desc limit 2", (state_key, round_id)))
-        if candidates:
-            same, immediate, _, detail = max(candidates)
-            scope = "same timed state" if same else "similar resource choice"
-            source = "this round" if immediate else "previous round"
-            return f"Compared executions ({scope}, {source}): {detail}"
-        if examples:
-            _, t, other, count, gain = max(examples)
-            return (f"T{t} versus T{other} in {count} other comparable timed states: "
-                    f"observed mean remaining-time gain {gain:+.1%} for T{t}.")
+        # Generalized advice needs live role bindings. It is inserted by the dispatch prompt.
         return ""
 
     def observe(self, round_id, rows, incumbent) -> dict:
@@ -845,8 +765,6 @@ class SystemExperience:
                     if not math.isfinite(reference):
                         reference = None
                 schedule.group = info.get("branch_group")
-                schedule.branch_length = max(1, int(info.get("branch_length") or 1))
-                schedule.local_gain = reference - j if reference is not None else 0.0
                 schedule.global_gain = global_gain or 0.0
                 completed.append(schedule)
             local = reference - j if exact and reference is not None else None
@@ -855,36 +773,19 @@ class SystemExperience:
                 (draw, round_id, parent, len(prefix), state_key, j, reference, local,
                  global_gain, int(exact), opening))
 
-        history = self._history(d.state for s in completed for d in s.decisions if d.cut >= s.start)
-        observed = defaultdict(dict)
-        cohorts = defaultdict(lambda: defaultdict(dict))
-        cohort_sizes = defaultdict(int)
-        endpoints = {}
-        for schedule in completed:
-            endpoint = schedule.outcome_at_branch_end()
-            if schedule.group:
-                cohort_sizes[schedule.group] += 1
-                endpoints[schedule.draw] = schedule.group, endpoint
-            for d in schedule.decisions:
-                if d.cut < schedule.start:
-                    continue
-                result = schedule.j - d.clock, schedule.draw
-                banks = [observed[d.state]]
-                if schedule.group and d.cut < schedule.start + schedule.branch_length:
-                    banks.append(cohorts[schedule.group, d.state][endpoint])
-                for bank in banks:
-                    if d.action not in bank or result < bank[d.action]:
-                        bank[d.action] = result
-
+        groups = {s.draw:s.group for s in completed}
         comparisons = 0
         paired_comparisons = 0
         for schedule in completed:
             self._store_visits(schedule)
             self.segments.record(schedule.draw, round_id, schedule.j, schedule.visits)
             self._store_opening(schedule, round_id)
-            phases = {}
-            paired_win = None
-            endpoint = schedule.outcome_at_branch_end()
+            self._remember_gain(round_id, schedule)
+            localized = {}
+            for cut,source,credit,raw in self.con.execute(
+                    "select cut,rival,credit,facts from system_coordination where round_id=? "
+                    "and draw_id=? and credit>0 order by cut,credit desc,rival", (round_id,schedule.draw)):
+                localized.setdefault(cut,(source,credit,json.loads(raw)))
             for decision in schedule.decisions:
                 if decision.cut < schedule.start:
                     continue
@@ -897,38 +798,18 @@ class SystemExperience:
                     "draw_id=case when excluded.remaining<remaining then excluded.draw_id "
                     "else draw_id end", (state, action, remaining, schedule.draw))
 
-                cohort = (cohorts.get((schedule.group, state), {})
-                          if decision.cut < schedule.start + schedule.branch_length else {})
-                alternatives = [(bank[other][0], bank[other][1], other)
-                                for end, bank in cohort.items() if end != endpoint
-                                for other in decision.rivals if other in bank]
-                controlled = bool(alternatives)
-                if not controlled:
-                    alternatives = [(bank[other][0], bank[other][1], other)
-                                    for other in decision.rivals
-                                    for bank in (history[state], observed[state]) if other in bank
-                                    and (not schedule.group or not cohort
-                                         or endpoints.get(bank[other][1]) != (schedule.group, endpoint))]
-                if not alternatives:
+                if decision.cut not in localized:
                     continue
-                reference, source, alternate = min(alternatives)
-                gain = reference - remaining
-                relative = gain / max(1.0, abs(reference), abs(remaining))
-                if controlled and relative > _EPS:
-                    if paired_win is None or relative > paired_win[0]:
-                        paired_win = relative, decision
-                phase = min(3, 4 * decision.cut // len(schedule.actions))
-                rank = controlled, abs(relative), -decision.cut
-                if phase not in phases or rank > phases[phase][0]:
-                    phases[phase] = (rank, (schedule.draw, decision.cut, round_id, state,
-                                            decision.rivals[alternate], action, alternate, source,
-                                            gain, relative, int(controlled)))
-            for _, outcome in phases.values():
-                self.con.execute("insert into system_evidence values (?,?,?,?,?,?,?,?,?,?,?)", outcome)
+                source, gain, facts = localized[decision.cut]
+                alternate = facts["other"]["action"]
+                if alternate not in decision.rivals:
+                    continue
+                paired = int(bool(schedule.group and groups.get(source)==schedule.group))
+                self.con.execute("insert into system_evidence values (?,?,?,?,?,?,?,?,?,?,?)",
+                                 (schedule.draw,decision.cut,round_id,state,decision.rivals[alternate],
+                                  action,alternate,source,gain,gain/max(1.,facts["history"]),paired))
                 comparisons += 1
-                paired_comparisons += outcome[-1]
-            if paired_win is not None or cohort_sizes[schedule.group] <= 1:
-                self._remember_gain(round_id, schedule, paired_win)
+                paired_comparisons += paired
 
         self._limit_archive()
         self.con.execute(
@@ -966,36 +847,21 @@ class SystemExperience:
             (schedule.opening, schedule.draw, round_id, schedule.j, schedule.bound,
              _encode(schedule.actions), _encode(cuts), schedule.family))
 
-    def _remember_gain(self, round_id, schedule, paired_win):
-        if not schedule.start or max(schedule.local_gain, schedule.global_gain) <= _EPS:
-            return
-        if paired_win is not None:
-            _, decision = paired_win
-        else:
-            decision = next((d for d in schedule.decisions if d.cut == schedule.start), None)
-            if decision is None:
-                return
-        # The sibling comparison locates the decision. Its slower arm should not
-        # inflate how much replay budget this historical improvement deserves.
-        _, _, remaining, _ = schedule.visits[schedule.start]
-        relative_gain = max(0.0, schedule.local_gain) / max(1.0, remaining + schedule.local_gain)
-
-        end = max(decision.cut + 1, schedule.start + schedule.branch_length)
-        following = next((d for d in schedule.decisions if end <= d.cut <= end + 4), None)
-        record = int(schedule.global_gain > _EPS)
-        for d, after in ((decision, 0), (following, 1)):
-            if d is None:
+    def _remember_gain(self, round_id, schedule):
+        # A whole-schedule win alone does not locate a useful decision.
+        rows = self.con.execute("select cut, max(lead) from system_coordination_junction "
+                                "where round_id=? and draw_id=? group by cut order by cut",
+                                (round_id,schedule.draw))
+        decisions = {d.cut:d for d in schedule.decisions}
+        for cut, lead in rows:
+            d = decisions.get(cut)
+            if d is None or not cut:
                 continue
-            self.con.execute(
-                "insert into system_focus values (?,?,?,?,?,?,?,?,?,?) "
-                "on conflict(state_key) do update set draw_id=excluded.draw_id, "
-                "round_id=excluded.round_id,family=excluded.family,J=excluded.J, "
-                "actions_json=excluded.actions_json,cut_json=excluded.cut_json,gain=excluded.gain, "
-                "record=excluded.record,following=excluded.following "
-                "where excluded.J<system_focus.J or "
-                "(excluded.round_id-system_focus.round_id>8 and excluded.record>=system_focus.record)",
-                (d.state, schedule.draw, round_id, schedule.family, schedule.j,
-                 _encode(schedule.actions), _encode(d.values()), relative_gain, record, after))
+            gain = lead / max(1.,schedule.j-d.clock+lead)
+            self.con.execute("insert or replace into system_focus values (?,?,?,?,?,?,?,?,?,?)",
+                             (d.state,schedule.draw,round_id,schedule.family,schedule.j,
+                              _encode(schedule.actions),_encode(d.values()),gain,
+                              int(schedule.global_gain>_EPS),0))
 
     def _limit_archive(self):
         rows = self.con.execute(

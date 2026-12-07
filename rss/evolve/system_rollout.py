@@ -12,7 +12,7 @@ import numpy as np
 
 from rss.core.full_schedule import State, remaining_bound
 from rss.evolve.decision_feedback import wave_lessons
-from rss.evolve.plan_experience import (matching_rule, past_rules, planning_examples,
+from rss.evolve.plan_experience import (_evidence, describe, matching_rule, past_rules, planning_examples,
                                         proposal_instruction, record_trial, validate)
 from rss.evolve.briefing import system_status_block, system_status_topology
 from rss.intention.dispatch_experience import dispatch_state_key
@@ -107,6 +107,7 @@ class _Episode:
     plan: str = ""
     example: dict | None = None
     rules: list = field(default_factory=list)
+    rule_evidence: dict = field(default_factory=dict)
     prompt_rule: dict | None = None
     wave: int = 1
 
@@ -238,22 +239,26 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     elif not planning and branch is None and episode.rules:
         # Siblings share the first prompt despite their different first-action masks.
         key = dispatch_state_key(state.marking, state.residual)
-        witnesses = runner._system._witnesses((key,))[key]
-        rule = matching_rule(episode.rules, key, M, offered, legal, witnesses)
+        rule = matching_rule(episode.rules, key, runner._system, M, R, offered, episode.rule_evidence)
         if rule:
             episode.prompt_rule = dict(rule, live_state=key)
-            instruction = (f"Observed scheduling option: P{rule['place']} has {rule['free']} free, "
-                           f"both choices are legal with matching readiness. Try "
-                           f"{choice_label(rule['first'])}=T{rule['first']} before "
-                           f"{choice_label(rule['other'])}=T{rule['other']}; the source continuation "
-                           f"finished {rule['gap']:g} earlier. You may choose otherwise.\n" + tail)
+            scope = ("Only the complete coordination episode rejoined at finish." if rule["terminal"]
+                     else f"Source lead at the intermediate rejoin {rule['lead']:+g}.")
+            abort = ("Abandon if the ready waiter cannot start on the released capacity." if
+                     rule["guard"] == "READY_WAITER" else "Abandon if the other work ends before overlap.")
+            if rule["abort"] == "READY_START_LOST":
+                abort = "Abandon if another ready start loses capacity."
+            failure = f" Contrary observation: {rule['failure']}" if rule["failure"] else ""
+            condition = f"Matched condition {rule['condition']}. " if rule["condition"] else ""
+            instruction = (condition + f"Observed option {choice_label(rule['first'])}: {describe(rule)}. "
+                           f"Source local effect {rule['measured']:+g}. {scope} {abort}{failure}\n" + tail)
     # Lowest priority first. Apply the same budget to planning and action generation.
     background = "\n".join(part for part in (feedback, f"Recent firings: {prior}" if prior else "",
                                            f"Previous plan: {episode.plan}" if episode.plan and not episode.example
                                            else "") if part)
     optional = [background,
                 "# Transition labels\n" + links,
-                "# Historical comparison\n" + comparison if comparison and
+                "# Historical comparison\n" + comparison if comparison and not episode.prompt_rule and
                 not (planning and episode.example) else ""]
     optional = [part for part in optional if part]
     model_cap = getattr(getattr(runner.policy, "cfg", None), "max_prompt_tokens", None)
@@ -503,6 +508,7 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
 
     prompts = []
     cards = planning_examples(runner.store.con, r)
+    evidence = _evidence(runner.store.con, r)
     historical_rules = past_rules(runner.store.con, r)
     for ep in leaders:
         if ep.target is None and cards:
@@ -526,6 +532,7 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
     by_slot = {ep.slot: " ".join(plan.split())[:480] for ep, plan in zip(leaders, plans)}
     for ep in episodes:
         ep.plan = by_slot[ep.branch.prompt_slot if ep.branch else ep.slot]
+        ep.rule_evidence = evidence
         ep.rules = historical_rules
         if ep.example:
             _, own = validate(ep.plan, ep.example, f"r{r:02d}-{SYSTEM_LANE}-{ep.slot}")

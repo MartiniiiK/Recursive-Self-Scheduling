@@ -436,8 +436,8 @@ def token_weights(row: PlanRow):
 def system_pg_weights(rows):
     """Return one proposal-normalized task weight per token for system rows.
 
-    Split a proposal's task weight evenly between whole continuation and focused
-    decision credit when there is a measured sibling comparison. The latter applies
+    Keep the proposal's whole-continuation weight and add a bounded interval
+    bonus when two verified continuations rejoin. The latter applies
     only to the newly sampled decision tokens. No second row or KL term is added.
     """
     whole, decision = {}, {}
@@ -463,7 +463,7 @@ def system_pg_weights(rows):
         unit = row.unit or row.draw_id
         focus_size = decision_sizes[unit]
         mix = 0.5 if focus_size else 0.0
-        weights[i] = (1.0 - mix) * row.advantage * base / max(1.0, whole_sizes[unit])
+        weights[i] = row.advantage * base / max(1.0, whole_sizes[unit])
         if i in decision and focus_size:
             weights[i] += mix * float(row.decision_advantage) * decision[i] / focus_size
     return weights

@@ -110,7 +110,7 @@ bash tools/run_huang1111.sh
 The launcher uses the simulator and model locations from the previous 4090 run.
 Set `RSS_PN_ROOT` and `RSS_MODEL` to override them. It runs 48 rounds of 16 slots
 with seed 1, updates every round and saves the terminal log, database, final
-adapter and reports under `runs/huang1111_resource_s1`. Supply a fresh output directory
+adapter and reports under `runs/huang1111_coordination_s1`. Supply a fresh output directory
 as the first argument for another run.
 
 Each checkpoint contains the committed database and the training state for that
@@ -118,33 +118,43 @@ round. Resume in a new output directory. The checkpoint supplies the model and
 search configuration, and `--rounds` sets the final round number.
 
 ```bash
-python -m rss --resume-from runs/huang1111_resource_s1/checkpoints/round-0008 \
-    --rounds 48 --save-final-adapter --out runs/huang1111_resource_s1_continued
+python -m rss --resume-from runs/huang1111_coordination_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang1111_coordination_s1_continued
 ```
 
 For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
 `report.md`, and `best_trace.json` when the run produced a verified schedule.
 Keep `final_adapter.pt` to reuse the learned policy.
 
-The existing fresh-start planning call sees a fast and a slow completion from
-the same timed state. It can choose an observed free capacity and propose
-`IF Pn=k THEN Ta BEFORE Tb | reason`, or pass. A proposal qualifies only if
-the capacity was observed and the two first firings match the faster and slower
-arms in that order. At ordinary dispatch points both choices must be offered,
-the capacity and both readiness flags must match, and any available exact
-comparison at the live state must favor the same order. The prompt carries
-one checked decision. It is advisory. Siblings retain a common first prompt
-and executed firing tokens retain the original LoRA objective.
+The existing planning call can induce a resource policy from two verified
+continuations with the same marking and residual clocks. RSS aligns them at
+successive shared states and measures both elapsed times from the divergence.
+A permutation that rejoins at equal elapsed time earns zero local credit.
+A terminal-only rejoin supports a statement about the complete interval.
+Differences in the transition multiset are logged as route changes.
 
-On productive recall turns, replay can restore the precise prefix where a
-verified child improved the parent's remaining schedule. It keeps the source
-draw, cut and measured saving, but scores the next continuation against the
-best verified remaining time at the same state. It uses the existing replay
-allocation. For analysis join `system_resource_contrast` to
-`system_resource_proposal` on the source round and state, then join
-`system_resource_use.author` to the proposing draw. Uses record the live
-state, executed choice and verified remaining time. Replay lineage and the
-source saving are in `draw.anchor_json.system.segment_timings`.
+The planner specifies a trigger, an optional observed resource condition, an
+intended effect and an abort condition. The current vocabulary covers releasing
+capacity for a ready waiter and starting processing during an active operation.
+Dispatch resolves roles against its legal menu and checks the guard again.
+A prompt can include one measured option and a matching failure from prior
+rounds. Evidence from distinct later states and rounds can raise its priority.
+The planner may pass and the dispatch policy may select any offered action.
+
+Replay uses its productive recall allocation for the first observed resource
+opportunity whose advantage survives to a shared endpoint and completion.
+Local policy credit requires an intermediate rejoin on the same route with a
+measured resource effect against the historical best at the divergence.
+The smaller of the endpoint lead and remaining-time improvement bounds this
+bonus. Only newly sampled, non-forced tokens in the interval receive it.
+Whole-schedule credit still applies to the sampled continuation.
+
+The `system_coordination` table stores both witnesses, cut and rejoin clocks,
+work, overlap, route flag, final gap and local credit bound. Join
+`system_coordination_junction` to the replay draw's anchor to identify the
+source of a recalled cut. Link `system_resource_contrast`,
+`system_resource_proposal` and `system_resource_use` to trace a policy from
+its source through execution. Actual credited token counts are in the update log.
 The per-round report includes fresh-start best and median makespan.
 The `draw` table retains the inherited prefix, reference witness, sampled
 branch, segment prompts and masks, and final action sequence and makespan.

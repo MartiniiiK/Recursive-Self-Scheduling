@@ -131,11 +131,9 @@ class ScriptedPolicy(nn.Module):
         """A valid round-level judgement, citing whichever material it was shown."""
         out = []
         for prompt in prompts:
-            if "IF Pn=k THEN Ta BEFORE Tb" in str(prompt):
-                capacity = re.search(r"Free capacity: (P\d+=\d+)", str(prompt))
-                arms = re.findall(r"(?:fast|slow): (T\d+)", str(prompt))
-                out.append(f"IF {capacity[1]} THEN {arms[0]} BEFORE {arms[1]} | Verified order."
-                           if capacity and len(arms) == 2 else "PASS")
+            if "Write a reusable policy" in str(prompt):
+                role = re.search(r"Role (\w+), target (\w+), default abort (\w+)",str(prompt))
+                out.append(f"WHEN {role[1]} AIM {role[2]} ABORT {role[3]}" if role else "PASS")
                 continue
             mids = sorted(set(re.findall(r"(m\d+)\) route", str(prompt))))
             out.append(f"EVIDENCE: {mids[0] if mids else 'none'}\nOBSERVE: none\n"

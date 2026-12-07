@@ -4591,7 +4591,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                            else m.get("token_mask")),
                             "update_key": key}
                            for m in members if m.get("label_ids"))
-        focus_stats = (add_system_decision_credit(system_rows)
+        focus_stats = (add_system_decision_credit(system_rows, self.store.con)
                        if system_rows and self.cfg.update_mode == "pg" else {})
         samples.extend(dispatch_choices.values())
         # An anchored group with no improvement has zero task advantage.

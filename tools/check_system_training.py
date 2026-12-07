@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss  # noqa: E402,F401  (must precede torch)
 from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights  # noqa: E402
 from rss.evolve.sampling import Store  # noqa: E402
-from rss.evolve.plan_experience import matching_rule, validate  # noqa: E402
+from rss.evolve.plan_experience import initialize, validate  # noqa: E402
 from rss.evolve.system_training import (SYSTEM_TOKENS, add_system_decision_credit,  # noqa: E402
                                         system_samples)
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
@@ -46,20 +46,16 @@ def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
 
 
 def main():
-    card = {"state": "s", "facts": {"free": {"1": 2},
-            "fast": {"action": 3, "remaining": 9, "wait": 0},
-            "slow": {"action": 4, "remaining": 12, "wait": 5}}}
-    verdict, rule = validate("IF P1=2 THEN T3 BEFORE T4 | Keep the machine busy.", card, "author")
-    assert verdict == "supported"
-    assert validate("IF P1=2 THEN T4 BEFORE T3 | Reverse.", card, "x")[1] is None
-    assert validate("IF P1=1 THEN T3 BEFORE T4 | Wrong capacity.", card, "x")[1] is None
-    assert validate("PASS", card, "x")[0] == "pass"
-    waits = {3: 0, 4: 5}
-    assert matching_rule([rule], "other", [0, 2], (3, 4), waits, {}) == rule
-    assert matching_rule([rule], "s", [0, 1], (3, 4), waits, {}) is None
-    assert matching_rule([rule], "s", [0, 2], (4,), waits, {}) is None
-    assert matching_rule([rule], "s", [0, 2], (3, 4), {3: 5, 4: 5}, {}) is None
-    assert matching_rule([rule], "s", [0, 2], (3, 4), waits, {3: (12,), 4: (9,)}) is None
+    binding = dict(guard="READY_WAITER", effect=3., lost_ready_start=False, conditions=["WORK_IN_PROGRESS"])
+    card = dict(source=1,state="s",facts=dict(effects=[binding],route=False,lead=2.,terminal=False))
+    clause = "WHEN READY_WAITER AIM ENABLE_START ABORT READY_START_LOST"
+    assert validate(clause,card,"agent")[0] == "supported"
+    assert validate(clause.replace(" AIM"," AND WORK_IN_PROGRESS AIM"),card,"agent")[0]=="supported"
+    assert validate(clause.replace(" AIM"," AND LAST_REQUIRED_SLOT AIM"),card,"agent")[1] is None
+    binding["lost_ready_start"] = True
+    assert validate(clause,card,"agent")[1] is None
+    assert validate(clause.replace("ENABLE_START","START_IN_PARALLEL"),card,"agent")[1] is None
+    assert validate("PASS",card,"agent")[0] == "pass"
     policy = ScriptedPolicy()
     runner = SimpleNamespace(policy=policy, net=SimpleNamespace(n_t=4, start=[0]),
                              labels=policy.schedule_labels(5),
@@ -120,76 +116,26 @@ def main():
                 branch_actions=draw["actual"][1:4], reference_draw="self-parent", reference_cut=1)
         rival["anchor"]["system"]["segments"][0]["branch_blocks"] = [
             {"prefix": [2], "actions": [3]}]
-        equal_endpoint = [row for d in (c, rival) for row in system_samples(runner, d, policy.version)]
-        assert add_system_decision_credit(equal_endpoint)["decision_credit"]["paired_states"] == 0
-
-        rival["witness"]["g"][3] = 5
-        anchored, alternative = [system_samples(runner, d, policy.version, masks) for d in (c, rival)]
-        assert alternative[0]["allowed"]([]) == [0, 1, 2, 3]
-        assert alternative[0]["allowed"]([2]) == [0, 1, 2]
-        assert alternative[0]["allowed"]([0]) == [0, 1, 2, 3]
+        initialize(db)
+        anchored, alternative = [system_samples(runner,d,policy.version) for d in (c,rival)]
+        assert alternative[0]["allowed"]([2]) == [0,1,2]
         phase = anchored + alternative
-        credit = add_system_decision_credit(phase)["decision_credit"]
-        assert credit["paired_states"] == 1 and credit["credited_proposals"] == 2
-        assert credit["credited_tokens"] == 4
-        assert phase[0]["decision_mask"] == [0.0, 1.0, 1.0]
-        assert phase[0]["decision_advantage"] == 20.0 / 89.0
-        assert phase[2]["decision_advantage"] == -18.0 / 89.0
-        winning_credit = next(row for row in credit["comparisons"] if row["draw"] == c["draw_id"])
-        assert winning_credit["sibling_gap"] == 38.0 and winning_credit["historical_delta"] == 20.0
-        paired = build_plan_block(phase, 100.0, group_key=lambda s: s["update_key"], variant="v2")
+        assert add_system_decision_credit(phase,db)["decision_credit"]["credited_tokens"] == 0
+        facts = dict(arm=dict(cut=2,stop=4),other=dict(draw="prior"),state="s",join_state="j",
+                     history=89.,lead=7.,finish=20.)
+        db.execute("insert into system_coordination values (2,'changed',2,'prior',2,'s',7,20,7,?)",
+                   (json.dumps(facts),))
+        credit = add_system_decision_credit(phase,db)["decision_credit"]
+        assert credit["credited_proposals"] == 1 and credit["credited_tokens"] == 2
+        assert phase[0]["decision_mask"] == [0.,1.,1.]
+        assert phase[0]["decision_advantage"] == 7./89.
+        assert all("decision_advantage" not in p for p in phase[1:])
+        paired = build_plan_block(phase,100.,group_key=lambda s:s["update_key"],variant="v2")
         weights = system_pg_weights(paired.rows)
-        assert weights[0][0] == 0.0 and weights[2][0] == 0.0
-        expected = 0.5 * (paired.rows[0].advantage + phase[0]["decision_advantage"])
-        assert abs(weights[0].sum() + weights[1].sum() - expected) < 1e-12
-        assert weights[0][1] > weights[1][0] > 0
-        stats = plan_block_step(policy, paired, {}, 4, kl_coef=0, update_mode="pg")
-        assert stats["updated"] and stats["units"] == 2, stats
-
-        slow = deepcopy(rival)
-        slow["J"] = 10_000.0
-        test_rows = [row for d in (c, slow) for row in system_samples(runner, d, policy.version)]
-        slow_credit = add_system_decision_credit(test_rows)["decision_credit"]["comparisons"]
-        winner = next(row for row in slow_credit if row["draw"] == c["draw_id"])
-        loser = next(row for row in slow_credit if row["draw"] == slow["draw_id"])
-        assert winner["sibling_gap"] == 9930.0 and winner["historical_delta"] == 20.0
-        assert winner["advantage"] == winning_credit["advantage"]
-        assert loser["advantage"] == -winner["advantage"]
-
-        mediocre = fixture(runner, "slower-than-history", [0, 2, 3, 2, 1], 100.0,
-                           parent_id="self-parent", reference=90.0)
-        mediocre["anchor"]["system"].update(
-            branch_group="same-exact-decision", branch_length=3,
-            branch_actions=mediocre["actual"][1:4], reference_draw="self-parent", reference_cut=1)
-        # This branch shares the winner's timed endpoint and beats its only distinct rival
-        # 100 to 108. It has not beaten the historical completion at 90.
-        test_rows = [row for d in (c, rival, mediocre)
-                     for row in system_samples(runner, d, policy.version)]
-        credit = add_system_decision_credit(test_rows)["decision_credit"]
-        assert credit["paired_states"] == 1 and credit["credited_proposals"] == 2
-        assert all("decision_advantage" not in row for row in test_rows if row["unit"] == mediocre["draw_id"])
-
-        inherited = fixture(runner, "sampled-parent-window", [0, 2, 1, 3, 2], 108.0,
-                            parent_id="self-parent", reference=90.0)
-        inherited["anchor"]["system"].update(
-            branch_group="same-exact-decision", branch_length=3,
-            branch_actions=inherited["actual"][1:4], reference_draw="self-parent", reference_cut=1)
-        inherited["witness"]["g"][3] = 5
-        comparator = system_samples(runner, inherited, policy.version, masks)
-        assert len(comparator) == 1 and comparator[0]["draw_id"].endswith("#system-1")
-        test_rows = system_samples(runner, c, policy.version, masks) + comparator
-        only_winner = add_system_decision_credit(test_rows)["decision_credit"]
-        assert only_winner["paired_states"] == 1 and only_winner["credited_proposals"] == 1
-        assert "decision_advantage" not in comparator[0]
-
-        forced = deepcopy(rival)
-        forced["anchor"]["system"]["segments"][0]["branch_blocks"][0]["actions"] = [1, 2, 3]
-        forced_rows = system_samples(runner, forced, policy.version, masks)
-        assert forced_rows[0]["allowed"]([2]) == [0]
-        test_rows = system_samples(runner, c, policy.version, masks) + forced_rows
-        assert add_system_decision_credit(test_rows)["decision_credit"]["credited_tokens"] == 3
-        assert forced_rows[0]["decision_mask"] == [0.0, 0.0, 1.0]
-
+        expected = paired.rows[0].advantage + 0.5*phase[0]["decision_advantage"]
+        assert abs(weights[0].sum()+weights[1].sum()-expected)<1e-12
+        stats = plan_block_step(policy,paired,{},4,kl_coef=0,update_mode="pg")
+        assert stats["updated"] and stats["units"]==2
         invalid_reference = deepcopy(rival)
         invalid_reference["parent_J"] = 91.0
         assert system_samples(runner, invalid_reference, policy.version) == []
