@@ -17,6 +17,7 @@ sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_ga
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_4444_revisit_b3383d9` | 27,711,144 B | `7736b5941c097ac4d8e4445b45ba3ae084764032049152cd483a416354691552` |
 | `huang_4444_decision_waves_edf1830` | 20,628,505 B | `ecbb499cad86a702cd6ad6334d3dadc09d43951cf717f65de7c32b4d42593577` |
 | `huang_4444_evolve_branches_4e0ce3b` | 13,337,669 B | `7f2e3cb236d795dee877aa304e86f268bb9bd4254aaf11773a13ac455af5e074` |
 | `huang_4444_evolve_43484c9` | 9,148,686 B | `c529f26fc896b73054f2c6bf1392bef9846e5d006e924ecd339eca6439f4ff35` |
@@ -33,6 +34,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_4444_revisit_b3383d9` | [`b3383d9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/b3383d9) | `Revisit failed continuations with their original timed-state reference` | `evolve` + failure revisits | every round |
 | `huang_4444_decision_waves_edf1830` | [`edf1830`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/edf18301c5e72b27e562237c050f6916cce7974d) | `Use timed decision feedback between waves of self-generated schedules` | `evolve` + two waves | every round |
 | `huang_4444_evolve_branches_4e0ce3b` | [`4e0ce3b`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/4e0ce3b) | `Replay verified resource states to evolve paired scheduling decisions` | `evolve` + same-state branch replay | every round |
 | `huang_4444_evolve_43484c9` | [`43484c9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/43484c9) | `Evolve diverse self-generated schedules from timed resource feedback` | `evolve` (state-segment channel, no adapter) | every round |
@@ -43,40 +45,41 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 | `aepo_4444_abc` | [`a508d48`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a508d48) | A/B/C, all anchored slots on sampled parents | `legacy` | every round |
 | `aepo_4444_mix` | [`2ca8b84`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/2ca8b84) | A/B/C + `--parent-record-frac` | `legacy` | every round |
 
-`edf1830` descends from `4e0ce3b`, which descends from `43484c9`; `43484c9` from
-`d92929a`; and `d92929a`/`ab4545f` from `2ca8b84`. All the runs share the same instance,
-seed (1), 48 rounds x 16 slots and 768 proposals. They differ in the code, the starting
-point and the update rule:
+`b3383d9` descends from `edf1830`, which descends from `4e0ce3b`; `4e0ce3b` from
+`43484c9`; `43484c9` from `d92929a`; and `d92929a`/`ab4545f` from `2ca8b84`. All the runs
+share the same instance, seed (1), 48 rounds x 16 slots and 768 proposals. They differ in
+the code, the starting point and the update rule:
 
-- `edf1830`, `4e0ce3b` and `43484c9` (evolve) start from **base Qwen with a fresh
-  zero-initialised LoRA** and an empty experience archive;
+- `b3383d9`, `edf1830`, `4e0ce3b` and `43484c9` (evolve) start from **base Qwen with a
+  fresh zero-initialised LoRA** and an empty experience archive;
 - `ab4545f` starts from the SFT adapter `huang_base_4444.pt` (lora=252,
   `e12ff60a7536206050e5e441`).
 
-### The six newest runs side by side
+### The seven newest runs side by side
 
-| | `edf1830` waves | `4e0ce3b` branches | `43484c9` evolve | `d92929a` dispatch | `ab4545f` online | `ab4545f` frozen |
-|---|---:|---:|---:|---:|---:|---:|
-| final makespan | 1745 | 1726 | **1627** | 2512 | 2435 | 2725 |
-| offline observed best (never read online) | 1620 | 1706 | 1620 | 2512 | 2236 | 2430 |
-| records | 18 | 19 | 16 | **26** | 23 | 18 |
-| records diverging within the first 8 firings | 4 / 18 | 0 / 19 | **8 / 16** | n/a | n/a | n/a |
-| round reached 2000 | **r10** | r30 | r21 | never | never | never |
-| exactly executed | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 |
-| update blocks run | 48 / 48 | 48 / 48 | 48 / 48 | 48 / 48 | 47 / 48 | 0 / 48 |
-| wall clock | 7228 s | 4323 s | 4553 s | 1418 s | 1700 s | 1269 s |
+| | `b3383d9` revisit | `edf1830` waves | `4e0ce3b` branches | `43484c9` evolve | `d92929a` dispatch | `ab4545f` online | `ab4545f` frozen |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| final makespan | 1695 | 1745 | 1726 | **1627** | 2512 | 2435 | 2725 |
+| offline observed best (never read online) | 1669 | 1620 | 1706 | 1620 | 2512 | 2236 | 2430 |
+| records | 17 | 18 | 19 | 16 | **26** | 23 | 18 |
+| rounds to 2200 / 2000 / 1800 | **4** / 17 / 28 | 8 / 12 / **20** | 13 / 28 / 44 | 14 / 19 / 22 | never | never | never |
+| exactly executed | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 | 768 / 768 |
+| update blocks run | 48 / 48 | 48 / 48 | 48 / 48 | 48 / 48 | 48 / 48 | 47 / 48 | 0 / 48 |
+| wall clock | 8132 s | 7228 s | 4323 s | 4553 s | 1418 s | 1700 s | 1269 s |
 
 Reading of that table:
 
-- **`edf1830` is the fastest configuration to 2000** (2031 at round 10, against round 21 for
-  `43484c9` and round 30 for `4e0ce3b`) and it finally moves the cuts early again — 4 of
-  18 records diverge within the first 8 firings, against 0 of 19 in `4e0ce3b`.
-- It then **stalls completely from round 20 to 48** (28 rounds, no record) and finishes at
-  1745: 118 worse than `43484c9` and 19 worse than `4e0ce3b`.
-- The decisive number is its own `offline_best = 1620`, first observed at round 31: the run
-  *generates* a schedule as good as the best RSS result ever committed, but never commits
-  it. The second half of this configuration is a selection/commitment problem, not a
-  generation problem.
+- **`b3383d9` is the best of the three post-`43484c9` commits** (1695 vs 1745 and 1726),
+  with the strongest first four rounds of any configuration (2102 at r4) and a record path
+  that keeps moving late (1890 at r18, 1781 and 1695 at r28).
+- It still does not beat `43484c9` (1627): it stalls from r4 to r15 and loses 322 by r20,
+  recovering only through two more records at r28.
+- Its own `offline_best` is 1669 against 1695 committed (a 26-unit commitment gap), versus
+  125 for `edf1830` — the commitment problem narrowed.
+- The failure table is the concrete new artefact: 304 rows, all completed, over 139 timed
+  states, `overrun` median 338 (max 1160). 243 of 304 diverge on the **first** firing after
+  the join point (`shared = 0`), and 303 within four firings; the four-step wait windows
+  differ by a median of 0, so the damage is in the resource choice, not in the waiting.
 - **`43484c9` remains the best RSS result (1627)**: 808 shorter than any RSS run before
   it, and still above LPT 1325, DQN 1195, PPO 1432, FIFO 1539 and LRPT 1586; it beats
   MCTS 1907, SRPT 2619 and SPT 4324.
