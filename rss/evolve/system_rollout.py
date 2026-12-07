@@ -12,6 +12,7 @@ import numpy as np
 
 from rss.core.full_schedule import State, remaining_bound
 from rss.evolve.decision_feedback import wave_lessons
+from rss.evolve.plan_experience import advance_handoff, planning_examples, read_judgement, record_trial
 from rss.evolve.briefing import system_status_block, system_status_topology
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.policy.llm import choice_label
@@ -103,6 +104,8 @@ class _Episode:
     failure: str = ""
     executed_suffix: list = field(default_factory=list)
     plan: str = ""
+    example: dict | None = None
+    handoff: dict | None = None
     wave: int = 1
 
 
@@ -226,14 +229,38 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                 "compatible work on other machines. " + tail)
     status = system_status_block(runner.net, state, legal, topology=status_topology)
     choices = "# Immediate effects of offered choices\n" + "\n".join(effects[t] for t in offered)
+    active_plan = False
     instruction = ("Give one short plan for the current queues, legal order and work to overlap."
                    if planning else tail)
+    if planning and episode.example:
+        card = episode.example
+        instruction = (
+            f"Your own executions: {card['text']} Different later choices also affect finish time.\n"
+            f"For this new schedule consider the first time T{card['trigger']} makes "
+            f"T{card['operation']} legal. Predict a useful delay until T{card['operation']} "
+            "starts while still enabled. Begin WITHIN n | or ATLEAST n | (n in clock units), "
+            "or PASS | for another plan. Give your condition, reason and follow-through in one sentence.")
+    elif episode.example and episode.plan:
+        _, limit = read_judgement(episode.plan)
+        if limit is not None:
+            active_plan = True
+            card = episode.example
+            progress = "Condition has not occurred."
+            if episode.handoff:
+                event = episode.handoff
+                progress = {"enabled": f"Still legal; {state.clock - event['clock']:g} time elapsed.",
+                            "started": f"Already started after {event.get('lag', 0):g}.",
+                            "displaced": "The operation lost eligibility before starting."}[event["outcome"]]
+            instruction = (f"Your plan when T{card['trigger']} first enables T{card['operation']}: "
+                           f"{episode.plan}\n{progress}\n" + tail)
     # Lowest priority first. Apply the same budget to planning and action generation.
     background = "\n".join(part for part in (feedback, f"Recent firings: {prior}" if prior else "",
-                                           f"Previous plan: {episode.plan}" if episode.plan else "") if part)
+                                           f"Previous plan: {episode.plan}" if episode.plan and not active_plan
+                                           else "") if part)
     optional = [background,
                 "# Transition labels\n" + links,
-                "# Historical comparison\n" + comparison if comparison else ""]
+                "# Historical comparison\n" + comparison if comparison and
+                not (planning and episode.example) else ""]
     optional = [part for part in optional if part]
     model_cap = getattr(getattr(runner.policy, "cfg", None), "max_prompt_tokens", None)
     prompt_budget = min(runner.cfg.token_budget, model_cap - 1) if model_cap else runner.cfg.token_budget
@@ -255,6 +282,13 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                                    f"active timers {timers or 'none'}.\n\n"
                                    f"# Immediate effects of offered choices\nLegal: {menu}. Offered: {now}.\n\n"
                                    + instruction)
+        if planning and episode.example and len(runner.policy.encode_schedule_prompt(messages)) > prompt_budget:
+            # No trial is attributed to an example the planner could not read.
+            episode.example = None
+            messages[-1]["content"] = messages[-1]["content"].removesuffix(instruction) + (
+                "Give one short plan for the current queues and work to overlap.")
+        elif active_plan and len(runner.policy.encode_schedule_prompt(messages)) > prompt_budget:
+            messages[-1]["content"] = messages[-1]["content"].removesuffix(instruction) + tail
         return messages
 
 
@@ -274,9 +308,11 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
     branch_window = episode.branch is not None and not episode.segments
     watch_release = (not branch_window and sum(bool(s.get("refresh_event")) for s in episode.segments) < 2)
     minimum = 3 if len(episode.actions) < 24 else 8
+    tracking = episode.example and read_judgement(episode.plan)[1] is not None
     for i, action in enumerate(actions):
+        enabled = runner.net.enabled(M)
         if (not 0 <= action < runner.net.n_t or labels[i] != runner.labels[action]
-                or not runner.net.enabled(M)[action] or not grammar.permits(actions[:i], action)):
+                or not enabled[action] or not grammar.permits(actions[:i], action)):
             episode.failure = "illegal action in model segment"
             return
         old_marking = M
@@ -286,6 +322,10 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             episode.failure = "invalid simulated clock advance"
             return
         clock += delta
+        if tracking:
+            pair = episode.example["trigger"], episode.example["operation"]
+            episode.handoff = advance_handoff(episode.handoff, pair, action, enabled, runner.net.enabled(M),
+                                              len(episode.actions) + i + 1, clock, 0.0)
         if episode.target is not None:
             episode.executed_suffix.append((int(action), float(delta)))
         if done and (not success or i + 1 != len(actions)):
@@ -357,6 +397,8 @@ def _finish(runner, episode, r, behaviour_version):
                                if len(episode.actions) > len(episode.prefix) else None),
               "baseline": getattr(target, "reference_j", None),
               "temperature": float(runner.cfg.temperature)}
+    if episode.example:
+        system["plan_example"] = episode.example
     anchor = dict(episode.anchor, system=system)
     draw = {"slot": episode.slot, "lane": SYSTEM_LANE, "mode": "generate",
             "draw_id": f"r{r:02d}-{SYSTEM_LANE}-{episode.slot}", "plan": episode.actions,
@@ -418,9 +460,11 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
         rows.extend(completed)
         if wave == 1:
             recent = wave_lessons(completed, runner._system)
-    lessons = wave_lessons(rows, runner._system)
+    lessons = wave_lessons(rows, runner._system, record_examples_round=r)
     runner.store.con.executemany("insert or replace into system_lesson values (?,?,?,?,?,?,?)",
                                  [(r, *lesson) for lesson in [*recent, *lessons]])
+    for row in rows:
+        record_trial(runner.store.con, runner.net, r, row)
     return rows
 
 
@@ -466,7 +510,13 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
         return _coverage_menu(legal, action_attempts[state_key], topology[2], ep.slot // 2, rng)
 
     prompts = []
+    cards = planning_examples(runner.store.con, r)
+    previous = runner.store.con.execute("select metrics_json from round where round_id=?", (r - 1,)).fetchone()
+    portfolios = json.loads(previous[0]).get("system", {}).get("portfolio", {}) if previous else {}
     for ep in leaders:
+        if ep.target is None and cards:
+            ep.example = dict(cards[(ep.slot + r) % len(cards)],
+                              root_reference=portfolios.get(ep.portfolio, {}).get("median"))
         menu = getattr(ep.target, "contention_actions", ()) or None
         if ep.portfolio == "coverage":
             legal = tuple(map(int, np.flatnonzero(runner.net.enabled(ep.state.marking))))

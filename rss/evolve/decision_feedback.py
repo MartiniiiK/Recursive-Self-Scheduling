@@ -8,6 +8,7 @@ from itertools import combinations
 import numpy as np
 
 from rss.intention.dispatch_experience import dispatch_state_key
+from rss.evolve.plan_experience import remember_examples
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,7 @@ class Observation:
     end: str
 
 
-def wave_lessons(rows, experience):
+def wave_lessons(rows, experience, *, record_examples_round=None):
     """Compare only new decisions. The elapsed short window and terminal cost are separate."""
     by_state = defaultdict(dict)
     for row in rows:
@@ -71,10 +72,16 @@ def wave_lessons(rows, experience):
                         f"window elapsed {o.elapsed:g} (largest wait T{wait_action} "
                         f"+{duration:g}{effect}), full remaining {o.remaining:g}")
             fact = f"Slower {describe(slow)}. Faster {describe(fast)}. Observed completion gap {gap:g}."
-            lessons.append((max(slow.cut, fast.cut), (key, pattern, slow.draw, fast.draw, gap, fact)))
+            lessons.append((max(slow.cut, fast.cut), (key, pattern, slow.draw, fast.draw, gap, fact),
+                            slow, fast))
     # Keep the earliest informative divergence for each pair of trajectories.
     selected = {}
-    for _, lesson in sorted(lessons):
+    for _, lesson, slow, fast in sorted(lessons, key=lambda item: item[:2]):
         pair = tuple(sorted(lesson[2:4]))
-        selected.setdefault(pair, lesson)
-    return sorted(selected.values(), key=lambda row: -row[4])[:16]
+        selected.setdefault(pair, (lesson, slow, fast))
+    best = sorted(selected.values(), key=lambda item: -item[0][4])[:16]
+    if record_examples_round is not None:
+        remember_examples(experience.con, experience.net, record_examples_round,
+                          [(lesson[0], slow, fast) for lesson, slow, fast in best],
+                          {r["draw_id"]: r.get("witness") for r in rows})
+    return [lesson for lesson, _, _ in best]

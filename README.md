@@ -110,7 +110,7 @@ bash tools/run_huang1111.sh
 The launcher uses the simulator and model locations from the previous 4090 run.
 Set `RSS_PN_ROOT` and `RSS_MODEL` to override them. It runs 48 rounds of 16 slots
 with seed 1, updates every round and saves the terminal log, database, final
-adapter and reports under `runs/huang1111_s1`. Supply a fresh output directory
+adapter and reports under `runs/huang1111_plan_s1`. Supply a fresh output directory
 as the first argument for another run.
 
 Each checkpoint contains the committed database and the training state for that
@@ -118,13 +118,29 @@ round. Resume in a new output directory. The checkpoint supplies the model and
 search configuration, and `--rounds` sets the final round number.
 
 ```bash
-python -m rss --resume-from runs/huang1111_s1/checkpoints/round-0008 \
-    --rounds 48 --save-final-adapter --out runs/huang1111_s1_continued
+python -m rss --resume-from runs/huang1111_plan_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang1111_plan_s1_continued
 ```
 
 For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
 `report.md`, and `best_trace.json` when the run produced a verified schedule.
 Keep `final_adapter.pt` to reuse the learned policy.
+
+Fresh-start plans can use a measured handoff from two verified continuations at
+the same timed state. Both encountered the same transition enabling a processing
+operation, with different delays or a missed start. The existing planning call
+can propose an upper or lower delay in shop-clock units, explain its scheduling
+decision, or pass. The action policy receives the adopted plan and its observed
+progress at ordinary decision points. The simulator checks the first continuous
+opportunity to start the operation. Later plans can see a previous judgement,
+the measured delay, and its actual makespan. Recorded delays and prose carry
+no reward. The schedule adapter trains on the executed firing tokens.
+
+`system_plan_example` records the two source witnesses and their timing.
+`draw.anchor_json.system.plan_example` records the evidence shown to a fresh
+start. `system_plan_trial` records adoption, missed or displaced starts, the
+final makespan and the previous round's median for the same portfolio.
+The per-round report includes fresh-start best and median makespan.
 The `draw` table retains the inherited prefix, reference witness, sampled
 branch, segment prompts and masks, and final action sequence and makespan.
 The `round` table records the early contention quota, portfolio coverage,

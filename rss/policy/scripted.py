@@ -131,6 +131,9 @@ class ScriptedPolicy(nn.Module):
         """A valid round-level judgement, citing whichever material it was shown."""
         out = []
         for prompt in prompts:
+            if "Begin WITHIN n | or ATLEAST n |" in str(prompt):
+                out.append("WITHIN 0 | Try starting the offered operation at the enabling clock.")
+                continue
             mids = sorted(set(re.findall(r"(m\d+)\) route", str(prompt))))
             out.append(f"EVIDENCE: {mids[0] if mids else 'none'}\nOBSERVE: none\n"
                        f"PLAN: keep the measured cut point and write complete orders\n"

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from rss.core.full_schedule import remaining_time_bound, tail_time
+from rss.evolve import plan_experience
 from rss.evolve.positions import resource_inputs
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.intention.continuation_failures import ContinuationFailures
@@ -228,6 +229,7 @@ class SystemExperience:
             self._restore_witnesses()
         self.segments = SegmentReplay(self.con)
         self.failures = ContinuationFailures(self.con)
+        plan_experience.initialize(self.con)
 
     def _has_column(self, table, name):
         return any(column[1] == name for column in self.con.execute(f"pragma table_info({table})"))

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss  # noqa: E402,F401  (must precede torch)
 from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights  # noqa: E402
 from rss.evolve.sampling import Store  # noqa: E402
+from rss.evolve.plan_experience import advance_handoff, read_judgement  # noqa: E402
 from rss.evolve.system_training import (SYSTEM_TOKENS, add_system_decision_credit,  # noqa: E402
                                         system_samples)
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
@@ -45,6 +46,21 @@ def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
 
 
 def main():
+    # Measure only the first continuous opportunity. Re-enabling an operation
+    # later must not turn a missed handoff into a successful earlier prediction.
+    pair = (0, 1)
+    closed, ready = [True, False], [True, True]
+    event = advance_handoff(None, pair, 0, closed, ready, 2, 12, 7)
+    assert event["elapsed"] == 5 and event["outcome"] == "enabled"
+    lost = advance_handoff(dict(event), pair, 2, ready, closed, 3, 13, 7)
+    advance_handoff(lost, pair, 0, closed, ready, 4, 17, 7)
+    advance_handoff(lost, pair, 1, ready, closed, 5, 18, 7)
+    assert lost["outcome"] == "displaced" and "lag" not in lost
+    started = advance_handoff(event, pair, 1, ready, closed, 3, 14.5, 7)
+    assert started["lag"] == 2.5 and started["start_step"] == 3
+    assert read_judgement("ATLEAST 2.5 | Wait for the upstream release.") == ("atleast", 2.5)
+    assert read_judgement("PASS | Keep the other resource free.") == ("pass", None)
+    assert read_judgement("WITHIN -1 | invalid delay") == ("unparsed", None)
     policy = ScriptedPolicy()
     runner = SimpleNamespace(policy=policy, net=SimpleNamespace(n_t=4, start=[0]),
                              labels=policy.schedule_labels(5),

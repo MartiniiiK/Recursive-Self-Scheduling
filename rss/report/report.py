@@ -1153,6 +1153,11 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         L.append(f"- 已接受更新的局部改序信用覆盖 "
                  f"{sum(c.get('credited_proposals', 0) for c in credit)} 条提案、"
                  f"{sum(c.get('credited_tokens', 0) for c in credit)} 个变迁。")
+        if any("plan_offers" in row for row in history):
+            L.append(f"- 新开局收到自产执行对照 {sum(row.get('plan_offers', 0) for row in history)} 次，"
+                     f"采纳可核对判断 {sum(row.get('plan_adoptions', 0) for row in history)} 次，"
+                     f"实际按判断开工 {sum(row.get('plan_met', 0) for row in history)} 次。"
+                     "来源、计划、实测延迟与工期见 system_plan_example 和 system_plan_trial。")
     elif dispatch:
         history = [(row["metrics"] or {}).get("dispatch") or {} for row in rounds]
         latest = history[-1] if history else {}
@@ -1348,15 +1353,17 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                  "而不是跨周期换序")
     L.append("")
     if system:
-        L.append("| 轮 | 初态/重构 | 初态最优 | 重构最优 | 覆盖/自由开局 | 早期争用 | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
-        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        L.append("| 轮 | 初态/重构 | 初态最优 | 初态中位 | 对照/采纳/兑现 | 重构最优 | 覆盖/自由开局 | 早期争用 | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for row, s in zip(rounds, history):
             u = row.get("update") or {}
             portfolio = s.get("portfolio") or {}
             opening_counts = "/".join(str((portfolio.get(name) or {}).get("opening_families", "NA"))
                                       for name in ("coverage", "open"))
             L.append(f"| {row['round']} | {s.get('root_slots', 0)}/{s.get('repair_slots', 0)} | "
-                     f"{_fmt(s.get('root_best'))} | {_fmt(s.get('repair_best'))} | "
+                     f"{_fmt(s.get('root_best'))} | {_fmt(s.get('root_median'), 1)} | "
+                     f"{s.get('plan_offers', 'NA')}/{s.get('plan_adoptions', 'NA')}/{s.get('plan_met', 'NA')} | "
+                     f"{_fmt(s.get('repair_best'))} | "
                      f"{opening_counts} | {s.get('early_contention_selected', 0)} | "
                      f"{s.get('distinct_branch_groups', 0)}/{s.get('replay_groups', 0)} | "
                      f"{s.get('max_reused_prefix', 0)} | {_fmt(row['incumbent_after'])} | "

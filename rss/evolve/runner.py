@@ -3778,8 +3778,17 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 families = {row["system"].get("opening_family") for row in exact}
                 portfolio[name] = {"proposals": len(proposals), "exact": len(exact),
                                    "opening_families": len(families - {None}),
+                                   "median": float(np.median([row["J"] for row in exact])) if exact else None,
                                    "best": min((row["J"] for row in exact), default=None)}
             metrics["system"]["portfolio"] = portfolio
+            root_scores = [row["J"] for row in roots if row.get("exact") and row.get("replay_ok")
+                           and row["J"] is not None]
+            offers, adopted, met = self.store.con.execute("""
+                select count(*),sum(decision in ('within','atleast')),sum(outcome='met')
+                from system_plan_trial where round_id=?
+            """, (r,)).fetchone()
+            metrics["system"].update(root_median=float(np.median(root_scores)) if root_scores else None,
+                                     plan_offers=offers, plan_adoptions=adopted or 0, plan_met=met or 0)
             for wave in (1, 2):
                 draws = [row for row in rows if row["system"]["wave"] == wave]
                 scores = [row["J"] for row in draws if row["rss_proposed"]]
