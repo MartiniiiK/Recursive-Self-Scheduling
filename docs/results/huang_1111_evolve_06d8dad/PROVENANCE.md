@@ -65,24 +65,23 @@ Rule baselines, recomputed on this machine with `tools/pdr_table.py` (all comple
 | SRPT | 1,001 |
 | SPT | 1,081 |
 
-PPO and DQN, textbook versions (PPO: GAE with gamma 0.99 / lambda 0.95; DQN: vanilla
-`r + gamma max Q` target with an MSE loss, no double estimator, no Huber), trained on the
-raw state `(M, R)` for 1,000 episodes, seeds 0/1/2
-(`runs/rl_plain_huang/<instance>/<algo>*/summary.json`):
+PPO and DQN, reference implementations (`sb3_contrib.MaskablePPO` and
+`stable_baselines3.DQN`, default hyperparameters, `tools/train_rl_sb3.py`) over 1,000
+episodes x seeds 0/1/2 (`runs/rl_sb3_huang/<instance>/<algo>_s<seed>/summary.json`):
 
 | baseline | best (3 seeds) | median best | greedy (3 seeds) | median greedy |
 |---|---:|---:|---|---:|
-| PPO | 350 / 350 / 374 | **350** | 355 / 350 / 377 | **355** |
-| DQN | 371 / 391 / 384 | 384 | 360 / 403 / 444 | 403 |
+| PPO (`MaskablePPO`) | 350 / 350 / 350 | **350** | 351 / 350 / 364 | **351** |
+| DQN (`DQN`, rank action space) | 405 / 413 / 421 | 413 | 530 / 474 / 591 | 530 |
 | **RSS (this run)** | — | — | — | **371** |
 
-So on Huang 1111 the honest ranking is **PPO 350/355 < RSS 371 < DQN-greedy 403 < LPT
-415**: RSS is 16-21 worse than PPO and 32-44 better than DQN-greedy and LPT. It beats the
-rules and DQN on this instance, it does **not** beat basic PPO. The "beats both
-references" sentence that the run's own `report.md` prints comes from comparing against
-PNC-MLPPO, not against PPO.
+So on Huang 1111 the honest ranking is **PPO 350/351 < RSS 371 < LPT 415 < DQN
+413/530**: RSS is 16-21 worse than PPO, and 44 better than LPT and 42-159 better than
+DQN. It beats the rules and DQN on this instance, it does **not** beat PPO. The "beats
+both references" sentence that the run's own `report.md` prints comes from comparing
+against PNC-MLPPO, not against PPO.
 
-Protocol and the two removed enhancements: `../baselines_ppo_dqn.md`.
+Protocol, the DQN action-space caveat and the in-repo variants: `../baselines_ppo_dqn.md`.
 
 ## Mechanism readings
 

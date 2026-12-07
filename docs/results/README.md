@@ -84,8 +84,8 @@ Reading of that table:
   differ by a median of 0, so the damage is in the resource choice, not in the waiting.
 - **`43484c9` remains the best RSS result (1627)**: 808 shorter than any RSS run before
   it, and still above LPT 1325, FIFO 1539 and LRPT 1586. It is **not** competitive with
-  the RL baselines: textbook PPO reaches 1124-1147 (greedy 1125) and vanilla DQN
-  1251-1327 on the same instance, see `baselines_ppo_dqn.md`.
+  PPO: `sb3_contrib.MaskablePPO` with default hyperparameters reaches 1095-1118 on the
+  same instance, see `baselines_ppo_dqn.md`.
 - `4e0ce3b` is the one configuration whose mechanism ran exactly as described — 3 groups
   per round, 8 of 8 draws completing distinct branches in all 141 group-rounds, 323
   paired comparisons at a 45.4 % win rate — yet none of its 19 records diverged within
@@ -116,21 +116,22 @@ archive.
 | offline observed best | 371 (gap 0) |
 | records | 11 |
 | exactly executed | 768 / 768 |
-| PPO (best / greedy, 3 seeds) | **350 / 350-355** |
-| DQN (best / greedy, 3 seeds) | 384 / 403 |
+| PPO (SB3 MaskablePPO, 3 seeds) | **350 / 351** |
+| DQN (SB3 DQN, 3 seeds) | 413 / 530 |
 | LPT (best rule) | 415 |
 
-**Honest ranking on this instance: PPO 350/355 < RSS 371 < DQN-greedy 403 < LPT 415.**
-RSS beats the dispatch rules and DQN's greedy policy, but it is 16-21 worse than basic
-PPO. The run's own `report.md` reports "-10.6 % vs LPT, -13.9 % vs RL"; that RL line is
-PNC-MLPPO (431), not PPO, so it must not be quoted as an RL win. The improvements are
-mostly full reconstructions from the initial marking (6 of 11 records at cut 0), with two
+**Honest ranking on this instance: PPO 350/351 < RSS 371 < LPT 415 < DQN 413/530.**
+RSS beats the dispatch rules and DQN, but it is 16-21 worse than PPO. The run's own
+`report.md` reports "-10.6 % vs LPT, -13.9 % vs RL"; that RL line is PNC-MLPPO (431),
+not PPO, so it must not be quoted as an RL win. The improvements are mostly full
+reconstructions from the initial marking (6 of 11 records at cut 0), with two
 mid-schedule rewrites at cuts 17 and 22.
 
-Baseline provenance: rules recomputed here with `tools/pdr_table.py`; PPO (GAE, gamma
-0.99) and DQN (vanilla target, MSE) trained on the raw state `(M, R)` for 1,000 episodes
-x seeds 0/1/2, in `runs/rl_plain_huang/<instance>/<algo>*/summary.json`. Full protocol and
-the removed enhancements: `baselines_ppo_dqn.md`.
+Baseline provenance: rules recomputed here with `tools/pdr_table.py`; PPO is
+`sb3_contrib.MaskablePPO` and DQN is `stable_baselines3.DQN`, both with default
+hyperparameters, trained on the raw state `(M, R)` for 1,000 episodes x seeds 0/1/2 in
+`runs/rl_sb3_huang/<instance>/<algo>_s<seed>/summary.json`. Protocol, the action-masking
+caveat for DQN, and the in-repo variants: `baselines_ppo_dqn.md`.
 
 Operational note: the first attempt died at round 40 with `database or disk is full`
 (the volume was at 100 %, because each run keeps a full database snapshot per

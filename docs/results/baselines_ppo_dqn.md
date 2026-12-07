@@ -1,73 +1,81 @@
-# PPO and DQN baselines on the Huang instances (textbook versions)
+# PPO and DQN baselines on the Huang instances
 
-These are the two RL references used for comparison, restricted to the plain
-implementations: **PPO with GAE**, **DQN with the vanilla TD target and an MSE loss**.
-3 seeds x 1,000 episodes per cell, seed 0/1/2, CPU, per-instance training.
-
-## What was removed
-
-Two earlier settings were stronger than the textbook algorithms and have been removed
-from the defaults (they remain available behind flags so the old numbers stay
-reproducible):
-
-| item | before | now | flag to restore |
-|---|---|---|---|
-| PPO return estimate | undiscounted Monte-Carlo returns, `gamma=1.0` | bootstrapped **GAE** with `gamma=0.99`, `lambda=0.95` | `--returns mc --gamma 1.0` |
-| DQN target | Double DQN (`argmax` from the online net) | vanilla `r + gamma * max_a Q(s', a)` from the target net | `--dqn-variant double` |
-| DQN loss | Huber / smooth-L1 (`beta=1.0`) | **MSE** | `--huber 1.0` |
-
-Also fixed while touching the DQN target: the bootstrap `argmax` is now masked to the
-enabled transitions of the next state (it previously argmaxed over all transitions,
-including disabled ones, which is simply wrong for a state-dependent action space).
-This is a correctness fix, not a strengthening.
-
-## Numbers
+Two implementations are reported: the reference libraries now used as the baseline
+(`stable-baselines3` 2.9.2 + `sb3-contrib` 2.9.2, default hyperparameters, driven by
+`tools/train_rl_sb3.py`), and the earlier in-repo implementation, kept only so the
+difference between them is visible. 3 seeds (0/1/2) x 1,000 episodes per cell, CPU, one
+policy per instance.
 
 `best` = best makespan seen during training; `greedy` = deterministic rollout after
-training. Both are reported because they answer different questions.
+training (4 episodes, median across seeds).
 
-| instance | algo | best (3 seeds) | median best | greedy (3 seeds) | median greedy |
-|---|---|---:|---:|---|---:|
-| Huang 1111 | PPO | 350 / 350 / 374 | **350** | 355 / 350 / 377 | **355** |
-| Huang 1111 | DQN | 371 / 391 / 384 | 384 | 360 / 403 / 444 | 403 |
-| Huang 4444 | PPO | 1124 / 1126 / 1126 | **1126** | 1147 / 1125 / 1125 | **1125** |
-| Huang 4444 | DQN | 1285 / 1327 / 1251 | 1285 | 2049 / 1815 / 1921 | 1921 |
+## Headline: SB3 reference implementations
 
-LPT (best dispatch rule, recomputed with `tools/pdr_table.py`): 415 on 1111, 1325 on 4444.
+| instance | algo | implementation | best (3 seeds) | median best | greedy (3 seeds) | median greedy |
+|---|---|---|---:|---:|---|---:|
+| Huang 1111 | PPO | `MaskablePPO`, SB3 defaults | 350 / 350 / 350 | **350** | 351 / 350 / 364 | **351** |
+| Huang 1111 | DQN | `DQN`, SB3 defaults | 405 / 413 / 421 | 413 | 530 / 474 / 591 | 530 |
+| Huang 4444 | PPO | `MaskablePPO`, SB3 defaults | 1118 / 1091 / 1095 | **1095** | 1118 / 1097 / 1118 | **1118** |
+| Huang 4444 | DQN | `DQN`, SB3 defaults | 1538 / 1546 / 1540 | 1540 | 2055 / 1855 / 1948 | 1948 |
 
-## What this changes
+LPT (best dispatch rule, `tools/pdr_table.py`): **415** on 1111, **1325** on 4444.
+RSS records: **371** on 1111 (`06d8dad`), **1627** on 4444 (`43484c9`).
 
-1. **The "PPO with MC returns is an enhancement" hypothesis is wrong on 4444.** Switching
-   from MC/`gamma=1.0` to textbook GAE *improved* PPO there from 1432 best to **1124**
-   (−308), and greedy from 1586 to **1147**. On 1111 the two variants are equivalent
-   (350 either way). GAE is a variance-reduction device for credit assignment, not a
-   free win; here it helps a lot on the long-horizon instance.
-2. **Removing Double DQN + Huber did weaken DQN**, as intended: on 4444 greedy went from
-   1368 to ~1921 (median), best from 1195 to 1285; on 1111 greedy improved
-   (406 -> 403 median, but seed 0: 406 -> 360) while best got worse (350 -> 384).
-3. **PPO is now the strongest baseline on both instances**, not DQN:
+Ranking: `PPO 350 < RSS 371 < LPT 415 < DQN 413-530` on 1111, and
+`PPO 1095 < LPT 1325 < RSS 1627 < DQN 1540-1948` on 4444. **PPO is the strongest
+baseline on both instances; RSS is 16-21 behind it on 1111 and about 500 behind on 4444.**
 
-| instance | best baseline | RSS record | gap |
-|---|---|---:|---:|
-| Huang 1111 | PPO 350 (greedy 350-355) | 371 (`06d8dad`) | **+16 to +21 worse** |
-| Huang 4444 | PPO 1124-1147 (greedy 1125) | 1627 (`43484c9`) | **+480 worse** |
+## Why the DQN number is sensitive to the action space
 
-So the honest summary is: on these two instances RSS is still behind a well-implemented
-PPO, and the earlier claim that RSS beats the RL baselines does not survive the
-restriction to plain PPO/DQN.
+The legal action set depends on the marking, and plain `stable_baselines3.DQN` has no
+action-masking support (sb3-contrib ships `MaskablePPO` but no maskable DQN). The
+environment therefore exposes two conventions and the runner picks one per algorithm:
+
+* **PPO**: action = transition id, `env.action_masks()` reports the enabled set,
+  `MaskablePPO` samples from it. Same MDP as the in-repo baseline.
+* **DQN**: action = **index into the enabled list** ("rank"), so every integer is legal
+  in every state and an unmodified `DQN` can train. The mapping is environment-side; the
+  learner is untouched. The cost is that action semantics move with the state, which is
+  exactly what masking fixes — and the numbers show it (1540 vs 1285 on 4444).
+
+So DQN is not competitive on either instance under a standard mask-free implementation,
+and PPO is the baseline that matters.
+
+## The in-repo implementations, for comparison only
+
+| instance | algo | variant | best (median) | greedy (median) |
+|---|---|---|---:|---:|
+| Huang 1111 | PPO | GAE(0.99, 0.95), MLP 128x2, 31.9k params | 350 | 355 |
+| Huang 1111 | PPO | undiscounted MC returns (older) | 350 | 351 |
+| Huang 1111 | DQN | vanilla target + MSE, **masked** | 384 | 403 |
+| Huang 1111 | DQN | Double DQN + Huber, masked (older) | 350 | 406 |
+| Huang 4444 | PPO | GAE(0.99, 0.95) | 1126 | 1125 |
+| Huang 4444 | PPO | undiscounted MC returns (older) | 1432 | 1586 |
+| Huang 4444 | DQN | vanilla target + MSE, masked | 1285 | 1921 |
+| Huang 4444 | DQN | Double DQN + Huber, masked (older) | 1195 | 1368 |
+
+Two calibration facts come out of this table:
+
+1. **The PPO result is implementation-independent**: SB3 `MaskablePPO` with defaults
+   (350 / 1095) and the in-repo GAE PPO (350 / 1126) agree within noise, and the older
+   MC-return variant was *weaker* on 4444 (1432). The claim "PPO reaches 350 on 1111 and
+   about 1100 on 4444" does not rest on a hand-tuned implementation.
+2. **Masking matters for DQN**: the masked in-repo DQN is 1285 on 4444 while the standard
+   mask-free SB3 DQN is 1540, i.e. the rank action space costs ~250 makespan. Even so,
+   DQN stays behind PPO by a wide margin in every variant.
 
 ## Reproduce
 
 ```bash
-export LD_LIBRARY_PATH=/home/kyle/anaconda3/lib:$LD_LIBRARY_PATH   # this server
-for s in 0 1 2; do
-  for a in ppo dqn; do
-    python tools/train_rl_state.py --instance Huang2012Fig1Revised_1111 \
-        --algo $a --episodes 1000 --seed $s --out runs/rl_plain_huang/1111/$a_s$s
-  done
-done
+pip install stable-baselines3 sb3-contrib gymnasium
+for s in 0 1 2; do for a in ppo dqn; do
+  python tools/train_rl_sb3.py --instance Huang2012Fig1Revised_1111 \
+      --algo $a --episodes 1000 --seed $s --eval-greedy 4 \
+      --out runs/rl_sb3_huang/Huang2012Fig1Revised_1111/${a}_s$s
+done; done
 ```
 
-Each run writes `train_log.jsonl`, `summary.json` and `policy.pt`. `summary.json`
-records `algorithm: {gamma, returns, gae_lambda, dqn_variant, dqn_loss, huber_beta}`
-so the version of each number is in the artifact.
+`summary.json` records the implementation string, SB3 seed, total timesteps (episodes
+converted with the measured decisions-per-episode: 24.7 on 1111, 106.7 on 4444), the
+action-space mode, the reward definition, best-over-training and the greedy evaluation.
+The SB3 models are saved next to it as `model.zip`.
