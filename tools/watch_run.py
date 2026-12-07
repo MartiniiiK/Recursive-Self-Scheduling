@@ -3,8 +3,8 @@
     python tools/watch_run.py runs/anchor_4444
 
 Every ``--every`` seconds it re-reads the run's SQLite store (read-only, so it never
-touches the training process), rewrites ``makespan_by_round.png`` with two lines and
-the LPT / lower-bound references, and prints one status line.  If the log ends in a
+touches the training process), rewrites ``watch_makespan.png`` with the round and
+incumbent makespans, and prints one status line. If the log ends in a
 traceback or the process disappears while rounds are still missing, it says so once
 and keeps watching so a restart can be compared against it.
 """
@@ -40,11 +40,9 @@ def render(out: Path) -> tuple[int, float | None]:
     fig, ax = plt.subplots(figsize=(7, 3), dpi=120)
     ax.plot(xs, ys, "o-", ms=3, lw=1, label="round best")
     ax.plot(xs, curve, lw=1.8, label="protected best")
-    ax.axhline(1325, ls="--", lw=1, label="LPT 1325")
-    ax.axhline(692, ls=":", lw=1, label="lower bound 692")
     ax.set_xlabel("round"); ax.set_ylabel("makespan")
     ax.grid(alpha=.3); ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(out / "makespan_by_round.png"); plt.close(fig)
+    fig.tight_layout(); fig.savefig(out / "watch_makespan.png"); plt.close(fig)
     return len(rows), best
 
 

@@ -27,10 +27,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.ticker import MaxNLocator  # noqa: E402
 
-#: Reference makespans this project compares against.  Drawn as thin lines so the
-#: distance to "better than DQN" is visible at every round, not only in the final table.
-REFERENCE = {"LPT": 1325.0, "DQN": 1195.0, "lower bound": 692.0}
-
 FAMILY = {
     "anchor_suffix": "edit",
     "plan_tokens": "plan",
@@ -112,7 +108,7 @@ def _panel(fig, idx, title: str):
 
 def render(data: dict, path: str, *, net_name: str = "", refs: Optional[dict] = None,
            state: Optional[dict] = None) -> str:
-    refs = dict(REFERENCE if refs is None else refs)
+    refs = refs or {}
     rounds = data["rounds"] or [0]
     last = max(rounds)
 

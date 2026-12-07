@@ -1083,7 +1083,7 @@ def intention_report(runner) -> str:
     return "\n".join(L)
 
 
-def write_agent_report_v2(runner) -> None:
+def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
     """Report for ``agent_proposal/v2``: what improved, where it came from, what trained.
 
     Every number is read back from the committed tables; the offline column is only present
@@ -1099,6 +1099,13 @@ def write_agent_report_v2(runner) -> None:
     summary = runner.summary() or {}
     B0 = summary.get("B0")
     final = summary.get("final_J")
+    # Display-only references. Source and aggregation are documented in the README.
+    references = {}
+    if posthoc:
+        references = {
+            "Huang2012Fig1Revised_1111": {"PDR (LPT)": 415, "RL (PNC-MLPPO)": 431},
+            "Huang2012Fig1Revised_4444": {"PDR (LPT)": 1325, "RL (DQN)": 1195},
+        }.get(runner.net.name, {})
     records = [(row["round"], item["draw_id"], item["source"], item["old_J"], item["new_J"])
                for row in rounds for item in (row.get("metrics") or {}).get("records", [])]
     by_draw = {d["draw_id"]: d for d in draws}
@@ -1188,6 +1195,9 @@ def write_agent_report_v2(runner) -> None:
     chain = " → ".join(f"**{_fmt(x[4])}**（第 {x[0]} 轮 {x[2]}）" for x in records)
     L.append(f"- 初始经验 B0 {_fmt(B0)}，经验库最低 {_fmt(summary.get('archive_best_J'))}，"
              f"RSS 正式最优 **{_fmt(final)}**。")
+    for method, value in references.items():
+        gap = (f"，RSS 相对差距 {(final - value) / value:+.1%}" if final is not None else "")
+        L.append(f"- 事后参照 {method}：{value}{gap}。")
     L.append(f"- 规则种子 {_fmt(summary.get('seed_best_J'))}"
              f"（`{summary.get('seed_best_source') or '-'}`）；模型自有最优 "
              f"**{_fmt(summary.get('model_best_J'))}**"
@@ -1613,6 +1623,8 @@ def write_agent_report_v2(runner) -> None:
                 color="#1f77b4", label="round best (this round's proposals)")
         ax.step(xs, [x if x is not None else nan for x in best_line], where="post",
                 color="#d62728", lw=1.7, label="delivered best (strict improvements only)")
+        for (method, value), color in zip(references.items(), ("#00796b", "#7353a3")):
+            ax.axhline(value, ls="--", lw=1, color=color, label=f"{method} {value}")
         for row in rounds:
             if row.get("update") is not None:
                 ax.axvline(row["round"], color="0.85", lw=0.8, zorder=0)

@@ -418,7 +418,7 @@ def main() -> int:
         runner.policy.save(str(final_adapter), extra={"seed": cfg.seed,
                                                       "instance": cfg.instance})
     offline = write_offline_pass(runner)
-    runner.write_reports()
+    runner.write_reports(posthoc=True)
     seconds = time.time() - t0
 
     weights = [str(p) for p in out.rglob("*")

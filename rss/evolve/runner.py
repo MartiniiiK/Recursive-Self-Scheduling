@@ -4771,10 +4771,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 "junction_band": buckets,
                 "pivot_fraction": float(getattr(self.cfg, "pivot_fraction", 0.0))}
 
-    def write_reports(self) -> None:
+    def write_reports(self, *, posthoc: bool = False) -> None:
         from rss.report.report import write_agent_report_v2
         try:
-            write_agent_report_v2(self)
+            write_agent_report_v2(self, posthoc=posthoc)
         except Exception as exc:
             with open(os.path.join(self.cfg.out_dir, "report_error.txt"), "w") as f:
                 f.write(repr(exc) + "\n")

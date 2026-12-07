@@ -60,7 +60,7 @@ A run never writes weights unless asked, and never appends to an existing
 directory. `report.md` inside the output directory is rebuilt from the run's
 SQLite store, so every number it prints traces back to a committed row.
 
-### 4090 run using only RSS's own proposals
+### 4090 run on Huang1111 using only RSS's own proposals
 
 Set the simulator and model paths on the server. `evolve` starts from the base
 model with a fresh LoRA and an empty experience archive. At least half of
@@ -103,23 +103,23 @@ state. Inherited firings
 contribute to the replay reference. Gradients apply to the new samples.
 
 ```bash
-export RSS_PN_ROOT=/path/to/PN_SPIRAL
-export RSS_MODEL=/path/to/Qwen3-4B-Instruct-2507
-
-python -m rss --search-policy evolve --instance Huang2012Fig1Revised_4444 --index-mode none \
-    --model "$RSS_MODEL" \
-    --rounds 48 --slots 16 --seed 1 --update-every 1 \
-    --sample-batch 4 --micro-batch 4 --checkpoint-every 8 --save-final-adapter \
-    --out runs/huang_decision_waves_s1
+git pull --ff-only origin RSS-V2
+bash tools/run_huang1111.sh
 ```
+
+The launcher uses the simulator and model locations from the previous 4090 run.
+Set `RSS_PN_ROOT` and `RSS_MODEL` to override them. It runs 48 rounds of 16 slots
+with seed 1, updates every round and saves the terminal log, database, final
+adapter and reports under `runs/huang1111_s1`. Supply a fresh output directory
+as the first argument for another run.
 
 Each checkpoint contains the committed database and the training state for that
 round. Resume in a new output directory. The checkpoint supplies the model and
 search configuration, and `--rounds` sets the final round number.
 
 ```bash
-python -m rss --resume-from runs/huang_decision_waves_s1/checkpoints/round-0008 \
-    --rounds 48 --save-final-adapter --out runs/huang_decision_waves_s1_continued
+python -m rss --resume-from runs/huang1111_s1/checkpoints/round-0008 \
+    --rounds 48 --save-final-adapter --out runs/huang1111_s1_continued
 ```
 
 For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
@@ -157,6 +157,23 @@ diff <(jq -S . /tmp/det_a/proposals.jsonl) <(jq -S . /tmp/det_b/proposals.jsonl)
 ```
 
 ## Reference numbers
+
+For `Huang2012Fig1Revised_1111`, the final `report.md` compares the delivered
+RSS makespan with the following observed results. The final
+`makespan_by_round.png` labels both references after training.
+
+| Comparison set | Best observed makespan | Method |
+| --- | ---: | --- |
+| Five RSS deterministic dispatch rules | 415 | LPT |
+| Five project RL policies with per-instance evaluation logs | 431 | PNC-MLPPO |
+
+Running `tools/pdr_table.py --instances Huang2012Fig1Revised_1111` with the
+server PN files gives FIFO 524, SPT 1081, LPT 415, SRPT 1001 and LRPT 582
+(all completed, default unshielded dispatch). For RL, taking the minimum of
+the `SUCCESS` rows in `PN_GAT_PPO/Eval_result/<method>/Huang2012Fig1Revised_1111.csv`
+gives PNC-MLPPO 431, PNC-GAPPO 432, PNC-GADQN 453, PNC-MLPDQN 751 and
+PN-GAPPO 843, matching the project's `Eval_result/MSP_Summary.csv`. The PN
+init and matrix files match byte-for-byte across those two checkouts.
 
 On `Huang2012Fig1Revised_4444` (making-span; lower is better):
 
