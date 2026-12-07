@@ -81,7 +81,7 @@ def wave_lessons(rows, experience, *, record_examples_round=None):
         selected.setdefault(pair, (lesson, slow, fast))
     best = sorted(selected.values(), key=lambda item: -item[0][4])[:16]
     if record_examples_round is not None:
-        remember_examples(experience.con, experience.net, record_examples_round,
+        remember_examples(experience, record_examples_round,
                           [(lesson[0], slow, fast) for lesson, slow, fast in best],
                           {r["draw_id"]: r.get("witness") for r in rows})
     return [lesson for lesson, _, _ in best]

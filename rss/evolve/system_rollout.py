@@ -12,7 +12,8 @@ import numpy as np
 
 from rss.core.full_schedule import State, remaining_bound
 from rss.evolve.decision_feedback import wave_lessons
-from rss.evolve.plan_experience import advance_handoff, planning_examples, read_judgement, record_trial
+from rss.evolve.plan_experience import (matching_rule, past_rules, planning_examples,
+                                        proposal_instruction, record_trial, validate)
 from rss.evolve.briefing import system_status_block, system_status_topology
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.policy.llm import choice_label
@@ -105,7 +106,8 @@ class _Episode:
     executed_suffix: list = field(default_factory=list)
     plan: str = ""
     example: dict | None = None
-    handoff: dict | None = None
+    rules: list = field(default_factory=list)
+    prompt_rule: dict | None = None
     wave: int = 1
 
 
@@ -229,33 +231,25 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                 "compatible work on other machines. " + tail)
     status = system_status_block(runner.net, state, legal, topology=status_topology)
     choices = "# Immediate effects of offered choices\n" + "\n".join(effects[t] for t in offered)
-    active_plan = False
-    instruction = ("Give one short plan for the current queues, legal order and work to overlap."
-                   if planning else tail)
+    episode.prompt_rule = None
+    instruction = "Give one short plan for the current queues and legal order." if planning else tail
     if planning and episode.example:
-        card = episode.example
-        instruction = (
-            f"Your own executions: {card['text']} Different later choices also affect finish time.\n"
-            f"For this new schedule consider the first time T{card['trigger']} makes "
-            f"T{card['operation']} legal. Predict a useful delay until T{card['operation']} "
-            "starts while still enabled. Begin WITHIN n | or ATLEAST n | (n in clock units), "
-            "or PASS | for another plan. Give your condition, reason and follow-through in one sentence.")
-    elif episode.example and episode.plan:
-        _, limit = read_judgement(episode.plan)
-        if limit is not None:
-            active_plan = True
-            card = episode.example
-            progress = "Condition has not occurred."
-            if episode.handoff:
-                event = episode.handoff
-                progress = {"enabled": f"Still legal; {state.clock - event['clock']:g} time elapsed.",
-                            "started": f"Already started after {event.get('lag', 0):g}.",
-                            "displaced": "The operation lost eligibility before starting."}[event["outcome"]]
-            instruction = (f"Your plan when T{card['trigger']} first enables T{card['operation']}: "
-                           f"{episode.plan}\n{progress}\n" + tail)
+        instruction = proposal_instruction(episode.example)
+    elif not planning and branch is None and episode.rules:
+        # Siblings share the first prompt despite their different first-action masks.
+        key = dispatch_state_key(state.marking, state.residual)
+        witnesses = runner._system._witnesses((key,))[key]
+        rule = matching_rule(episode.rules, key, M, offered, legal, witnesses)
+        if rule:
+            episode.prompt_rule = dict(rule, live_state=key)
+            instruction = (f"Observed scheduling option: P{rule['place']} has {rule['free']} free, "
+                           f"both choices are legal with matching readiness. Try "
+                           f"{choice_label(rule['first'])}=T{rule['first']} before "
+                           f"{choice_label(rule['other'])}=T{rule['other']}; the source continuation "
+                           f"finished {rule['gap']:g} earlier. You may choose otherwise.\n" + tail)
     # Lowest priority first. Apply the same budget to planning and action generation.
     background = "\n".join(part for part in (feedback, f"Recent firings: {prior}" if prior else "",
-                                           f"Previous plan: {episode.plan}" if episode.plan and not active_plan
+                                           f"Previous plan: {episode.plan}" if episode.plan and not episode.example
                                            else "") if part)
     optional = [background,
                 "# Transition labels\n" + links,
@@ -287,7 +281,8 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
             episode.example = None
             messages[-1]["content"] = messages[-1]["content"].removesuffix(instruction) + (
                 "Give one short plan for the current queues and work to overlap.")
-        elif active_plan and len(runner.policy.encode_schedule_prompt(messages)) > prompt_budget:
+        elif episode.prompt_rule and len(runner.policy.encode_schedule_prompt(messages)) > prompt_budget:
+            episode.prompt_rule = None
             messages[-1]["content"] = messages[-1]["content"].removesuffix(instruction) + tail
         return messages
 
@@ -308,7 +303,6 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
     branch_window = episode.branch is not None and not episode.segments
     watch_release = (not branch_window and sum(bool(s.get("refresh_event")) for s in episode.segments) < 2)
     minimum = 3 if len(episode.actions) < 24 else 8
-    tracking = episode.example and read_judgement(episode.plan)[1] is not None
     for i, action in enumerate(actions):
         enabled = runner.net.enabled(M)
         if (not 0 <= action < runner.net.n_t or labels[i] != runner.labels[action]
@@ -322,10 +316,6 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             episode.failure = "invalid simulated clock advance"
             return
         clock += delta
-        if tracking:
-            pair = episode.example["trigger"], episode.example["operation"]
-            episode.handoff = advance_handoff(episode.handoff, pair, action, enabled, runner.net.enabled(M),
-                                              len(episode.actions) + i + 1, clock, 0.0)
         if episode.target is not None:
             episode.executed_suffix.append((int(action), float(delta)))
         if done and (not success or i + 1 != len(actions)):
@@ -351,6 +341,8 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
                "marking": list(initial.marking),
                "first_actions": (list(grammar.first_actions)
                                  if grammar.first_actions is not None else None)}
+    if episode.prompt_rule:
+        segment["resource_rule"] = episode.prompt_rule
     if event:
         segment["refresh_event"] = event
     if blocked:
@@ -464,7 +456,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
     runner.store.con.executemany("insert or replace into system_lesson values (?,?,?,?,?,?,?)",
                                  [(r, *lesson) for lesson in [*recent, *lessons]])
     for row in rows:
-        record_trial(runner.store.con, runner.net, r, row)
+        record_trial(runner.store.con, r, row)
     return rows
 
 
@@ -511,12 +503,10 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
 
     prompts = []
     cards = planning_examples(runner.store.con, r)
-    previous = runner.store.con.execute("select metrics_json from round where round_id=?", (r - 1,)).fetchone()
-    portfolios = json.loads(previous[0]).get("system", {}).get("portfolio", {}) if previous else {}
+    historical_rules = past_rules(runner.store.con, r)
     for ep in leaders:
         if ep.target is None and cards:
-            ep.example = dict(cards[(ep.slot + r) % len(cards)],
-                              root_reference=portfolios.get(ep.portfolio, {}).get("median"))
+            ep.example = cards[(ep.slot + r) % len(cards)]
         menu = getattr(ep.target, "contention_actions", ()) or None
         if ep.portfolio == "coverage":
             legal = tuple(map(int, np.flatnonzero(runner.net.enabled(ep.state.marking))))
@@ -536,6 +526,11 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
     by_slot = {ep.slot: " ".join(plan.split())[:480] for ep, plan in zip(leaders, plans)}
     for ep in episodes:
         ep.plan = by_slot[ep.branch.prompt_slot if ep.branch else ep.slot]
+        ep.rules = historical_rules
+        if ep.example:
+            _, own = validate(ep.plan, ep.example, f"r{r:02d}-{SYSTEM_LANE}-{ep.slot}")
+            if own:
+                ep.rules = [own, *historical_rules]
     masks = {}
     base_grammars = {}
     while True:

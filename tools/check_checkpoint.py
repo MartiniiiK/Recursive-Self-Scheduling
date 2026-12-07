@@ -39,6 +39,9 @@ def trajectory(path: Path, *, dispatch: bool, evolve: bool = False):
             experience += list(db.execute("select * from system_evidence order by draw_id, cut"))
             experience += list(db.execute("select * from system_state_witness order by state_key, action"))
             experience += list(db.execute("select * from system_focus order by state_key"))
+            experience += list(db.execute("select * from system_resource_contrast order by round_id,state_key"))
+            experience += list(db.execute("select * from system_resource_proposal order by draw_id"))
+            experience += list(db.execute("select * from system_resource_use order by draw_id,cut"))
         return draws, records, decisions, experience
 
 
@@ -81,7 +84,7 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
             waves = set()
             for wave, prompt in segments:
                 waves.add(wave)
-                assert "Your scheduling plan" in prompt
+                assert "Offered first choices" in prompt or "Offered:" in prompt
                 if wave == 1:
                     assert "First wave this round" not in prompt
                     assert ", this round):" not in prompt

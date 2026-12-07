@@ -493,6 +493,44 @@ class SystemExperience:
                                                  "reference_arrival": short.arrival,
                                                  "reference_remaining": short_remaining})
 
+    def _gain_junction(self, round_id, incumbent, used):
+        """Return to the actual splice of a verified improvement, including a global-only win."""
+        rows = self.con.execute("""
+            select o.state_key, o.draw_id, o.cut, o.J, p.J-o.J as saved, o.parent_draw, o.round_id
+            from system_outcome o join system_outcome p on p.draw_id=o.parent_draw
+            where o.round_id<? and o.cut>0 and o.exact and p.exact and p.J>o.J
+              and (o.global_gain>0 or o.local_gain>0)
+            order by o.J, saved desc, o.round_id desc, o.draw_id""", (round_id,)).fetchall()
+        history = self._attempt_history({row[0] for row in rows} - used, round_id)
+        for key, draw, cut, cost, saved, parent, won_round in rows:
+            if key in used:
+                continue
+            attempts = [a for a in history[key] if a.kind == "gain_junction" and a.round_id > won_round]
+            if self._on_cooldown(attempts, round_id):
+                continue
+            w, family = self._segment_witness(draw)
+            m = np.asarray(w["states"][cut - 1])
+            clocks = np.asarray(w["rs"][cut - 1]).reshape(self.shape)
+            actions = tuple(map(int, np.flatnonzero(self.net.enabled(m))))
+            if len(actions) < 2:
+                continue
+            arrival = w["g"][cut - 1]
+            bound = _finish_bound(self.net, m, clocks, self.tail, arrival, cost)
+            if incumbent is not None and bound >= incumbent - _EPS:
+                continue
+            best = min(self.segments.visits(key, round_id), key=lambda v: (v.remaining, v.draw, v.cut))
+            evidence = (f"At this splice {draw} kept {cut} firings from {parent} and saved "
+                        f"{saved:g} on the completed continuation. Best verified remaining time "
+                        f"here: {best.remaining:g}." + self._replay_window(best.draw, best.cut))
+            return SystemTarget(tuple(w["actions"][:cut]), draw, arrival + best.remaining,
+                                w["actions"][cut], arrival, bound, evidence, key, actions,
+                                best.draw, best.cut, family or "", "gain_junction",
+                                segment_timings={"source_parent": parent, "source_saved": saved,
+                                                 "source_cut": cut, "source_round": won_round,
+                                                 "parent_arrival": arrival, "parent_remaining": cost-arrival,
+                                                 "reference_arrival": best.arrival,
+                                                 "reference_remaining": best.remaining})
+
     def targets(self, round_id, limit, incumbent) -> list[SystemTarget]:
         """Give early physical choices and productive replay their own cohort budgets."""
         early_quota = min(2, max(1, limit // 2)) if limit > 0 else 0
@@ -503,6 +541,7 @@ class SystemExperience:
             "early_contention_selected": 0,
             "early_contention_fallback": None,
             "productive_recall_selected": 0,
+            "gain_junction_selected": 0,
             "segment_comparison_selected": 0,
             "failure_revisit_selected": 0,
             "failure_groups_returned_to_fresh": 0,
@@ -634,13 +673,19 @@ class SystemExperience:
             )
         if len(picked) < limit:
             next_recall = recall_pick or next((entry for entry in recall if entry.state not in states), None)
-            retry_turn = round_id % 2 == 0 or next_recall is None
+            junction = self._gain_junction(round_id, incumbent, states) if round_id % 2 else None
+            retry_turn = round_id % 2 == 0 or (next_recall is None and junction is None)
             retry = self._segment_target(round_id, incumbent, states, retry=True) if retry_turn else None
             if retry is not None:
                 picked.append(retry)
                 states.add(retry.state_key)
                 families.add(retry.family)
                 self.target_stats["failure_revisit_selected"] = 1
+            elif junction is not None:
+                picked.append(junction)
+                states.add(junction.state_key)
+                families.add(junction.family)
+                self.target_stats["gain_junction_selected"] = 1
             elif retry_turn:
                 # Leave this pair unassigned so the rollout starts both proposals at the root.
                 limit -= 1

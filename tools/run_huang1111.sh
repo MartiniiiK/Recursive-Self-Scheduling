@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export RSS_PN_ROOT="${RSS_PN_ROOT:-/home/kyle/PN_SPIRAL_ext/PN_SPIRAL}"
 model=${RSS_MODEL:-/home/kyle/models/Qwen3-4B-Instruct-2507}
-out=${1:-runs/huang1111_plan_s1}
+out=${1:-runs/huang1111_resource_s1}
 mkdir -p -- "$(dirname "$out")"
 mkdir -- "$out"
 # The CLI requires an empty output directory at startup. Preserve logs even on failure.

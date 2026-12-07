@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss  # noqa: E402,F401  (must precede torch)
 from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights  # noqa: E402
 from rss.evolve.sampling import Store  # noqa: E402
-from rss.evolve.plan_experience import advance_handoff, read_judgement  # noqa: E402
+from rss.evolve.plan_experience import matching_rule, validate  # noqa: E402
 from rss.evolve.system_training import (SYSTEM_TOKENS, add_system_decision_credit,  # noqa: E402
                                         system_samples)
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
@@ -46,21 +46,20 @@ def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
 
 
 def main():
-    # Measure only the first continuous opportunity. Re-enabling an operation
-    # later must not turn a missed handoff into a successful earlier prediction.
-    pair = (0, 1)
-    closed, ready = [True, False], [True, True]
-    event = advance_handoff(None, pair, 0, closed, ready, 2, 12, 7)
-    assert event["elapsed"] == 5 and event["outcome"] == "enabled"
-    lost = advance_handoff(dict(event), pair, 2, ready, closed, 3, 13, 7)
-    advance_handoff(lost, pair, 0, closed, ready, 4, 17, 7)
-    advance_handoff(lost, pair, 1, ready, closed, 5, 18, 7)
-    assert lost["outcome"] == "displaced" and "lag" not in lost
-    started = advance_handoff(event, pair, 1, ready, closed, 3, 14.5, 7)
-    assert started["lag"] == 2.5 and started["start_step"] == 3
-    assert read_judgement("ATLEAST 2.5 | Wait for the upstream release.") == ("atleast", 2.5)
-    assert read_judgement("PASS | Keep the other resource free.") == ("pass", None)
-    assert read_judgement("WITHIN -1 | invalid delay") == ("unparsed", None)
+    card = {"state": "s", "facts": {"free": {"1": 2},
+            "fast": {"action": 3, "remaining": 9, "wait": 0},
+            "slow": {"action": 4, "remaining": 12, "wait": 5}}}
+    verdict, rule = validate("IF P1=2 THEN T3 BEFORE T4 | Keep the machine busy.", card, "author")
+    assert verdict == "supported"
+    assert validate("IF P1=2 THEN T4 BEFORE T3 | Reverse.", card, "x")[1] is None
+    assert validate("IF P1=1 THEN T3 BEFORE T4 | Wrong capacity.", card, "x")[1] is None
+    assert validate("PASS", card, "x")[0] == "pass"
+    waits = {3: 0, 4: 5}
+    assert matching_rule([rule], "other", [0, 2], (3, 4), waits, {}) == rule
+    assert matching_rule([rule], "s", [0, 1], (3, 4), waits, {}) is None
+    assert matching_rule([rule], "s", [0, 2], (4,), waits, {}) is None
+    assert matching_rule([rule], "s", [0, 2], (3, 4), {3: 5, 4: 5}, {}) is None
+    assert matching_rule([rule], "s", [0, 2], (3, 4), waits, {3: (12,), 4: (9,)}) is None
     policy = ScriptedPolicy()
     runner = SimpleNamespace(policy=policy, net=SimpleNamespace(n_t=4, start=[0]),
                              labels=policy.schedule_labels(5),

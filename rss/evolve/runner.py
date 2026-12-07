@@ -3783,12 +3783,14 @@ class AgentProposalV2Runner(AgentProposalRunner):
             metrics["system"]["portfolio"] = portfolio
             root_scores = [row["J"] for row in roots if row.get("exact") and row.get("replay_ok")
                            and row["J"] is not None]
-            offers, adopted, met = self.store.con.execute("""
-                select count(*),sum(decision in ('within','atleast')),sum(outcome='met')
-                from system_plan_trial where round_id=?
-            """, (r,)).fetchone()
+            offers, supported = self.store.con.execute(
+                "select count(*),sum(verdict='supported') from system_resource_proposal where round_id=?",
+                (r,)).fetchone()
+            shown, followed = self.store.con.execute(
+                "select count(*),sum(followed) from system_resource_use where round_id=?", (r,)).fetchone()
             metrics["system"].update(root_median=float(np.median(root_scores)) if root_scores else None,
-                                     plan_offers=offers, plan_adoptions=adopted or 0, plan_met=met or 0)
+                                     resource_proposals=offers, source_supported=supported or 0,
+                                     rule_prompts=shown, rule_followed=followed or 0)
             for wave in (1, 2):
                 draws = [row for row in rows if row["system"]["wave"] == wave]
                 scores = [row["J"] for row in draws if row["rss_proposed"]]
