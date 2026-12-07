@@ -181,11 +181,14 @@ RSS makespan with the following observed results. The final
 | Comparison set | Best observed makespan | Method |
 | --- | ---: | --- |
 | Five RSS deterministic dispatch rules | 415 | LPT |
-| Five project RL policies with per-instance evaluation logs | 431 | PNC-MLPPO |
+| Best during training across seeds 0/1/2, 1,000 episodes per seed | 350 | PPO (GAE) |
 
 Running `tools/pdr_table.py --instances Huang2012Fig1Revised_1111` with the
 server PN files gives FIFO 524, SPT 1081, LPT 415, SRPT 1001 and LRPT 582
-(all completed, default unshielded dispatch). For RL, taking the minimum of
+(all completed, default unshielded dispatch). PPO reached 350, 350 and 374
+during training; greedy evaluations reached 355, 350 and 377.
+See the [PPO and DQN protocols and results](docs/results/baselines_ppo_dqn.md).
+In the earlier comparison, taking the minimum of
 the `SUCCESS` rows in `PN_GAT_PPO/Eval_result/<method>/Huang2012Fig1Revised_1111.csv`
 gives PNC-MLPPO 431, PNC-GAPPO 432, PNC-GADQN 453, PNC-MLPDQN 751 and
 PN-GAPPO 843, matching the project's `Eval_result/MSP_Summary.csv`. The PN
@@ -195,9 +198,10 @@ On `Huang2012Fig1Revised_4444` (making-span; lower is better):
 
 | Method | Makespan |
 | --- | --- |
-| DQN | 1195 |
+| PPO (GAE, best during training across three seeds) | 1124 |
+| DQN (historical configuration) | 1195 |
 | LPT | 1325 |
-| PPO | 1432 |
+| PPO (historical configuration) | 1432 |
 | MCTS | 1907 |
 | RSS, historical system adapter, 48 rounds | 2551 |
 | RSS-V2, historical mixed-parent run, 48 rounds | 1315 |

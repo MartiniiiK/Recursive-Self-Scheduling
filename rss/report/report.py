@@ -1103,8 +1103,8 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
     references = {}
     if posthoc:
         references = {
-            "Huang2012Fig1Revised_1111": {"PDR (LPT)": 415, "RL (PNC-MLPPO)": 431},
-            "Huang2012Fig1Revised_4444": {"PDR (LPT)": 1325, "RL (DQN)": 1195},
+            "Huang2012Fig1Revised_1111": {"PDR (LPT)": 415, "PPO (GAE, best of 3 seeds)": 350},
+            "Huang2012Fig1Revised_4444": {"PDR (LPT)": 1325, "PPO (GAE, best of 3 seeds)": 1124},
         }.get(runner.net.name, {})
     records = [(row["round"], item["draw_id"], item["source"], item["old_J"], item["new_J"])
                for row in rounds for item in (row.get("metrics") or {}).get("records", [])]
