@@ -890,3 +890,63 @@ gives identical counts on the three earlier runs it was re-verified against.
 `system_replay_loss`, 18,824 `system_feas_visit`, 261 `system_feas_pair`, 4 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Verification run for `c15e989`: fresh proposals trained on terminal outcomes
+
+`verify_ChenFig5_33_c15e989` runs `ChenFig5_33` on
+[`c15e989`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/c15e989)
+(*Execute fresh schedule proposals and train on their terminal outcomes*, on top of
+[`5ac0c72`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/5ac0c72)
+*Teach fresh scheduling from witnessed opportunities and resource tradeoffs*), with the
+same warm-up config and online budget as `verify_ChenFig5_33_1a3c28c`. Phase 0 reproduced
+exactly (`384 proposals, 49 verified orders, 25 targets, 3 epochs, B0 = 70`).
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` | `cdeb393` | `84eeeea` | `8c20ffa` | `44aaa28` | `1a3c28c` | `c15e989` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| committed best | 59 | 59 | 59 | 60 | 58 | 61 | 61 | **57** | 58 |
+| offline observed-graph best | 59 | 54 | 58 | 56 | 57 | 61 | 59 | 57 | **56** |
+| offline gap | 0 | 5 | 1 | 4 | 1 | 0 | 2 | 0 | 2 |
+| feasible rate | 35.7 % | 52.7 % | 66.9 % | 69.5 % | 53.1 % | 88.0 % | 59.7 % | 68.1 % | **70.0 %** |
+| deadlocks | 494 | 363 | 254 | 234 | 360 | 98 | 329 | 261 | **245** |
+| accepted updates | 33 | 46 | 47 | 47 | 43 | 39 | 37 | **48** | 44 |
+| distinct makespans | 28 | 39 | 45 | 47 | 37 | 34 | 43 | **50** | 48 |
+| round 48 | 7/16, 65 | 8/16, 63 | 14/16, 61 | 13/16, 68 | 15/16, 70 | 16/16, 71 | 14/16, 63 | 14/16, 57 | **16/16**, 58 |
+| wall clock | 1424 s | 1968 s | 2378 s | 2451 s | 1872 s | 1447 s | 2654 s | 2505 s | 2406 s |
+
+B0 = 70 -> online best 58 in round 37 -> final 58, with 58 still the best round-48
+proposal and `offline_best = 56` (gap 2), the best observed graph of the series.
+
+Against `1a3c28c` directly: one makespan unit worse on the committed best (58 against 57)
+and a much later record (r37 against r16), but better on everything else - observed graph
+56 against 57, feasibility 70.0 % against 68.1 %, deadlocks 245 against 261, feasible
+middle third 189 against 169 of 256, and a round 48 in which all 16 proposals complete.
+Diversity is slightly lower (48 distinct makespans against 50) and one fewer update block
+is accepted (44 against 48).
+
+Fresh-proposal work recorded in this run:
+
+| | |
+|---|---:|
+| proposals that read another state's resource contrast in the action prompt | 376 |
+| proposals that revise a complete draft | 280 |
+| of those, more than one cut chosen | 240 |
+| of those, at least two cuts actually re-sampled | 130 |
+| revisions that completed exactly and beat their own draft | 5 |
+
+```
+{'fresh_deadlocks': 166, 'replay_deadlocks': 79, 'negative': 155, 'positive': 141}
+```
+
+166 + 79 = 245 matches the deadlock count in `draw`. `check_system_training` (now
+asserting terminal proposal credit), `check_checkpoint` and `check_coordination` all
+report OK on this commit.
+
+`record.sqlite.gz`: 7,502,787 B, sha256
+`1adeab23492226d7f87813d235d37808f466d31bdcd65123ac4f1190bc076ca1`
+(`pragma integrity_check` ok; 817 draws, 572 exact, 607 `system_revision_interval`,
+11,634 `system_free_choice`, 1,955 `system_retained_interval`, 178
+`system_replay_loss`, 18,624 `system_feas_visit`, 243 `system_feas_pair`, 6 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.
