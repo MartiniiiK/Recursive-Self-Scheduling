@@ -195,7 +195,10 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     if episode.history:
         # Case selection is still agent-directed. Fresh action prompts describe
         # live resources and outcomes rather than supplying the case's next labels.
-        comparison = " ".join(case.describe() for case in episode.cases) if planning else ""
+        comparison = episode.contrast if key == episode.contrast_state else ""
+        if not episode.segments and not comparison:
+            comparison = (("Selected historical contrast (at its recorded state): " + episode.contrast)
+                          if episode.contrast else " ".join(case.describe() for case in episode.cases))
     prior = " ".join(choice_label(t) for t in episode.actions[-10:])
     tail = (f"Emit the next {budget} firing labels from this state, one label per firing. "
             f"At a finished marking use {choice_label(runner.stop_label)} to stop. "
@@ -204,6 +207,10 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     choices = "# Immediate effects of offered choices\n" + "\n".join(effects[t] for t in offered)
     episode.prompt_rule = None
     instruction = "Give one short plan for the current queues and legal order." if planning else tail
+    if episode.target is None and not episode.segments:
+        instruction = ("Propose a resource allocation by emitting its executable firing labels. "
+                       "Use the current queues, capacity and timers to decide what can run together "
+                       "and which work can wait. Your order may be new. " + tail)
     if planning and episode.example:
         instruction = proposal_instruction(episode.example)
     elif not planning and episode.rules:
@@ -235,6 +242,13 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     direct = episode.history.contrast(key, state.clock, offered) if episode.history else None
     roles = (list(runner._system.resource_memory.matches(runner._system, key, M, R, offered))
              if episode.history else [])
+    if episode.history:
+        if comparison and episode.contrast:
+            direct, roles = None, []
+        elif direct:
+            roles = []
+        elif roles:
+            roles = [max(roles, key=lambda item: item["states"])]
     episode.prompt_opportunity = direct
     episode.resource_cards = roles
     exact = opportunity_text(direct, choice_label)
@@ -452,6 +466,8 @@ def _finish(runner, episode, r, behaviour_version):
                                if len(episode.actions) > len(episode.prefix) else None),
               "baseline": getattr(target, "reference_j", None),
               "temperature": float(runner.cfg.temperature)}
+    if target is None:
+        system["proposal_mode"] = "executable_fresh"
     if episode.draft:
         system["revision"] = dict(draft=episode.draft.draw, cuts=list(episode.edit_cuts),
                                   copied=episode.copied, sampled_edits=episode.edit_starts, draft_J=episode.draft.cost)
@@ -578,14 +594,17 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
                                  "replay" if target else "open", actions=list(prefix), wave=wave,
                                  cases=agenda.cases, archive_choices=agenda.audit, draft=agenda.draft,
                                  edit_cuts=agenda.edit_cuts, draft_cursor=len(prefix),
-                                 start_group=agenda.group, lineage=agenda.lineage, example=agenda.card, contrast=agenda.contrast,
+                                 start_group=agenda.group, lineage=agenda.lineage, example=agenda.card if target is not None else None, contrast=agenda.contrast,
                                  contrast_state=agenda.contrast_state, history=history if target is None else None))
-    leaders = [ep for ep in episodes if ep.branch is None or ep.slot == ep.branch.prompt_slot]
+    # Fresh proposals use the live schedule sampler below. Its first output is
+    # executed once, under the same behaviour law used for the LoRA update.
+    leaders = [ep for ep in episodes if ep.target is not None and
+               (ep.branch is None or ep.slot == ep.branch.prompt_slot)]
     evidence = _evidence(runner.store.con, r)
     prompts = [_messages(runner, ep, r, 0, None, topology, status_topology,
                          feedback, ep.branch, planning=True) for ep in leaders]
     mode = getattr(runner.policy, "base_text_mode", None)
-    with mode() if mode else nullcontext():
+    with mode() if leaders and mode else nullcontext():
         batch = max(1, int(runner.cfg.sample_batch))
         by_slot = {}
         free = [(ep,msg) for ep,msg in zip(leaders,prompts) if ep.example is None]
@@ -605,6 +624,8 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
                 by_slot[ep.slot] = clause_text(menu[idx])
     runner.cost["model_calls"] += sum((n+batch-1)//batch for n in (len(free),len(constrained)))
     for ep in episodes:
+        if ep.target is None:
+            continue
         ep.plan = by_slot[ep.branch.prompt_slot if ep.branch else ep.slot]
         ep.rule_evidence = evidence
         if ep.branch is not None:

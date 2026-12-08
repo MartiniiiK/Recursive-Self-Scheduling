@@ -240,10 +240,6 @@ class PlanRow:
     #: proposal share the advantage and only the short branch has a decision mask.
     menu_vocab: Optional[List[int]] = None
     start_advantage: Optional[float] = None
-    decision_advantage: Optional[float] = None
-    decision_mask: Optional[List[float]] = None
-    revision_weights: Optional[List[float]] = None
-    opportunity_weights: Optional[List[float]] = None
     feasibility_credit: Optional[tuple] = None
     step_logps: Optional[list] = None
     length_weighted: bool = False
@@ -283,9 +279,6 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             token_mask=s.get("token_mask"),
             unit=s.get("unit") or s["draw_id"],
             menu_vocab=s.get("menu_vocab"), start_advantage=s.get("start_advantage"),
-            decision_advantage=s.get("decision_advantage"),
-            decision_mask=s.get("decision_mask"), revision_weights=s.get("revision_weights"),
-            opportunity_weights=s.get("opportunity_weights"),
             feasibility_credit=s.get("feasibility_credit"),
             step_logps=s.get("step_logps"),
             length_weighted=bool(s.get("length_weighted"))))
@@ -304,7 +297,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
         if all("fresh_reference" in samples[units[u][0]] for u in ukeys):
             ref = samples[units[ukeys[0]][0]]["fresh_reference"]
             if ref is None:
-                adv = [0.] * len(ukeys)
+                adv = plan_advantages([utility(blk.rows[units[u][0]].J, sigma) for u in ukeys], variant)
             else:
                 margins = np.array([(ref-blk.rows[units[u][0]].J)/max(1.,abs(ref)) for u in ukeys])
                 peers = np.asarray(plan_advantages(margins, variant))
@@ -321,17 +314,18 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             anchor = float(parents[0])
             scale = max(1.0, abs(anchor))
             us = [(anchor - float(blk.rows[units[u][0]].J)) / scale for u in ukeys]
-            adv = improvement_advantages(us, 0.0, variant, fail_scale=fail_scale)
             if all(samples[i].get("training_protocol") == "system_tokens" for i in idx):
-                # Penalize a replay regression only on its evidenced interval.
-                adv = [max(0., a) for a in adv]
+                # An anchored proposal has a frozen, observed completion reference,
+                # even when every newly sampled continuation is slower.
+                adv = np.clip(us, -1., 1.)
+            else:
+                adv = improvement_advantages(us, 0.0, variant, fail_scale=fail_scale)
         else:
             us = [utility(blk.rows[units[u][0]].J, sigma) for u in ukeys]
             adv = plan_advantages(us, variant=variant)
         for u, a in zip(ukeys, adv):
             for i in units[u]:
                 # A verified online record has its own whole-schedule baseline.
-                # The short same-state decision still uses its separate mask and reference.
                 blk.rows[i].advantage = float(samples[i].get("start_advantage", samples[i].get("record_advantage", a)))
         if all(abs(blk.rows[i].advantage) < 1e-12 for i in idx):
             n_flat += 1
@@ -465,14 +459,9 @@ def _objective_scales(rows):
 
 
 def system_pg_weights(rows):
-    """Return one proposal-normalized task weight per token for system rows.
-
-    Keep the proposal's whole-continuation weight and add a bounded interval
-    bonus when two verified continuations rejoin. The latter applies
-    only to the newly sampled decision tokens. No second row or KL term is added.
-    """
-    whole, decision = {}, {}
-    whole_sizes, decision_sizes = Counter(), Counter()
+    """Share a proposal's terminal advantage over its actually sampled choices."""
+    whole = {}
+    whole_sizes = Counter()
     for i, row in enumerate(rows):
         if not row.length_weighted:
             continue
@@ -481,37 +470,12 @@ def system_pg_weights(rows):
                           else np.ones(len(row.label_ids)), dtype=np.float64)
         whole[i] = base
         whole_sizes[unit] += float(base.sum())
-        if row.decision_mask is not None:
-            focus = np.asarray(row.decision_mask, dtype=np.float64)
-            if base.shape != focus.shape or np.any(focus > base):
-                raise ValueError(f"{row.draw_id}: decision mask exceeds active tokens")
-            decision[i] = focus
-            decision_sizes[unit] += float(focus.sum())
-
     speed_scale, feasibility_scale = _objective_scales(rows)
     weights = [None] * len(rows)
     for i, base in whole.items():
         row = rows[i]
         unit = row.unit or row.draw_id
-        focus_size = decision_sizes[unit]
-        mix = 0.5 if focus_size else 0.0
-        weights[i] = row.advantage * base / max(1.0, whole_sizes[unit])
-        if i in decision and focus_size:
-            weights[i] += mix * float(row.decision_advantage) * decision[i] / focus_size
-        if row.revision_weights is not None:
-            local = np.asarray(row.revision_weights, dtype=np.float64)
-            if local.shape != base.shape or np.any((local != 0) & (base == 0)):
-                raise ValueError("revision credit outside sampled actions")
-            # An exact faster subinterval keeps its own credit even in a slow schedule.
-            # Do not count a legacy overlapping bonus twice on the same action.
-            weights[i] = np.where(local > 0, np.maximum(weights[i], local), weights[i])
-            weights[i] = np.where(local < 0, np.minimum(weights[i], local), weights[i])
-        if row.opportunity_weights is not None:
-            opportunity = np.asarray(row.opportunity_weights, dtype=np.float64)
-            if opportunity.shape != base.shape or np.any((opportunity != 0) & (base == 0)):
-                raise ValueError("fresh opportunity credit outside sampled actions")
-            weights[i] = np.where(opportunity > 0, np.maximum(weights[i], opportunity), weights[i])
-            weights[i] = np.where(opportunity < 0, np.minimum(weights[i], opportunity), weights[i])
+        weights[i] = row.advantage * base / max(1., whole_sizes[unit])
         weights[i] *= speed_scale
         if row.feasibility_credit is not None:
             k, advantage, _ = row.feasibility_credit
@@ -616,10 +580,9 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         return stats
     task = system_pg_weights(rows)
     if update_mode == "ppo":
-        task = [w if r.revision_weights is not None or r.opportunity_weights is not None else None for w,r in zip(task,rows)]
+        task = [w if r.step_logps is not None else None for w, r in zip(task, rows)]
     eligible = [i for i, (row, weights) in enumerate(zip(rows, task))
-                if ((abs(row.advantage) >= 1e-12 or row.feasibility_credit is not None
-                     or (row.decision_advantage and row.step_logps)) if weights is None
+                if ((abs(row.advantage) >= 1e-12 or row.feasibility_credit is not None) if weights is None
                     else np.any(np.abs(weights) >= 1e-12))]
     if not eligible:
         stats["reason"] = "every advantage is zero in this block"
@@ -635,11 +598,6 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     row_weights = [1.0 / unit_sizes[u] for u in unit_keys]
     N = float(len(unit_sizes))
     speed_scale, feasibility_scale = _objective_scales(rows)
-    focus_tokens = Counter()
-    if update_mode == "ppo":
-        for row in rows:
-            if row.decision_mask and row.step_logps:
-                focus_tokens[row.unit or row.draw_id] += sum(row.decision_mask)
     stats["units"] = len(unit_sizes)
     # KL is estimated on a subset when the block is larger than the row budget; the subset is
     # drawn uniformly without replacement from a seed the caller controls, and the ids are
@@ -742,14 +700,6 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                         k, value, old = r.feasibility_credit
                         local_ratio = torch.exp(tok_i[k] - old)
                         pgs.append(-feasibility_scale * torch.min(local_ratio*value, local_ratio.clamp(1-clip,1+clip)*value))
-                    if r.decision_mask and r.step_logps:
-                        old = tok_i.new_tensor(r.step_logps)
-                        mask = tok_i.new_tensor(r.decision_mask)
-                        token_ratio = torch.exp(tok_i - old)
-                        value = r.decision_advantage
-                        focused = torch.minimum(token_ratio*value, token_ratio.clamp(1-clip,1+clip)*value)
-                        pgs.append(-0.5 * speed_scale * (focused*mask).sum()
-                                   / focus_tokens[r.unit or r.draw_id])
                     clips.append(((ratio - 1).abs() > clip).float())
                 if i in kl_set and kl_coef:
                     if kl_mode == "v1":

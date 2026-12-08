@@ -398,7 +398,8 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
         cards[pair].append((label, dict(source=source,state=key,facts=f)))
     requested = _browse(runner, [
         [("Use the selected observations directly", None), *cards.get(frozenset(c.draw for c in cases), ())]
-        for cases in selected], ["Choose which measured resource contrast to formulate a policy from."]*len(groups), audits)
+        if start != "root" else [] for cases, start in zip(selected, starts)],
+        ["Choose which measured resource contrast to formulate a policy from."]*len(groups), audits)
     targets, agendas = {}, {}
     for group, cases, start, audit, card, contrast, cuts in zip(groups, selected, starts, audits, requested, contrasts, edits):
         target = None

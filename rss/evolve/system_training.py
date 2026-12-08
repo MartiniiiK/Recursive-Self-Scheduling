@@ -8,7 +8,6 @@ from collections import defaultdict
 from numbers import Real
 
 from rss.evolve.system_rollout import OpeningGrammar
-from rss.intention.dispatch_experience import dispatch_state_key
 
 
 SYSTEM_TOKENS = "system_tokens"
@@ -46,37 +45,6 @@ def _timed_state(runner, witness, cut):
         return tuple(runner.net.start), tuple(runner._roll().R0.ravel()), 0.0
     return (tuple(witness["states"][cut - 1]), tuple(witness["rs"][cut - 1]),
             float(witness["g"][cut - 1]))
-
-
-def _check_opportunities(runner, facts, witness, start, plan, allowed, rr, cache):
-    reference_key = ("fresh_record", rr)
-    if reference_key not in cache:
-        cache[reference_key], = runner.store.con.execute(
-            "select min(J) from system_outcome where exact=1 and round_id<?", (rr,)).fetchone()
-    offsets = set()
-    for fact in facts:
-        k = fact["offset"]
-        if not isinstance(k, int) or not 0 <= k < len(plan) or k in offsets:
-            return False
-        offsets.add(k)
-        mark, timers, clock = _timed_state(runner, witness, start+k)
-        menu = set(allowed(plan[:k]))
-        if (fact["state"] != dispatch_state_key(mark, timers) or fact["target"] != cache[reference_key]
-                or not math.isclose(fact["clock"], clock, abs_tol=1e-6, rel_tol=0.)
-                or len(menu) < 2 or plan[k] not in menu):
-            return False
-        for action, remaining, draw, cut in fact["seen"]:
-            source_key = ("fresh_witness", rr, draw)
-            if source_key not in cache:
-                cache[source_key] = _own_history(runner, draw, rr)
-            source = cache[source_key]
-            if not source or not 0 <= cut < len(source[0]) or action not in menu or source[0][cut] != action:
-                return False
-            m, r, arrival = _timed_state(runner, source[2], cut)
-            if ((m, r) != (mark, timers)
-                    or not math.isclose(source[1]-arrival, remaining, abs_tol=1e-6, rel_tol=0.)):
-                return False
-    return True
 
 
 def _reference_ok(runner, system, round_id, parent_score, baseline, timed_state):
@@ -283,8 +251,15 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
         if branch and i == 0:
             branch["trainable"] = tuple(len(masks[key](plan[:j])) > 1 for j in range(len(plan)))
 
-        if stop > changed_at:
-            copied = max(0, changed_at - start)
+        logps = segment.get("step_logps")
+        if logps is not None and (len(logps) != len(plan) or not all(map(_finite, logps))
+                                  or not math.isclose(sum(logps), logq, rel_tol=1e-6, abs_tol=1e-6)):
+            return []
+        if system.get("proposal_mode") == "executable_fresh" and logps is None:
+            return []
+        active = [float(start+k >= changed_at and len(masks[key](plan[:k])) > 1)
+                  for k in range(len(plan))]
+        if any(active):
             samples.append({
                 "draw_id": f"{draw['draw_id']}#system-{i}",
                 "unit": draw["draw_id"],
@@ -300,24 +275,12 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
                 "outcome": "completed",
                 "repairs": 0,
                 "allowed": masks[key],
-                "token_mask": [0.0] * copied + [1.0] * (len(plan) - copied) if copied else None,
+                "token_mask": active if not all(active) else None,
                 "training_protocol": SYSTEM_TOKENS,
                 "length_weighted": True,
                 "system_branch": branch if not samples else None,
                 "update_key": group,
             })
-            if system.get("root") and not prefix and not revision and not branch_group:
-                samples[-1]["fresh_root"] = True
-                samples[-1]["fresh_round"] = round_id
-                samples[-1]["resource_cards"] = segment.get("resource_cards", [])
-            facts = segment.get("opportunities", ())
-            if facts and system.get("root") and not prefix and not revision and not branch_group:
-                logps = segment.get("step_logps") or []
-                if len(logps) != len(plan) or not all(map(_finite, logps)):
-                    return []
-                if not _check_opportunities(runner, facts, witness, start, plan, masks[key], round_id, masks):
-                    return []
-                samples[-1]["opportunities"] = facts
         start = stop
     return samples if consume_copy(start) == len(actual) and copy is None else []
 
@@ -374,7 +337,7 @@ def _completion_sample(runner, draw, parts, contrast):
         unit = draw["draw_id"]
         part = dict(unit=unit, draw_id=f"{unit}#completion-{cut}", start=start,
                     prompt_ids=ids, label_ids=labels, plan=plan, temperature=temp,
-                    logq_old=sum(seg["step_logps"]), J=None, parent_J=None, outcome="completion_contrast",
+                    logq_old=sum(seg["step_logps"]), step_logps=seg["step_logps"], J=None, parent_J=None, outcome="completion_contrast",
                     repairs=0, allowed=allowed, token_mask=[float(j==k) for j in range(len(plan))],
                     training_protocol=SYSTEM_TOKENS, length_weighted=True, update_key=("completion",unit))
     part["feasibility_credit"] = (k, weight, seg["step_logps"][k])
@@ -404,94 +367,6 @@ def apply_feasibility_credit(runner, draws, samples, policy_version, lo, hi):
                 break
     return {"feasibility_credit": details}
 
-
-def _revision_credit(con, draw, parts):
-    # Only stochastic, newly sampled actions can explain a changed interval.
-    intervals = list(con.execute(
-        """select * from (
-               select cut,stop,rival,elapsed,previous,credit from system_revision_interval
-               where draw_id=? and credit>0
-               union all
-               select i.rival_cut,i.rival_stop,i.draw_id,i.previous,i.elapsed,
-                      (i.elapsed-i.previous)/max(1.,i.previous)
-               from system_revision_interval i join draw d on d.draw_id=i.rival
-               where i.rival=? and d.round_id=i.round_id
-           ) order by stop-cut,abs(credit),cut,rival""", (draw,draw)))
-    if not intervals:
-        return []
-    tokens = {}
-    for part in parts:
-        for k, active in enumerate(part["token_mask"] or [1]*len(part["plan"])):
-            if active and part.get("step_logps") and len(part["allowed"](part["plan"][:k])) > 1:
-                tokens[part["start"]+k] = (part, k)
-    spans, occupied = [], set()
-    for start,stop,rival,elapsed,previous,adv in intervals:
-        if occupied.intersection(range(start,stop)):
-            continue
-        active = [tokens[k] for k in range(start,stop) if k in tokens]
-        if active:
-            occupied.update(range(start,stop))
-            spans.append((dict(draw=draw, rival=rival, start=start, stop=stop, elapsed=elapsed,
-                               previous=previous, advantage=adv, sampled_choices=len(active)),active))
-    for detail, active in spans:
-        for part,k in active:
-            values = part.setdefault("revision_weights", [0.]*len(part["plan"]))
-            values[k] = detail["advantage"] / (len(active)*len(spans))
-    return [detail for detail,_ in spans]
-
-
-def add_system_decision_credit(samples, con):
-    """Bound a verified interval's token bonus by the selection-time historical return."""
-
-    by_draw = defaultdict(list)
-    for part in samples:
-        by_draw[part["unit"]].append(part)
-    details = []
-    revisions = []
-    for draw, parts in by_draw.items():
-        revisions.extend(_revision_credit(con, draw, parts))
-        candidates = con.execute(
-            "select * from (select facts,credit,cut,rival from system_retained_interval where draw_id=? and credit>0 "
-            "union all select facts,credit,cut,rival from system_coordination where draw_id=? and credit>0 "
-            "union all select facts,-loss,cut,json_extract(facts,'$.other.draw') from system_replay_loss "
-            "where draw_id=?) order by (credit<0) desc,abs(credit) desc,cut,rival", (draw,draw,draw))
-        for raw, credit, _, _ in candidates:
-            f = json.loads(raw)
-            start, stop = f["arm"]["cut"], f["arm"]["stop"]
-            advantage = max(-1., min(1.,credit/max(1.,f["history"])))
-            masks = []
-            free_split = False
-            for part in parts:
-                plan = part["plan"]
-                base = part["token_mask"] or [1]*len(plan)
-                mask = [float(start <= part["start"]+k < stop and base[k]>0
-                              and len(part["allowed"](plan[:k]))>1) for k in range(len(plan))]
-                split = start - part["start"]
-                if credit < 0 and 0 <= split < len(plan) and mask[split]:
-                    free_split = f["other"]["action"] in part["allowed"](plan[:split])
-                if any(mask):
-                    masks.append((part,mask))
-            if not masks:
-                continue
-            if credit < 0 and (not free_split or (f["terminal"] and sum(sum(m) for _,m in masks)!=1)):
-                continue
-            for part,mask in masks:
-                part.update(decision_advantage=advantage, decision_mask=mask)
-            detail = dict(draw=draw, rival=f["other"]["draw"], state=f["state"],
-                                credit_from=start, credit_stop=stop, join_state=f["join_state"],
-                                historical_remaining=f["history"], endpoint_lead=f["lead"],
-                                retained_gain=f.get("retained",f["finish"]), advantage=advantage,
-                                source=f.get("source","coordination"),
-                                credited_tokens=int(sum(sum(mask) for _,mask in masks)))
-            if credit < 0:
-                detail.update(selection_reference=f["baseline"], reference_cut=f["reference_cut"],
-                              alternate=f["other"]["action"], credited_cuts=[
-                                  part["start"]+k for part,mask in masks for k,on in enumerate(mask) if on])
-            details.append(detail)
-            break
-    return {"revision_credit": revisions, "decision_credit": {"credited_proposals":len(details),
-                                "credited_tokens":sum(d["credited_tokens"] for d in details),
-                                "comparisons":details}}
 
 def start_choice_samples(runner, draws, version):
     """One sampled final commitment per sibling cohort. Compare outcomes only within its wave."""

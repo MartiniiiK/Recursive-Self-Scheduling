@@ -66,9 +66,7 @@ from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
 from rss.evolve.system_training import start_choice_samples
-from rss.evolve.system_training import add_system_decision_credit, apply_feasibility_credit, system_samples
-from rss.evolve.fresh_resources import fresh_resource_credit
-from rss.evolve.fresh_opportunity import opportunity_credit
+from rss.evolve.system_training import apply_feasibility_credit, system_samples
 from rss.evolve.fresh_quality import fresh_references, open_quality
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
@@ -3758,7 +3756,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             coverage_roots = [row for row in roots if row["system"].get("portfolio") == "coverage"]
             open_roots = [row for row in roots if row["system"].get("portfolio") == "open"]
             metrics["system"] = dict(self._system.observe(r, rows, before),
-                                     fresh_quality=open_quality(open_roots, roots[0]["system"]["fresh_references"]
+                                     fresh_quality=open_quality(roots, roots[0]["system"]["fresh_references"]
                                                                 if roots else fresh_references(self.store.con, r)),
                                      agent_case_pairs=sum(len(row["system"]["archive_cases"]) == 2 for row in rows
                                                           if row["slot"] == row["system"]["start_group"]),
@@ -4495,7 +4493,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 continue
             if d.get("training_protocol") == SYSTEM_TOKENS:
                 segments = system_samples(self, d, policy_version, system_masks)
-                if segments and segments[0]["parent_J"] is None:
+                if segments and d["anchor"]["system"].get("root"):
                     rr = int(d["round"])
                     reference = d["anchor"]["system"].get("fresh_references")
                     if reference is None:
@@ -4504,7 +4502,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                             fresh_thresholds[rr] = fresh_references(self.store.con, rr)
                         reference = fresh_thresholds[rr]
                     for segment in segments:
-                        segment["fresh_reference"] = reference["training"] if d["anchor"]["system"].get("root") else None
+                        segment["fresh_reference"] = reference["training"]
                 if segments and d["draw_id"] in record_gains:
                     old, new = record_gains[d["draw_id"]]
                     if new == d["J"]:
@@ -4619,11 +4617,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                            else m.get("token_mask")),
                             "update_key": key}
                            for m in members if m.get("label_ids"))
-        focus_stats = (add_system_decision_credit(system_rows, self.store.con)
-                       if system_rows else {})
+        focus_stats = {}
         if self._system is not None:
-            focus_stats["fresh_resource_credit"] = fresh_resource_credit(system_rows, self.store.con)
-            focus_stats["fresh_opportunity_credit"] = opportunity_credit(system_rows)
             focus_stats.update(apply_feasibility_credit(self, gen, system_rows, policy_version, lo, r))
         deferred = {}
         if self._system is not None:
@@ -4649,16 +4644,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                             samples.extend(parts)
             focus_stats["record_retry"] = list(deferred)
         samples.extend(dispatch_choices.values())
-        # An anchored group with no improvement has zero task advantage.
-        # Keep its executions in replay; spend the PG forward/backward budget
-        # on groups with useful contrasts, including their slower siblings.
-        trainable_system = system_rows
-        if self.cfg.update_mode == "pg":
-            active = {s["update_key"] for s in system_rows
-                      if s["parent_J"] is None or s["J"] < s["parent_J"]
-                      or s.get("revision_weights") or s.get("decision_advantage") or s.get("record_advantage") or s.get("feasibility_credit")}
-            trainable_system = [s for s in system_rows if s["update_key"] in active]
-        samples.extend(trainable_system)
+        samples.extend(system_rows)
         samples.extend(self._recombine_samples(gen))
         positives = len({s.get("unit") or s["draw_id"] for s in samples
                         if s.get("parent_J") is not None and s.get("J") is not None
@@ -4678,7 +4664,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  "dispatch_proposals": len(dispatch_choices),
                  "system_proposals": len({row["unit"] for row in system_rows}),
                  "system_segments": len(system_rows),
-                 "system_pg_segments_selected": len(trainable_system),
+                 "system_pg_segments_selected": len(system_rows),
                  "system_record_credit": record_credit,
                  "composed": sum(1 for d in draws
                                  if d.get("training_protocol") == SEGMENT_REFS),
@@ -4702,9 +4688,14 @@ class AgentProposalV2Runner(AgentProposalRunner):
             return stats
         block = build_plan_block(samples, self.sigma, group_key=lambda s: s["update_key"],
                                  variant="v2", fail_scale=float(self.cfg.fail_scale))
-        focus_stats["fresh_credit"] = [
-            dict(draw=row.unit, J=row.J, reference=s["fresh_reference"], advantage=row.advantage)
-            for s,row in zip(samples,block.rows) if "fresh_reference" in s and s["start"]==0]
+        # A forced opening may occupy a complete segment. Record the first
+        # trainable segment once per proposal, whichever segment contains it.
+        fresh_credit = {}
+        for sample, row in zip(samples, block.rows):
+            if "fresh_reference" in sample and row.unit not in fresh_credit:
+                fresh_credit[row.unit] = dict(draw=row.unit, J=row.J, reference=sample["fresh_reference"],
+                                              advantage=row.advantage, first_sampled_segment=sample["start"])
+        focus_stats["fresh_credit"] = list(fresh_credit.values())
         main = str(self.cfg.update_mode) == "pg"
         kl_coef = float(self.cfg.kl_coef or 0.0)
         kl_mode = str(self.cfg.kl_mode)

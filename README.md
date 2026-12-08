@@ -143,7 +143,7 @@ For analysis, keep the terminal log, `record.sqlite`, `record_config.json`,
 `report.md`, and `best_trace.json` when the run produced a verified schedule.
 Keep `final_adapter.pt` to reuse the learned policy.
 
-The existing planning call can induce a resource policy from two verified
+For replay, the existing planning call can induce a resource policy from two verified
 continuations with the same marking and residual clocks. RSS aligns them at
 successive shared states and measures both elapsed times from the divergence.
 A permutation that rejoins at equal elapsed time earns zero local credit.
@@ -180,46 +180,32 @@ firings and time-neutral permutations, measures time to rejoin, and bounds the
 retained lead at every later shared endpoint and completion. The ledger stores
 one witnessed comparison per qualifying divergence in `system_retained_interval`. Its
 measured timing and overlap can enter a matching prompt in the following round.
-The local training bonus is limited by both the retained lead and the
-improvement over the pre-round best remaining time. Its mask covers freely
-selected, newly generated firings inside that interval. The update ledger
-identifies these comparisons with `source=historical_interval`.
 
 Fresh completions in `evolve` use a reference frozen before their round. RSS
 takes the lower quartile of verified fresh makespans, requiring that at least
 two distinct prior rounds reached that quality. The training threshold can
 tighten over time. Current peers adjust the magnitude by up to 25%. Faster
 draws receive positive whole-schedule credit, slower draws negative credit,
-and ties zero. Before calibration only the separate record or local signals
-can supply credit. A verified new record retains its existing record reward.
+and ties zero. Before calibration, completed fresh peers from the same
+round supply a group-relative advantage. A new global record retains its
+whole-proposal reward.
 
-For replay regressions RSS compares the sampled continuation with the exact
-timed-state witness recorded at selection. `system_replay_loss` records
-intervals whose time loss persists to completion. A local penalty requires
-both first actions to have been available at the divergence. It covers only
-freely sampled firings in that interval. A comparison rejoining only at
-completion needs a single discretionary firing to qualify. Accepted updates
-identify the affected token positions under `decision_credit` with source
-`replay_loss`.
+Replay continuations use the signed change against their verified selection-time
+reference. The archive keeps measured elapsed times and losses in
+`system_replay_loss`, including cases where an early lead disappears.
 
-The per-round `metrics.system.fresh_quality` and the open-proposal table in
-`report.md` track completion rate, fixed-target hit rate and median completed
-makespan. The evaluation target freezes after two distinct rounds with
-verified open completions. Only autonomous `fresh/open` proposals enter
-this evaluation, including deadlocks in both probability denominators.
-
-Local policy credit requires an intermediate rejoin on the same route with a
-measured resource effect against the historical best at the divergence.
-The smaller of the endpoint lead and remaining-time improvement bounds this
-bonus. Only newly sampled, non-forced tokens in the interval receive it.
-Whole-schedule credit still applies to the sampled continuation.
+The per-round `metrics.system.fresh_quality` and `report.md` cover every
+proposal generated from the initial state. They include completion rate,
+fixed-target hit rate, median and empirical lower quartile of completed
+makespans. The evaluation target freezes after two rounds with verified
+fresh completions. Both rates include failed proposals in the denominator.
 
 The `system_coordination` table stores both witnesses, cut and rejoin clocks,
 work, overlap, route flag, final gap and local credit bound. Join
 `system_coordination_junction` to the replay draw's anchor to identify the
 source of a recalled cut. Link `system_resource_contrast`,
 `system_resource_proposal` and `system_resource_use` to trace a policy from
-its source through execution. Actual credited token counts are in the update log.
+its source through execution on replay.
 The per-round report includes fresh-start best and median makespan.
 The `draw` table retains the inherited prefix, reference witness, sampled
 branch, segment prompts and masks, and final action sequence and makespan.
@@ -333,14 +319,15 @@ actually copied. Sampled actions remain in `system.segments`. The
 `system_revision_interval` table records elapsed times between matching pairs
 of timed states, even when the faster segment belongs to a slower schedule.
 These comparisons are available in the following round's archive menu.
-`block.stats_json.revision_credit` lists the on-policy intervals used for
-training. A faster historical interval can penalize a slower live edit without
-training on stale action probabilities. Check `updated` for acceptance. Copied
-actions have no policy loss.
+Copied actions and forced firings are excluded from the proposal gradient.
+Interval measurements remain available for replay, prompts and audit.
 
 ### Fresh scheduling from resource and completion evidence
 
-Fresh proposals start at the initial marking and can generate any legal order.
+The live schedule adapter reads the initial state and proposes an executable
+sequence of firing labels. This first segment runs immediately. Each further
+segment uses the updated simulated state. Fresh slots use neither a separate
+prose-planning call nor a menu of previously successful clauses.
 At existing decision prompts the model sees the live queues and two kinds of
 observations from completed schedules available before the round:
 
@@ -357,16 +344,13 @@ observations from completed schedules available before the round:
   together. Mixed and contrary observations remain in the counts; each source
   state votes once. No historical action sequence is required for a match.
 
-Whole-schedule loss still uses the verified makespan. Fresh token credit can
-protect a witnessed fast opportunity even in a slow schedule. Untried actions
-get no local penalty and a new finish that contradicts a negative comparison
-supersedes it. For resource credit RSS checks the newly executed choice
-against a verified alternative with comparable work and the same timed
-endpoints. Better waiting or overlap must agree with both endpoint and final
-time differences. Resemblance alone carries no reward. Overlapping measured
-credits are counted once. These paths add no rollout or generation call.
+Each verified fresh proposal contributes one terminal advantage across its
+freely sampled firings, including its first executable segment. Historical
+opportunity and resource comparisons are prompt evidence. They do not
+override the signed terminal outcome. Verified completion/deadlock feedback
+and replay start selection remain separate objectives.
 
-Inspect `draw.anchor_json.system.segments` for `resource_cards`,
-`opportunity_card` and the observed `opportunities`. Accepted update blocks
-log `fresh_resource_credit` and `fresh_opportunity_credit` in `stats_json`.
-The report separates fresh record hits from proposals that inherit a draft.
+In `draw.anchor_json.system`, `proposal_mode=executable_fresh` identifies
+this path. Each segment stores its prompt hash, executed labels, sampled
+log probabilities and boundaries. Join its draw and policy version to
+`block.stats_json.fresh_credit` to inspect the proposal's terminal advantage.

@@ -12,12 +12,10 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss  # noqa: E402,F401  (must precede torch)
 from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights  # noqa: E402
-from rss.evolve.fresh_opportunity import opportunity_credit
 from rss.evolve.fresh_resources import measurements, role
 from rss.evolve.sampling import Store  # noqa: E402
 from rss.evolve.plan_experience import initialize, validate  # noqa: E402
-from rss.evolve.system_training import (SYSTEM_TOKENS, add_system_decision_credit,  # noqa: E402
-                                        system_samples)
+from rss.evolve.system_training import SYSTEM_TOKENS, system_samples
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
 from rss.intention.feasibility import FeasibilityMemory
 from rss.intention.system_experience import _SCHEMA
@@ -106,11 +104,31 @@ def main():
         assert tuple(opening_a[0]["allowed"]([])) == (0, 2)
         assert opening_a[0]["allowed"]([0]) == [0, 1, 2, 3]
         assert anchored[0]["token_mask"] == [0.0, 1.0, 1.0]
+        # The first fresh segment may contain only forced firings. Its successor
+        # still belongs to the same proposal and receives the whole return.
+        forced = deepcopy(a)
+        forced["anchor"]["system"].update(root=True, proposal_mode="executable_fresh")
+        for seg in forced["anchor"]["system"]["segments"]:
+            seg["step_logps"] = [seg["logq"] / len(seg["label_ids"])] * len(seg["label_ids"])
+        forced["anchor"]["system"]["segments"][0]["first_actions"] = None
+        def grammar(marking, **kwargs):
+            if marking == (0,):
+                return lambda prefix: [forced["actual"][len(prefix)]]
+            return lambda prefix: [0, 1, 2, 3]
+        discretionary = system_samples(SimpleNamespace(**{**vars(runner), "_grammar": grammar}),
+                                       forced, policy.version)
+        assert [p["start"] for p in discretionary] == [4]
+        assert discretionary[0]["unit"] == forced["draw_id"]
+        forced["anchor"]["system"]["segments"][0]["step_logps"][0] -= 1
+        assert not system_samples(runner, forced, policy.version)
         block = build_plan_block(opening_a + opening_b + anchored, 100.0,
                                  group_key=lambda s: s["update_key"], variant="v2")
         assert block.info["units"] == 3
         stale = [dict(s, fresh_reference=66, J=j) for group,j in ((opening_a,83),(opening_b,87))
                  for s in group]
+        first_round = build_plan_block([dict(s, fresh_reference=None) for s in stale],
+                                       100., group_key=lambda s:s["update_key"])
+        assert first_round.rows[0].advantage > 0 > first_round.rows[-1].advantage
         bad_batch = build_plan_block(stale,100.,group_key=lambda s:s["update_key"])
         assert all(row.advantage < 0 for row in bad_batch.rows)
         for score,sign in ((63,1),(66,0),(83,-1)):
@@ -131,8 +149,7 @@ def main():
         global_only = build_plan_block(winner + sibling, 100, group_key=lambda s: s["update_key"])
         weights = system_pg_weights(global_only.rows)
         assert weights[0][0] == 0 and abs(sum(w.sum() for w in weights[:2]) - gain) < 1e-12
-        assert all(w.sum() == 0 for w in weights[2:])
-        assert all(r.decision_advantage is None for r in global_only.rows)
+        assert all(w.sum() < 0 for w in weights[2:])
         stats = plan_block_step(policy, global_only, {}, 4, kl_coef=0, update_mode="pg")
         assert stats["updated"], stats
 
@@ -166,40 +183,13 @@ def main():
         anchored, alternative = [system_samples(runner,d,policy.version) for d in (c,rival)]
         assert alternative[0]["allowed"]([2]) == [0,1,2]
         phase = anchored + alternative
-        assert add_system_decision_credit(phase,db)["decision_credit"]["credited_tokens"] == 0
-        loss = dict(arm=dict(cut=2,stop=4), other=dict(draw="self-parent",action=3),
-                    state="s",join_state="j",history=89.,lead=-7.,finish=-12.,
-                    retained=-6.,source="replay_loss",baseline=90.,reference_cut=1,terminal=False)
-        db.execute("insert into system_replay_loss values ('rival',2,6,?)", (json.dumps(loss),))
-        # The history action T3 was blocked for this sibling at this divergence.
-        assert not add_system_decision_credit(phase,db)["decision_credit"]["comparisons"]
-        loss["other"]["action"] = 1
-        loss["terminal"] = True
-        db.execute("update system_replay_loss set facts=?", (json.dumps(loss),))
-        assert not add_system_decision_credit(phase,db)["decision_credit"]["comparisons"]
-        loss["terminal"] = False
-        db.execute("update system_replay_loss set facts=?", (json.dumps(loss),))
-        penalty = add_system_decision_credit([dict(p) for p in phase],db)["decision_credit"]["comparisons"]
-        assert len(penalty)==1 and penalty[0]["advantage"] == -6./89.
-        assert penalty[0]["credited_cuts"] == [2,3]
-        db.execute("delete from system_replay_loss")
-        facts = dict(arm=dict(cut=2,stop=4),other=dict(draw="prior"),state="s",join_state="j",
-                     history=89.,lead=7.,finish=20.)
-        db.execute("insert into system_coordination values (2,'changed',2,'prior',2,'s',7,20,7,?)",
-                   (json.dumps(facts),))
-        credit = add_system_decision_credit(phase,db)["decision_credit"]
-        assert credit["credited_proposals"] == 1 and credit["credited_tokens"] == 2
-        assert phase[0]["decision_mask"] == [0.,1.,1.]
-        assert phase[0]["decision_advantage"] == 7./89.
-        assert all("decision_advantage" not in p for p in phase[1:])
         paired = build_plan_block(phase,100.,group_key=lambda s:s["update_key"],variant="v2")
         weights = system_pg_weights(paired.rows)
-        expected = paired.rows[0].advantage + 0.5*phase[0]["decision_advantage"]
-        assert abs(weights[0].sum()+weights[1].sum()-expected)<1e-12
+        assert abs(weights[0].sum()+weights[1].sum()-paired.rows[0].advantage)<1e-12
         # A deadlocked token gets its own gradient without changing the makespan
         # gradient per completed proposal or putting a synthetic cost into its group.
         failed = dict(phase[0], unit="failed-draw", J=None, parent_J=None, update_key=("failed",),
-                      decision_advantage=None, decision_mask=None, feasibility_credit=(1,-0.4,-0.7))
+                      feasibility_credit=(1,-0.4,-0.7))
         mixed = build_plan_block([*phase,failed],100.,group_key=lambda s:s["update_key"],variant="v2")
         combined = system_pg_weights(mixed.rows)
         assert mixed.rows[-1].advantage==0 and mixed.rows[-1].J is None
@@ -212,7 +202,7 @@ def main():
         assert system_samples(runner, invalid_reference, policy.version) == []
 
         # The two edits surround a kept span. The slow full schedule has one
-        # faster interval; only the sampled choice inside it gets local credit.
+        # faster interval. Both sampled choices still share the terminal outcome.
         revised = fixture(runner, "revision", [0,0,1,3,2], 103.,
                           parent_id="self-parent", reference=90.)
         info = revised["anchor"]["system"]
@@ -227,34 +217,13 @@ def main():
         assert [p["start"] for p in editable] == [1,4]
         db.execute("insert into system_revision_interval values "
                    "(2,'revision',1,2,'self-parent',1,2,'origin','end',4,5,0.2)")
-        local = add_system_decision_credit(editable,db)["revision_credit"]
-        assert len(local)==1 and local[0]["sampled_choices"]==1
-        sample_block = build_plan_block([dict(p,fresh_reference=90.) for p in editable],
-                                        100.,group_key=lambda s:s["update_key"])
-        assert all(r.advantage<0 for r in sample_block.rows)
+        sample_block = build_plan_block(editable,100.,group_key=lambda s:s["update_key"])
         gains = system_pg_weights(sample_block.rows)
-        assert gains[0][0]>0 and gains[1][0]<0
+        assert all(w[0] < 0 for w in gains)
+        assert abs(sum(w.sum() for w in gains)-sample_block.rows[0].advantage)<1e-12
         for mode in ("pg","ppo"):
             result = plan_block_step(deepcopy(policy),sample_block,{},4,kl_coef=0,update_mode=mode)
             assert result["updated"], result
-        # Whole-schedule regression can coexist with a verified fast opportunity.
-        fresh_part = dict(editable[0], unit="fresh", fresh_reference=90., step_logps=editable[0]["step_logps"])
-        fresh_part.pop("revision_weights")
-        action = fresh_part["plan"][0]
-        fact = dict(offset=0, clock=10., target=90., shown=True, state="same",
-                    seen=[[action, 80., "fast", 1], [action+1, 92., "slow", 7]])
-        fresh_part["opportunities"] = [fact]
-        audit = opportunity_credit([fresh_part])
-        assert len(audit)==1 and audit[0]["advantage"]>0 and audit[0]["shown"]
-        fresh_block = build_plan_block([fresh_part],100.,group_key=lambda s:s["update_key"])
-        assert fresh_block.rows[0].advantage < 0 < system_pg_weights(fresh_block.rows)[0][0]
-        for mode in ("pg","ppo"):
-            assert plan_block_step(deepcopy(policy),fresh_block,{},4,kl_coef=0,update_mode=mode)["updated"]
-        uncredited = dict(fresh_part)
-        uncredited.pop("opportunity_weights")
-        assert not opportunity_credit([dict(uncredited,plan=[action+2])])
-        assert not opportunity_credit([dict(uncredited,plan=[action+1],J=89.)])
-        assert opportunity_credit([dict(uncredited,plan=[action+1])])[0]["advantage"]<0
         contender = dict(guard="CONTENDED_START",first=1,waiter=2,place=7,
                          conditions=["shorter"],lost_ready_start=True)
         assert role(contender)==role(dict(contender,first=9,waiter=10,place=12))
@@ -264,12 +233,6 @@ def main():
         assert list(measurements(comparison))==[(contender,3.,2.,-3.)]
         assert not list(measurements(dict(comparison,route=True)))
         assert not list(measurements(dict(comparison,join_state=None)))
-        db.execute("insert into draw(round_id,slot,draw_id) values(2,1,'revision')")
-        db.execute("insert into system_revision_interval values "
-                   "(2,'older-local-winner',7,8,'revision',4,5,'s','t',3,5,0)")
-        historical = add_system_decision_credit(editable,db)["revision_credit"]
-        assert any(c["rival"]=="older-local-winner" and c["advantage"]<0 for c in historical)
-        assert editable[-1]["revision_weights"][0]<0
         info["revision"]["copied"][0]["source_cut"] = 1
         assert not system_samples(runner,revised,policy.version)
 
@@ -279,7 +242,7 @@ def main():
         c["anchor"]["parent_draw"] = "external"
         assert system_samples(runner, c, policy.version) == []
         assert system_samples(runner, a, "stale-version") == []
-    print("check_system_training OK: exact branch masks, verified references, and paired credit")
+    print("check_system_training OK: exact branch masks, verified references, and terminal proposal credit")
 
 
 if __name__ == "__main__":

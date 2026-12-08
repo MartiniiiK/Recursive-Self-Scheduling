@@ -144,7 +144,14 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
                         assert ("First wave this round:" in text) == (system["wave"] == 2)
                 assert (system["wave"] == 1) == (system["start_group"] < 4)
                 if system["root"]:
-                    assert not anchor["prefix"]
+                    assert not anchor["prefix"] and system["proposal_mode"] == "executable_fresh"
+                    assert not system["scheduling_plan"] and "plan_choice" not in system
+                    if system["segments"]:
+                        first = system["segments"][0]
+                        text, = db.execute("select text from prompt where sha=?", (first["prompt_sha"],)).fetchone()
+                        assert "Propose a resource allocation" in text and first["start"] == 0
+                        assert len(first["step_logps"]) == first["stop"]
+                        assert abs(sum(first["step_logps"]) - first["logq"]) < 1e-6
                 else:
                     assert system["parent_draw"] in cases and system["replay_kind"] == "agent_selected"
                     assert (system["baseline"] is None) == (system["reference_draw"] is None)

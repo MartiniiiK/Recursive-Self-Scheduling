@@ -1213,13 +1213,14 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                      f"轮前已有纪录的 {len(evaluated)} 条中，{hits} 条精确完工并达到或刷新该纪录。")
             analog = sum(any(seg.get("resource_cards") for seg in info["segments"]) for _, info in fresh)
             resource = [c for u in updates if u.get("updated") for c in u.get("fresh_resource_credit", ())]
-            L.append(f"- {analog} 条自由提案在动作提示中读到其他状态的资源争用或并行加工对照。"
-                     f"已接受更新中 {len(resource)} 个动作有实测资源效果与区间及最终工期的同向证据，"
-                     f"其中 {sum(bool(c.get('shared_interval')) for c in resource)} 个沿用既有区间信用。")
-            L.append(f"- 自由开局动作信用进入已接受更新 {len(credits)} 次，"
-                     f"其中正信用 {sum(c['advantage'] > 0 for c in credits)} 次，"
-                     f"负信用 {sum(c['advantage'] < 0 for c in credits)} 次；"
-                     f"{sum(c['shown'] for c in credits)} 次对应模型在该段实际读到的对照。")
+            L.append(f"- {analog} 条自主提案在动作提示中读到其他状态的资源对照。")
+            if any(info.get("proposal_mode") == "executable_fresh" for _, info in fresh):
+                trained = [c for u in updates if u.get("updated") for c in u.get("fresh_credit", ())
+                           if c.get("advantage") and
+                           by_draw[c["draw"]]["anchor"]["system"].get("proposal_mode") == "executable_fresh"]
+                L.append(f"- 可执行 fresh 提案中有 {len(trained)} 条以非零整轨工期优势进入已接受更新。")
+            if credits or resource:
+                L.append(f"- 历史版本的已接受更新包含 {len(credits)} 条动作机会信用和 {len(resource)} 条资源信用。")
 
         revisions = [(d, d["anchor"]["system"]["revision"]) for d in draws
                      if ((d.get("anchor") or {}).get("system") or {}).get("revision")]
@@ -1231,7 +1232,8 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                      f"{sum(len(rev['cuts']) > 1 for _,rev in revisions)} 条，"
                      f"至少两处实际采样 {sum(len(rev['sampled_edits']) > 1 for _,rev in revisions)} 条，"
                      f"精确完工且快于各自底稿 {wins} 条。")
-            L.append(f"- 已接受更新中的同态区间对照共 {len(credited)} 段，"
+            if credited:
+                L.append(f"- 已接受更新中的同态区间对照共 {len(credited)} 段，"
                      f"其中本轮提案局部更快 {sum(c['advantage'] > 0 for c in credited)} 段，"
                      f"历史案例局部更快 {sum(c['advantage'] < 0 for c in credited)} 段。")
 
@@ -1255,7 +1257,8 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                      f"开局覆盖提案 {sum(row.get('coverage_slots', 0) for row in history)} 条。")
         L.append(f"- 接受的系统策略更新 "
                  f"{sum(bool(row.get('updated') and row.get('system_proposals')) for row in updates)} 次。")
-        L.append(f"- 已接受更新的局部改序信用覆盖 "
+        if any(credit):
+            L.append(f"- 已接受更新的局部改序信用覆盖 "
                  f"{sum(c.get('credited_proposals', 0) for c in credit)} 条提案、"
                  f"{sum(c.get('credited_tokens', 0) for c in credit)} 个变迁。")
         if any("feasibility_selected" in row for row in history):
@@ -1266,11 +1269,13 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         if any("fresh_quality" in row for row in history):
             losses = [c for block in credit for c in block.get("comparisons", [])
                       if c.get("source") == "replay_loss"]
-            L.extend([f"- 选点参照下的续排退化进入已接受更新 {len(losses)} 次。",
+            if losses:
+                L.append(f"- 选点参照下的续排退化进入已接受更新 {len(losses)} 次。")
+            L.extend([
                       "", "### 自主开局提案质量", "",
-                      "仅含 fresh/open。完工率和达标率均以本轮所有自主开局提案为分母。",
-                      "", "| 轮次 | 训练参照 | 固定评价门槛 | 完工数/提案数 | 完工率 | 达标率 | 完工工期中位数 |",
-                      "|---:|---:|---:|---:|---:|---:|---:|"])
+                      "按轮统计从初态自主生成的提案。完工率和达标率使用相同的提案总数作为分母。",
+                      "", "| 轮次 | 训练参照 | 固定评价门槛 | 完工数/提案数 | 完工率 | 达标率 | 完工工期中位数 | 完工工期 P25 |",
+                      "|---:|---:|---:|---:|---:|---:|---:|---:|"])
             def show(value, fmt):
                 return "—" if value is None else format(value, fmt)
 
@@ -1280,7 +1285,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                     continue
                 L.append(f"| {item['round']} | {show(q['training'],'g')} | {show(q['evaluation'],'g')} "
                          f"| {q['completed']}/{q['proposals']} | {show(q['completion_rate'],'.1%')} "
-                         f"| {show(q['hit_rate'],'.1%')} | {show(q['median'],'g')} |")
+                         f"| {show(q['hit_rate'],'.1%')} | {show(q['median'],'g')} | {show(q.get('p25'),'g')} |")
             L.append("")
         if any("resource_proposals" in row for row in history):
             for label, field in (("Resource decisions proposed", "resource_proposals"),
