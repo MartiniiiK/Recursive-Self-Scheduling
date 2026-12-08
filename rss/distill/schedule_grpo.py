@@ -243,6 +243,7 @@ class PlanRow:
     decision_advantage: Optional[float] = None
     decision_mask: Optional[List[float]] = None
     revision_weights: Optional[List[float]] = None
+    opportunity_weights: Optional[List[float]] = None
     feasibility_credit: Optional[tuple] = None
     step_logps: Optional[list] = None
     length_weighted: bool = False
@@ -284,6 +285,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             menu_vocab=s.get("menu_vocab"), start_advantage=s.get("start_advantage"),
             decision_advantage=s.get("decision_advantage"),
             decision_mask=s.get("decision_mask"), revision_weights=s.get("revision_weights"),
+            opportunity_weights=s.get("opportunity_weights"),
             feasibility_credit=s.get("feasibility_credit"),
             step_logps=s.get("step_logps"),
             length_weighted=bool(s.get("length_weighted"))))
@@ -504,6 +506,12 @@ def system_pg_weights(rows):
             # Do not count a legacy overlapping bonus twice on the same action.
             weights[i] = np.where(local > 0, np.maximum(weights[i], local), weights[i])
             weights[i] = np.where(local < 0, np.minimum(weights[i], local), weights[i])
+        if row.opportunity_weights is not None:
+            opportunity = np.asarray(row.opportunity_weights, dtype=np.float64)
+            if opportunity.shape != base.shape or np.any((opportunity != 0) & (base == 0)):
+                raise ValueError("fresh opportunity credit outside sampled actions")
+            weights[i] = np.where(opportunity > 0, np.maximum(weights[i], opportunity), weights[i])
+            weights[i] = np.where(opportunity < 0, np.minimum(weights[i], opportunity), weights[i])
         weights[i] *= speed_scale
         if row.feasibility_credit is not None:
             k, advantage, _ = row.feasibility_credit
@@ -608,7 +616,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         return stats
     task = system_pg_weights(rows)
     if update_mode == "ppo":
-        task = [w if r.revision_weights is not None else None for w,r in zip(task,rows)]
+        task = [w if r.revision_weights is not None or r.opportunity_weights is not None else None for w,r in zip(task,rows)]
     eligible = [i for i, (row, weights) in enumerate(zip(rows, task))
                 if ((abs(row.advantage) >= 1e-12 or row.feasibility_credit is not None
                      or (row.decision_advantage and row.step_logps)) if weights is None

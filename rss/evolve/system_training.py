@@ -8,6 +8,7 @@ from collections import defaultdict
 from numbers import Real
 
 from rss.evolve.system_rollout import OpeningGrammar
+from rss.intention.dispatch_experience import dispatch_state_key
 
 
 SYSTEM_TOKENS = "system_tokens"
@@ -45,6 +46,37 @@ def _timed_state(runner, witness, cut):
         return tuple(runner.net.start), tuple(runner._roll().R0.ravel()), 0.0
     return (tuple(witness["states"][cut - 1]), tuple(witness["rs"][cut - 1]),
             float(witness["g"][cut - 1]))
+
+
+def _check_opportunities(runner, facts, witness, start, plan, allowed, rr, cache):
+    reference_key = ("fresh_record", rr)
+    if reference_key not in cache:
+        cache[reference_key], = runner.store.con.execute(
+            "select min(J) from system_outcome where exact=1 and round_id<?", (rr,)).fetchone()
+    offsets = set()
+    for fact in facts:
+        k = fact["offset"]
+        if not isinstance(k, int) or not 0 <= k < len(plan) or k in offsets:
+            return False
+        offsets.add(k)
+        mark, timers, clock = _timed_state(runner, witness, start+k)
+        menu = set(allowed(plan[:k]))
+        if (fact["state"] != dispatch_state_key(mark, timers) or fact["target"] != cache[reference_key]
+                or not math.isclose(fact["clock"], clock, abs_tol=1e-6, rel_tol=0.)
+                or len(menu) < 2 or plan[k] not in menu):
+            return False
+        for action, remaining, draw, cut in fact["seen"]:
+            source_key = ("fresh_witness", rr, draw)
+            if source_key not in cache:
+                cache[source_key] = _own_history(runner, draw, rr)
+            source = cache[source_key]
+            if not source or not 0 <= cut < len(source[0]) or action not in menu or source[0][cut] != action:
+                return False
+            m, r, arrival = _timed_state(runner, source[2], cut)
+            if ((m, r) != (mark, timers)
+                    or not math.isclose(source[1]-arrival, remaining, abs_tol=1e-6, rel_tol=0.)):
+                return False
+    return True
 
 
 def _reference_ok(runner, system, round_id, parent_score, baseline, timed_state):
@@ -274,6 +306,18 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
                 "system_branch": branch if not samples else None,
                 "update_key": group,
             })
+            if system.get("root") and not prefix and not revision and not branch_group:
+                samples[-1]["fresh_root"] = True
+                samples[-1]["fresh_round"] = round_id
+                samples[-1]["resource_cards"] = segment.get("resource_cards", [])
+            facts = segment.get("opportunities", ())
+            if facts and system.get("root") and not prefix and not revision and not branch_group:
+                logps = segment.get("step_logps") or []
+                if len(logps) != len(plan) or not all(map(_finite, logps)):
+                    return []
+                if not _check_opportunities(runner, facts, witness, start, plan, masks[key], round_id, masks):
+                    return []
+                samples[-1]["opportunities"] = facts
         start = stop
     return samples if consume_copy(start) == len(actual) and copy is None else []
 

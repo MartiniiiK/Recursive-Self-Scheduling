@@ -67,6 +67,8 @@ from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
 from rss.evolve.system_training import start_choice_samples
 from rss.evolve.system_training import add_system_decision_credit, apply_feasibility_credit, system_samples
+from rss.evolve.fresh_resources import fresh_resource_credit
+from rss.evolve.fresh_opportunity import opportunity_credit
 from rss.evolve.fresh_quality import fresh_references, open_quality
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
@@ -4620,6 +4622,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
         focus_stats = (add_system_decision_credit(system_rows, self.store.con)
                        if system_rows else {})
         if self._system is not None:
+            focus_stats["fresh_resource_credit"] = fresh_resource_credit(system_rows, self.store.con)
+            focus_stats["fresh_opportunity_credit"] = opportunity_credit(system_rows)
             focus_stats.update(apply_feasibility_credit(self, gen, system_rows, policy_version, lo, r))
         deferred = {}
         if self._system is not None:

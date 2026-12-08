@@ -1201,6 +1201,26 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         updates = [row.get("update") or {} for row in rounds]
         credit = [u.get("decision_credit") or {} for u in updates if u.get("updated")]
         L.extend(_start_decision_report(draws, rounds, records))
+        fresh = [(d, info) for d in draws for info in [(d.get("anchor") or {}).get("system") or {}]
+                 if info.get("root") and "opportunity_target" in info]
+        if fresh:
+            shown = sum(any(seg.get("opportunity_card") for seg in info["segments"]) for _, info in fresh)
+            evaluated = [(d, info["opportunity_target"]) for d, info in fresh if info["opportunity_target"] is not None]
+            hits = sum(bool(d.get("exact") and d.get("replay_ok") and d["J"] <= target)
+                       for d, target in evaluated)
+            credits = [c for u in updates if u.get("updated") for c in u.get("fresh_opportunity_credit", ())]
+            L.append(f"- 自由开局 {len(fresh)} 条，其中 {shown} 条在动作提示中看到同态完工对照。"
+                     f"轮前已有纪录的 {len(evaluated)} 条中，{hits} 条精确完工并达到或刷新该纪录。")
+            analog = sum(any(seg.get("resource_cards") for seg in info["segments"]) for _, info in fresh)
+            resource = [c for u in updates if u.get("updated") for c in u.get("fresh_resource_credit", ())]
+            L.append(f"- {analog} 条自由提案在动作提示中读到其他状态的资源争用或并行加工对照。"
+                     f"已接受更新中 {len(resource)} 个动作有实测资源效果与区间及最终工期的同向证据，"
+                     f"其中 {sum(bool(c.get('shared_interval')) for c in resource)} 个沿用既有区间信用。")
+            L.append(f"- 自由开局动作信用进入已接受更新 {len(credits)} 次，"
+                     f"其中正信用 {sum(c['advantage'] > 0 for c in credits)} 次，"
+                     f"负信用 {sum(c['advantage'] < 0 for c in credits)} 次；"
+                     f"{sum(c['shown'] for c in credits)} 次对应模型在该段实际读到的对照。")
+
         revisions = [(d, d["anchor"]["system"]["revision"]) for d in draws
                      if ((d.get("anchor") or {}).get("system") or {}).get("revision")]
         if revisions:

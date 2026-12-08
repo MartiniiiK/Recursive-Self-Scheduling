@@ -12,6 +12,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss  # noqa: E402,F401  (must precede torch)
 from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights  # noqa: E402
+from rss.evolve.fresh_opportunity import opportunity_credit
+from rss.evolve.fresh_resources import measurements, role
 from rss.evolve.sampling import Store  # noqa: E402
 from rss.evolve.plan_experience import initialize, validate  # noqa: E402
 from rss.evolve.system_training import (SYSTEM_TOKENS, add_system_decision_credit,  # noqa: E402
@@ -235,6 +237,33 @@ def main():
         for mode in ("pg","ppo"):
             result = plan_block_step(deepcopy(policy),sample_block,{},4,kl_coef=0,update_mode=mode)
             assert result["updated"], result
+        # Whole-schedule regression can coexist with a verified fast opportunity.
+        fresh_part = dict(editable[0], unit="fresh", fresh_reference=90., step_logps=editable[0]["step_logps"])
+        fresh_part.pop("revision_weights")
+        action = fresh_part["plan"][0]
+        fact = dict(offset=0, clock=10., target=90., shown=True, state="same",
+                    seen=[[action, 80., "fast", 1], [action+1, 92., "slow", 7]])
+        fresh_part["opportunities"] = [fact]
+        audit = opportunity_credit([fresh_part])
+        assert len(audit)==1 and audit[0]["advantage"]>0 and audit[0]["shown"]
+        fresh_block = build_plan_block([fresh_part],100.,group_key=lambda s:s["update_key"])
+        assert fresh_block.rows[0].advantage < 0 < system_pg_weights(fresh_block.rows)[0][0]
+        for mode in ("pg","ppo"):
+            assert plan_block_step(deepcopy(policy),fresh_block,{},4,kl_coef=0,update_mode=mode)["updated"]
+        uncredited = dict(fresh_part)
+        uncredited.pop("opportunity_weights")
+        assert not opportunity_credit([dict(uncredited,plan=[action+2])])
+        assert not opportunity_credit([dict(uncredited,plan=[action+1],J=89.)])
+        assert opportunity_credit([dict(uncredited,plan=[action+1])])[0]["advantage"]<0
+        contender = dict(guard="CONTENDED_START",first=1,waiter=2,place=7,
+                         conditions=["shorter"],lost_ready_start=True)
+        assert role(contender)==role(dict(contender,first=9,waiter=10,place=12))
+        assert role(contender)!=role(dict(contender,conditions=["longer"]))
+        comparison = dict(route=False,join_state="end",lead=2.,finish=-3.,effects=[],
+                          competing_starts=[contender],arm=dict(overlap=5.),other=dict(overlap=2.))
+        assert list(measurements(comparison))==[(contender,3.,2.,-3.)]
+        assert not list(measurements(dict(comparison,route=True)))
+        assert not list(measurements(dict(comparison,join_state=None)))
         db.execute("insert into draw(round_id,slot,draw_id) values(2,1,'revision')")
         db.execute("insert into system_revision_interval values "
                    "(2,'older-local-winner',7,8,'revision',4,5,'s','t',3,5,0)")

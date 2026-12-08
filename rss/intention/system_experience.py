@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from rss.core.full_schedule import remaining_time_bound, tail_time
+from rss.evolve.fresh_resources import ResourceMemory
 from rss.evolve import plan_experience
 from rss.evolve.positions import resource_inputs
 from rss.intention.dispatch_experience import dispatch_state_key
@@ -137,6 +138,7 @@ class SystemExperience:
 
     def __init__(self, store, net, roller):
         self.con = store.con
+        self.resource_memory = ResourceMemory()
         self.net = net
         self.initial_residual = np.asarray(roller.R0, dtype=float).ravel()
         self.shape = np.asarray(roller.R0).shape

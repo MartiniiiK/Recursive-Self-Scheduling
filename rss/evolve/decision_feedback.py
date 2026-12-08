@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from rss.evolve.coordination import EPS, Path, clause_keys, measure
 from rss.evolve import retained_intervals
+from rss.evolve.fresh_resources import competing_starts
 
 
 def wave_lessons(rows, experience, *, record_examples_round=None):
@@ -62,6 +63,7 @@ def wave_lessons(rows, experience, *, record_examples_round=None):
             pair(a, paths[draw], i, j)
     covered = defaultdict(set)
     records, lessons, cards, support, junctions = [], {}, {}, {}, {}
+    contests = {}
     for da, db, i, j in sorted(tasks):
         for f in measure(experience, paths[da], paths[db], i, j, covered[da, db]):
             a, b = f["arm"], f["other"]
@@ -126,6 +128,14 @@ def wave_lessons(rows, experience, *, record_examples_round=None):
                 )
             if rr is None:
                 continue
+            if not f["route"] and f["join_state"]:
+                if f["state"] not in contests:
+                    path, cut = paths[a["draw"]], a["cut"]
+                    mark = path.mark[cut]
+                    legal = [t for t, ok in enumerate(experience.net.enabled(mark)) if ok]
+                    contests[f["state"]] = list(competing_starts(experience, mark, path.timers[cut], legal))
+                f["competing_starts"] = [c for c in contests[f["state"]]
+                                         if c["first"]==a["action"] and c["waiter"]==b["action"]]
             records.append((rr, *ident, f["state"], f["lead"], f["finish"], credit, json.dumps(f)))
             if f["route"] or a["draw"] not in fresh or a["cut"] < paths[a["draw"]].start:
                 continue

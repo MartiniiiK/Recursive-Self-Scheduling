@@ -337,3 +337,36 @@ These comparisons are available in the following round's archive menu.
 training. A faster historical interval can penalize a slower live edit without
 training on stale action probabilities. Check `updated` for acceptance. Copied
 actions have no policy loss.
+
+### Fresh scheduling from resource and completion evidence
+
+Fresh proposals start at the initial marking and can generate any legal order.
+At existing decision prompts the model sees the live queues and two kinds of
+observations from completed schedules available before the round:
+
+- At the exact marking and residual timers, RSS compares the current clock plus
+  the best witnessed remaining duration for different legal choices. If some
+  can match the previous record and some have only slower witnesses, both are
+  shown. An unobserved action remains available.
+- Across different timed states, RSS compares actions with the same resource
+  roles and capacity conditions. The measurements concern releasing capacity
+  for a ready waiter, starting work while another operation is running, or
+  dispatching one of two ready jobs competing for scarce machine capacity.
+  The prompt maps roles onto live equipment and actions and reports how often
+  the local effect, time to a shared endpoint and remaining makespan improved
+  together. Mixed and contrary observations remain in the counts; each source
+  state votes once. No historical action sequence is required for a match.
+
+Whole-schedule loss still uses the verified makespan. Fresh token credit can
+protect a witnessed fast opportunity even in a slow schedule. Untried actions
+get no local penalty and a new finish that contradicts a negative comparison
+supersedes it. For resource credit RSS checks the newly executed choice
+against a verified alternative with comparable work and the same timed
+endpoints. Better waiting or overlap must agree with both endpoint and final
+time differences. Resemblance alone carries no reward. Overlapping measured
+credits are counted once. These paths add no rollout or generation call.
+
+Inspect `draw.anchor_json.system.segments` for `resource_cards`,
+`opportunity_card` and the observed `opportunities`. Accepted update blocks
+log `fresh_resource_credit` and `fresh_opportunity_credit` in `stats_json`.
+The report separates fresh record hits from proposals that inherit a draft.
