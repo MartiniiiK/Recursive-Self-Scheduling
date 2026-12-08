@@ -769,7 +769,8 @@ class AgentProposalRunner(RecordSearchRunner):
         """Register this round's verified routes; publish the index (no shortest path)."""
         for row in rows:
             if (getattr(self.cfg, "search_policy", "legacy") != "legacy"
-                    and not row.get("rss_proposed")):
+                    and not row.get("rss_proposed")
+                    and not (r == 0 and row.get("training_protocol") == "self_distillation")):
                 continue
             wt = row.get("witness")
             if wt is None or wt.J is None or not row.get("replay_ok"):
@@ -850,7 +851,8 @@ class AgentProposalRunner(RecordSearchRunner):
         # Reproduce the index and the published menu from committed routes, in order.
         for rr in range(0 if state_loaded else start):
             rows = [{"witness": self.witness.traces[d["draw_id"]], "replay_ok": True, "J": d["J"],
-                     "mode": d["lane"], "slot": d["slot"], "draw_id": d["draw_id"]}
+                     "mode": d["lane"], "slot": d["slot"], "draw_id": d["draw_id"],
+                     "training_protocol": d.get("training_protocol"), "rss_proposed": d.get("rss_proposed")}
                     for d in self.store.draws(upto=rr)
                     if int(d["round"]) == rr and d["J"] is not None and d["replay_ok"]]
             if rr == 0 or rows:
@@ -1129,7 +1131,7 @@ class AgentProposalV2Config(RecordConfig):
         if self.search_policy != "legacy":
             if (self.prefix_rollouts or self.own_fork_slots or self.replay_distill
                     or self.replay_distill_from or self.register_traces
-                    or self.bootstrap_pool > 0 or self.save_bootstrap):
+                    or (self.search_policy == "dispatch" and (self.bootstrap_pool > 0 or self.save_bootstrap))):
                 raise ValueError("self-generated search cannot use legacy search, bootstrap "
                                  "or distillation inputs")
             if self.mask_mode != "physical":
@@ -1189,7 +1191,9 @@ def build_round_feedback(result: dict) -> dict:
 class AgentProposalV2Runner(AgentProposalRunner):
     """Generate or join, with the join search organised around junctions."""
 
-    bootstrap_is_incumbent = False
+    @property
+    def bootstrap_is_incumbent(self):
+        return self.cfg.search_policy == "evolve"
 
     def __init__(self, policy, net, index, cfg: AgentProposalV2Config) -> None:
         super().__init__(policy, net, index, cfg)
@@ -1296,6 +1300,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
 
     def _seed_views_from_bootstrap(self) -> None:
         super()._seed_views_from_bootstrap()
+        if self._system is not None:
+            for row in self.store.draws(upto=0):
+                if row.get("training_protocol") == "self_distillation":
+                    self._system.seed_bootstrap(row["draw_id"], self.witness.traces[row["draw_id"]])
+            self._system._limit_archive()
+            self.store.con.commit()
         self._seed_rules()
         if self._edit_replay is not None and self.cfg.replay_distill_from:
             report = self._edit_replay.import_run(self.cfg.replay_distill_from)
@@ -4195,6 +4205,15 @@ class AgentProposalV2Runner(AgentProposalRunner):
         search = min((d for d in self.store.draws() if d.get("lane") == PREFIX_ROLLOUT
                       and d.get("is_record") and d.get("replay_ok") and d["J"] is not None),
                      key=lambda d: d["J"], default=None)
+        if self.bootstrap_is_incumbent:
+            initial = self.store.con.execute(
+                "select draw_id from draw where round_id=0 and training_protocol='self_distillation' "
+                "and exact and replay_ok order by J,slot limit 1").fetchone()
+            if initial:
+                self.ledger.begin_source = initial[0]
+                witness = self.witness.traces[initial[0]]
+                seed = RouteRef(route_id=content_id(self.net.name, witness.actions), draw_id=initial[0],
+                                round=0, origin=initial[0], J=float(witness.J), trace=witness)
         self.ledger.seed_best_J = float(seed.J) if seed else None
         self.ledger.seed_best_trace = seed.trace if seed else None
         self.ledger.seed_best_source = str(seed.origin) if seed else ""

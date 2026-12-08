@@ -45,10 +45,9 @@ def build_policy(args, *, load_initial: bool = True):
               f"version={policy.version}", flush=True)
     elif load_initial:
         print("[rss] no adapter checkpoint: starting from the base model with a "
-              "zero-initialised LoRA delta, so the frozen anchor is the base model",
+              "zero-initialised LoRA delta",
               flush=True)
-    # The anchor is a frozen copy of whatever the loop starts from; it never receives a
-    # gradient and it is never re-snapshotted during the run.
+    # Startup self-distillation replaces this initial reference after SFT.
     policy.snapshot_reference()
     return policy
 
@@ -178,14 +177,14 @@ def main() -> int:
     ap.add_argument("--max-segments", type=int, default=24)
     ap.add_argument("--max-choices", type=int, default=32)
     ap.add_argument("--bootstrap-pool", type=int, default=-1,
-                    help="plans sampled at round zero (default 384, or 0 with --no-model)")
+                    help="plans sampled at round zero (default 384 for real-model evolve/legacy, 0 otherwise)")
     ap.add_argument("--bootstrap-keep", type=int, default=48)
     ap.add_argument("--bootstrap-fraction", type=float, default=0.5,
                     help="fraction of distinct admissible orders kept by the "
                          "bootstrap SFT; 1.0 keeps every distinct order")
     ap.add_argument("--bootstrap-epochs", type=int, default=3)
     ap.add_argument("--bootstrap-rules", choices=("on", "off"), default="on",
-                    help="on: add the reference rules' firing sequences to the bootstrap "
+                    help="legacy only: add the reference rules' firing sequences to the bootstrap "
                          "SFT targets, so the policy can write a near-LPT suffix")
     ap.add_argument("--bootstrap-rules-weight", type=int, default=8,
                     help="how many times each rule target is repeated in the SFT set")
@@ -321,7 +320,7 @@ def main() -> int:
               flush=True)
 
     if int(args.bootstrap_pool) < 0:
-        args.bootstrap_pool = 0 if args.no_model or args.search_policy != "legacy" else 384
+        args.bootstrap_pool = 0 if args.no_model or args.search_policy == "dispatch" else 384
     cfg = AgentProposalV2Config(
         instance=args.instance, rounds=int(args.rounds), slots=int(args.slots),
         search_policy=args.search_policy,

@@ -155,9 +155,12 @@ def choose_agendas(runner, rr, slots):
         select d.round_id,d.draw_id,o.J,d.actual_json,
                json_extract(d.anchor_json,'$.system.failure'),o.parent_draw,o.cut
         from system_outcome o join draw d using(draw_id)
-        where d.round_id>0 and d.round_id<? and d.lane='system' and d.training_protocol='system_tokens'
-        and ((o.exact and d.rss_proposed and d.replay_ok and d.moved=0 and d.inserted=0)
-             or json_type(d.anchor_json,'$.system.failed_steps')='array')
+        where d.round_id<? and (
+            (d.round_id=0 and d.lane='bootstrap' and d.training_protocol='self_distillation'
+             and o.exact and d.replay_ok)
+            or (d.round_id>0 and d.lane='system' and d.training_protocol='system_tokens'
+                and ((o.exact and d.rss_proposed and d.replay_ok and d.moved=0 and d.inserted=0)
+                     or json_type(d.anchor_json,'$.system.failed_steps')='array')))
         order by d.round_id,d.slot""", (rr,)):
         actions = json.loads(raw or '[]')
         opening = ' '.join(f'T{t}' for t in actions[:4])
@@ -189,7 +192,9 @@ def choose_agendas(runner, rr, slots):
             for rnd, rows in by_round.items():
                 costs = [c for _,c,_,_,_,_ in rows if c is not None]
                 limits = f", makespan {min(costs):g}..{max(costs):g}" if costs else ""
-                opts.append((f"Round {rnd}: {len(costs)}/{len(rows)} finished{limits}", rnd))
+                label = (f"Round 0 self-distillation: {len(rows)} distinct verified schedules" if rnd == 0
+                         else f"Round {rnd}: {len(costs)}/{len(rows)} finished")
+                opts.append((label + limits, rnd))
             round_menus.append(opts if not side or len(cases) == 1 else [])
         rounds = _browse(runner, round_menus, questions, audits)
         if not side:

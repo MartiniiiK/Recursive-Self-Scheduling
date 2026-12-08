@@ -16,7 +16,7 @@ from rss.evolve import plan_experience
 from rss.evolve.positions import resource_inputs
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.intention.continuation_failures import ContinuationFailures
-from rss.intention.feasibility import FeasibilityMemory
+from rss.intention.feasibility import FeasibilityMemory, marking_key
 from rss.evolve import retained_intervals
 from rss.intention.segment_replay import SegmentReplay
 
@@ -178,6 +178,20 @@ class SystemExperience:
 
     def _has_column(self, table, name):
         return any(column[1] == name for column in self.con.execute(f"pragma table_info({table})"))
+
+    def seed_bootstrap(self, draw, witness):
+        """Make a round-zero physical witness queryable without an online decision or reward."""
+        schedule = self._measure(draw, witness, list(witness.actions), float(witness.J), start=0)
+        self.con.execute(
+            "insert into system_outcome(draw_id,round_id,cut,J,exact,opening) values (?,0,0,?,1,?)",
+            (draw, schedule.j, schedule.opening))
+        self._store_visits(schedule)
+        self.segments.record(draw, 0, schedule.j, schedule.visits)
+        self._store_opening(schedule, 0)
+        self.con.executemany(
+            "insert into system_feas_visit values (?,?,0,?,?,1,0)",
+            ((draw, cut, marking_key(witness.states[cut - 1] if cut else self.net.start),
+              int(action)) for cut, action in enumerate(witness.actions)))
 
     def _restore_witnesses(self):
         """Rebuild exact references and resource families when resuming a previous ledger."""

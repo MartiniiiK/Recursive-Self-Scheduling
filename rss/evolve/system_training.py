@@ -18,12 +18,13 @@ def _own_history(runner, draw_id, before):
         return None
     row = runner.store.con.execute(
         "select round_id, actual_json, J, witness_json from draw "
-        "where draw_id=? and lane='system' and training_protocol=? "
-        "and exact=1 and replay_ok=1 and rss_proposed=1 and terminal='completed' "
+        "where draw_id=? and ((round_id>0 and lane='system' and training_protocol=? and rss_proposed=1) "
+        "or (round_id=0 and lane='bootstrap' and training_protocol='self_distillation')) "
+        "and exact=1 and replay_ok=1 and terminal='completed' "
         "and inserted=0 and moved=0 and J is not null and plan_json=actual_json",
         (draw_id, SYSTEM_TOKENS),
     ).fetchone()
-    if row is None or not 0 < int(row[0]) < before:
+    if row is None or not 0 <= int(row[0]) < before:
         return None
     return json.loads(row[1]), float(row[2]), json.loads(row[3] or "{}")
 

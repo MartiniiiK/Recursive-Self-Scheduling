@@ -63,7 +63,21 @@ SQLite store, so every number it prints traces back to a committed row.
 ### 4090 run on Huang1111 using only RSS's own proposals
 
 Set the simulator and model paths on the server. `evolve` starts from the base
-model with a fresh LoRA and an empty experience archive. The live policy directs each pair of proposal slots. It can start fresh, inspect individual
+model with a fresh LoRA. At round zero the policy proposes 384 whole plans under
+the job-flow mask. RSS executes them on the timed Petri net and independently
+replays the completed firing orders. Orders that require inserted firings are
+ineligible. RSS deduplicates verified executions and trains on the original
+proposal tokens for the fastest half of the distinct orders (at most 48) for
+three epochs. Each trajectory contributes its mean token loss. All distinct
+verified orders are available for agent-selected replay beginning in round one.
+The best initializes the incumbent B0. Online proposal scores are tracked separately.
+The trained adapter becomes the initial KL reference. This stage uses only
+the model's own proposals. The run records its targets and training history in
+`bootstrap.json`. With 48 rounds of 16 slots the total budget is 384 startup
+and 768 online proposals. Set `--bootstrap-pool 0` for a cold-start control.
+A resumed checkpoint continues from the saved policy and archive.
+
+The live policy directs each pair of online proposal slots. It can start fresh, inspect individual
 completed or failed schedules by round, or select a recorded timing or completion
 contrast. It chooses up to two source cases and a witnessed decision in either case,
 or the initial marking. Larger menus use addressable pages. The siblings can choose
@@ -78,6 +92,15 @@ selected labels of archive decisions in `anchor_json.system`. A historical best
 at the selected state is frozen separately for scoring. A verified prefix of a failed
 case can be resumed even when that state has no known completion. No makespan is
 assigned to the failed parent.
+
+The paper and the current `evolve` profile agree on startup self-distillation.
+The following distinctions matter when interpreting a run.
+
+| Mechanism | Implemented in the online `evolve` loop |
+| --- | --- |
+| Dynamic replay | The agent chooses historical cases and a witnessed cut. The simulator restores the prefix and the policy writes a continuation. The paper's explicit tree retrieval modes and direct suffix recombination belong to the legacy path. |
+| Intention feedback | Plans and resource clauses can guide dispatch. Siblings can share a plan. The paper's guided/open comparison and per-intention feedback update run in the legacy intention arm. |
+| Policy update | The live adapter generates dispatch actions. The default online update uses PG with KL checks and credits verified actions. The natural-language planner runs with the adapter disabled. Whole-plan SFT trains action-label generation at startup. |
 
 ```bash
 git pull --ff-only origin RSS-V2

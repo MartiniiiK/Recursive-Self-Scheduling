@@ -1,15 +1,4 @@
-"""Whole-schedule supervision: turn verified plans into teacher-forced examples.
-
-The plan language is total over feasible schedules (see ``lab.full_schedule``), so a
-verified schedule *is* its own supervision target: the plan is the firing order, and feeding
-it back through the decoder reproduces it.  That is what makes this stage safe to build on
-one instance -- there is no label noise to inherit, because every example must pass
-``decode(plan) == plan`` with the same makespan before it is used.
-
-The examples here come from the policy's own verified draws (rejection sampling over a
-bootstrap pool), not from dispatch rules: rules are barred from generation, and imitating a
-rule would make any later improvement un-attributable to the model.
-"""
+"""Whole-plan self-distillation from proposals verified by timed Petri net execution."""
 
 from __future__ import annotations
 
@@ -62,16 +51,9 @@ def build_schedule_sft_examples(pool: Sequence[dict], net, index, *,
                                 max_repairs: int = 0) -> List[Example]:
     """Turn verified draws into SFT targets.
 
-    The target is the realized linearization ``dec.actions``, not the raw token order.
-    The shielded decoder may take a later planned firing first when the plan's head is not
-    legal yet; that is the representation guarantee doing its job, and it leaves the
-    makespan untouched (the plan's multiset decides J). Training on the raw order would
-    teach the model to emit sequences the decoder then has to reorder again, so the target
-    is the order the decoder could execute verbatim -- then the round trip closes with zero
-    reordering on the second pass.
-
-    ``max_repairs=0`` is kept: a repair inserts a firing the model never proposed, so that
-    plan is not a faithful target even though the schedule itself is valid.
+    Keep the emitted label IDs for teacher forcing and the verified firing order
+    for replay. A legal reordering may give these two sequences different orders.
+    With max_repairs=0, an execution containing an inserted firing is ineligible.
     """
     from rss.core.full_schedule import decode
 
@@ -163,7 +145,7 @@ def train_examples(policy, examples: Sequence[Example], allowed, n_trans: int, *
             lp = policy.score_schedule_tokens(
                 [e.prompt_ids for e in chunk], [e.label_ids for e in chunk],
                 allowed, n_trans, temperature=1.0, requires_grad=True,
-                batch_size=len(chunk), label_ids=label_ids)
+                batch_size=len(chunk), label_ids=label_ids, return_tokens=True)
             loss = -torch.stack([x.mean() for x in lp]).sum() / len(chunk)
             loss.backward()
             gn = torch.nn.utils.clip_grad_norm_(

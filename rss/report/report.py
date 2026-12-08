@@ -1238,8 +1238,9 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
     for method, value in references.items():
         gap = (f"，RSS 相对差距 {(final - value) / value:+.1%}" if final is not None else "")
         L.append(f"- 事后参照 {method}：{value}{gap}。")
-    L.append(f"- 规则种子 {_fmt(summary.get('seed_best_J'))}"
-             f"（`{summary.get('seed_best_source') or '-'}`）；模型自有最优 "
+    seed_label = "自产启动轨迹" if system else "规则种子"
+    L.append(f"- {seed_label} {_fmt(summary.get('seed_best_J'))}"
+             f"（`{summary.get('seed_best_source') or '-'}`），在线模型提案最优 "
              f"**{_fmt(summary.get('model_best_J'))}**"
              + (f"（第 {summary.get('model_best_round')} 轮）"
                 if summary.get("model_best_round") is not None else "") )
@@ -1710,5 +1711,10 @@ def _init_sha(runner) -> str:
     path = os.path.join(runner.cfg.out_dir, "bootstrap.json")
     if os.path.exists(path):
         with open(path) as f:
-            return str(json.load(f).get("init_sha", ""))[:16] or "none (base model)"
+            boot = json.load(f)
+            for entry in boot.get("registered", []):
+                trained = entry.get("sft") or {}
+                if trained.get("epochs") and trained.get("adapter_after"):
+                    return str(trained["adapter_after"])[:16]
+            return str(boot.get("init_sha", ""))[:16] or "none (base model)"
     return "none (base model)"

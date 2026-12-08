@@ -28,6 +28,7 @@ import rss # noqa: E402  (must precede torch: it loads the conda libstdc++ globa
 import torch  # noqa: E402
 
 from rss.distill.schedule_grpo import build_plan_block, on_policy_kl, plan_block_step  # noqa: E402
+from rss.distill.schedule_sft import Example, train_examples
 from rss.policy.batching import bounded_forward  # noqa: E402
 
 FAILURES: list = []
@@ -161,6 +162,11 @@ def run_pg(block, target_kl, lr=0.5):
 
 
 def main() -> int:
+    policy = FixedPolicy(value=-2.)
+    examples = [Example([1], [0] * n, [0] * n, 12., "self") for n in (2, 7)]
+    fit = train_examples(policy, examples, lambda prefix: [0, 1], 2, epochs=1, lr=0.)
+    check("self-distillation", "each plan contributes its mean token loss",
+          fit["history"][0]["nll"] == 2.)
     print("PPO ratio denominator: CPU regression")
 
     # --- 1. the archived behaviour: ratio is identically one, so the clip never engages

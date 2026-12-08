@@ -77,10 +77,36 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
             "resumed dispatch choices never entered an accepted update")
     if evolve:
         cfg = json.loads((continued / "record_config.json").read_text(encoding="utf-8"))
-        assert not (cfg["init_ckpt"] or cfg["seed_rules"] or cfg["bootstrap_pool"]
+        assert not (cfg["init_ckpt"] or cfg["seed_rules"] or cfg["bootstrap_rules"]
                     or cfg["register_seed_library"] or cfg["prefix_rollouts"])
         with closing(sqlite3.connect(continued / "record.sqlite")) as db:
-            assert db.execute("select count(*) from draw where round_id=0").fetchone() == (0,)
+            boot = json.loads((continued / "bootstrap.json").read_text())
+            assert (continued / "bootstrap.json").read_bytes() == (out / "bootstrap.json").read_bytes()
+            n, = db.execute("select count(*) from draw where round_id=0").fetchone()
+            if cfg["bootstrap_pool"]:
+                batch = boot["registered"][-1]
+                assert batch["requested"] == cfg["bootstrap_pool"] and batch["mask"] == "job_flow"
+                assert n == batch["registered_orders"] > 0 and boot["B0"] is not None
+                assert batch["sft"]["epochs"] == 3 and batch["sft"]["history"][-1]["steps"] > 0
+                assert batch["sft"]["optimizer"]["lr"] == cfg["lr"]
+                assert batch["rule_examples"] == 0 and "post_sft_probe" not in batch
+                for target in batch["sft_targets"]:
+                    row = db.execute("select d.J from draw d join system_outcome o using(draw_id) "
+                                     "where d.draw_id=? and d.round_id=0 and o.exact and d.replay_ok "
+                                     "and d.training_protocol='self_distillation' and not d.rss_proposed",
+                                     (target["draw"],)).fetchone()
+                    assert row == (target["J"],) and target["label_ids"]
+                assert db.execute("select 1 from system_feas_visit where rr=0 and completed").fetchone()
+                assert db.execute("select 1 from system_free_choice where rr=0").fetchone() is None
+                assert db.execute("select 1 from record where round_id=0").fetchone() is None
+                assert db.execute("select incumbent_before from round where round_id=1").fetchone() == (boot["B0"],)
+                assert all(new < old <= boot["B0"] for old, new in db.execute("select old_J,new_J from record"))
+                online, = db.execute("select min(J) from draw where round_id>0 and rss_proposed").fetchone()
+                delivered = json.loads((continued / "best_trace.json").read_text())
+                assert delivered["J"] == min(j for j in (boot["B0"], online) if j is not None)
+                assert db.execute("select 1 from prompt where text like '%Round 0 self-distillation:%'").fetchone()
+            else:
+                assert n == 0
             for raw, in db.execute("select metrics_json from round order by round_id"):
                 metrics = json.loads(raw)["system"]
                 assert metrics["root_slots"] + metrics["repair_slots"] == 8
@@ -98,14 +124,14 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
                     assert ", this round):" not in prompt
             assert waves == {1, 2}
             siblings = defaultdict(list)
-            for r, raw in db.execute("select round_id, anchor_json from draw"):
+            for r, raw in db.execute("select round_id, anchor_json from draw where round_id>0"):
                 anchor = json.loads(raw)
                 system = anchor["system"]
                 cases = system["archive_cases"]
                 assert len(set(cases)) == len(cases) <= 2
                 for case in cases:
                     before, = db.execute("select round_id from draw where draw_id=?", (case,)).fetchone()
-                    assert 0 < before < r
+                    assert 0 <= before < r
                 for decision in system["archive_choices"]:
                     text, = db.execute("select text from prompt where sha=?", (decision["prompt_sha"],)).fetchone()
                     assert "Choose one letter" in text
@@ -139,6 +165,8 @@ def main():
                      "--search-policy", "dispatch", dispatch=True)
         check_resume(Path(tmp) / "evolve", "--seed", "2", "--slots", "8",
                      "--search-policy", "evolve", evolve=True)
+        check_resume(Path(tmp) / "warm", "--seed", "2", "--slots", "8",
+                     "--search-policy", "evolve", "--bootstrap-pool", "8", evolve=True)
     print("check_checkpoint OK: uninterrupted and resumed decisions and records match")
 
 

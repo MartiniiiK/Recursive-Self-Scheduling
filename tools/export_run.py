@@ -141,7 +141,7 @@ def build(run: str) -> tuple[list[dict], dict]:
                            "order by J")
         ev = _q(con, "select gain from system_evidence")
         outs = _q(con, "select draw_id, cut, J, reference_J, local_gain, global_gain "
-                       "from system_outcome")
+                       "from system_outcome where round_id>0")
         cuts = {r["draw_id"]: r["cut"] for r in outs}
         rec_cuts = [(r["new_J"], cuts.get(r["draw_id"])) for r in summary["records"]]
         summary["system"].update({

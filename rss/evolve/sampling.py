@@ -1222,12 +1222,15 @@ class RecordSearchRunner:
     def _write_record(self, row: dict, r: int, before: Optional[float]) -> None:
         prev = self.store.con.execute("select draw_id from record order by seq desc "
                                       "limit 1").fetchone()
+        previous_draw = prev[0] if prev else None
+        if not prev and getattr(self.cfg, "search_policy", "") == "evolve" and before is not None:
+            previous_draw = self.ledger.begin_source
         self.store.con.execute(
             "insert into record(round_id, slot, draw_id, old_J, new_J, prev_record, source, "
             "actions_json, replay_ok, evidence_id, hyp_id, created) "
             "values (?,?,?,?,?,?,?,?,?,?,?,?)",
             (r, row["slot"], row["draw_id"], before, row["J"],
-             (prev[0] if prev else None), row["lane"],
+             previous_draw, row["lane"],
              json.dumps([int(t) for t in row["actual"]]),
              1 if row.get("replay_ok") else 0,
              f"ev{r:03d}", self.claim.hypothesis_id if self.claim else None, time.time()))
@@ -1520,9 +1523,18 @@ class RecordSearchRunner:
                        "B0": (b0["J"] if b0 else None),
                        "B0_draw": (b0["draw_id"] if b0 else None),
                        "iqr": self.iqr_value}, f, indent=1, default=str)
+        if getattr(self.cfg, "search_policy", "") == "evolve" and self.cfg.bootstrap_pool > 0:
+            entry = reg[-1]
+            fit = entry["sft"]
+            print(f"[rss] self-distillation: {entry['requested']} proposals, "
+                  f"{entry['registered_orders']} verified orders, {entry['kept']} targets, "
+                  f"{fit['epochs']} epochs; B0={b0['J'] if b0 else None}", flush=True)
+            if self.cfg.bootstrap_epochs > 0 and not fit["epochs"]:
+                raise RuntimeError(f"requested startup self-distillation did not train: {fit['reason']}; see bootstrap.json")
 
     def _register_actions(self, actions: Sequence[int], tag: str,
-                          source: str, expect_J: Optional[float] = None) -> Optional[dict]:
+                          source: str, expect_J: Optional[float] = None, *,
+                          own_distillation: bool = False) -> dict:
         """Replay one stored action sequence and register it as a witness.
 
         A trace is registered only if the independent replay terminates at the goal **and**
@@ -1536,6 +1548,8 @@ class RecordSearchRunner:
             dec = decode(self.net, [int(t) for t in actions], self.index, roller=self._roll())
             trace = as_trace(dec, self.net.name, work_total=self.sigma)
             problems = verify_trace(trace, self._roll())
+            if own_distillation and (dec.repairs or list(dec.actions) != list(actions)):
+                return {"trace": tag, "rejected": "initial execution did not replay verbatim"}
             if problems or dec.J is None:
                 return {"trace": tag, "rejected": problems[:2] or ["did not complete"]}
             if expect_J is not None and abs(float(dec.J) - float(expect_J)) > 1e-6:
@@ -1551,6 +1565,8 @@ class RecordSearchRunner:
                                "actual": wt.actions, "witness": wt, "J": wt.J,
                                "outcome": wt.outcome, "moved": 0, "inserted": 0,
                                "logq": None, "replay_ok": True, "relation": None,
+                               **({"training_protocol": "self_distillation", "exact": True,
+                                   "rss_proposed": False} if own_distillation else {}),
                                "context_sha": "", "origin_reason":
                                "available at launch; replayed before registration"}, 0)
             return {"trace": tag, "J": wt.J, "registered": True}
@@ -1582,6 +1598,7 @@ class RecordSearchRunner:
 
     def _reconstruct_pool(self) -> dict:
         """Re-draw the recorded bootstrap pool from the pre-micro checkpoint."""
+        evolving = getattr(self.cfg, "search_policy", "") == "evolve"
         try:
             from rss.distill.schedule_sft import bootstrap_pool, select_sft_examples, train_examples
             t0 = time.time()
@@ -1589,21 +1606,27 @@ class RecordSearchRunner:
                 [{"role": "system", "content": "You schedule jobs on a timed Petri net."},
                  {"role": "user", "content": self._instance_line() + "\n" + self._emit_line()}],
                 "bootstrap")
+            # Original proposals can be reordered by the TPN. Sample and score
+            # under the same job-flow mask; online dispatch retains its physical mask.
+            grammar = self._grammar(physical=False) if evolving else self.allowed
             pool = bootstrap_pool(self.policy, self.net, self.index, ids,
-                                  int(self.cfg.bootstrap_pool), self.allowed,
+                                  int(self.cfg.bootstrap_pool), grammar,
                                   temperature=self.cfg.temperature, batch_size=self.cfg.sample_batch,
                                   label_ids=self.labels, **self._stop_kwargs())
             orders = {}
             for row in pool:
-                if row["J"] is not None:
+                if row["J"] is not None and (not evolving or row["repairs"] == 0):
                     orders.setdefault(tuple(row["actual"]), float(row["J"]))
-            verified_orders = set()
+            verified_orders = {}
             for i, (actions, makespan) in enumerate(sorted(orders.items(),
                                                           key=lambda x: x[1])):
                 tag = "boot-pool-best" if i == 0 else f"boot-pool-{i:03d}"
-                result = self._register_actions(actions, tag, "bootstrap", expect_J=makespan)
+                result = self._register_actions(actions, tag, "bootstrap", expect_J=makespan,
+                                                own_distillation=evolving)
                 if result.get("registered"):
-                    verified_orders.add(actions)
+                    verified_orders[actions] = tag
+                elif evolving and result.get("error"):
+                    raise RuntimeError(result["error"])
             verified_pool = [row for row in pool if tuple(row["actual"]) in verified_orders
                              and row["J"] is not None]
             # The SFT targets are chosen on the whole eligible pool: deduplicate on the
@@ -1636,23 +1659,28 @@ class RecordSearchRunner:
                    "rule_examples": len(rule_examples), "rule_weight": weight,
                    "targets": len(targets),
                    "seconds": round(time.time() - t0, 1)}
+            if evolving:
+                reg.update(requested=int(self.cfg.bootstrap_pool), prompt_sha=_sha,
+                           mask="job_flow", rule_weight=0,
+                           sft_targets=[dict(draw=verified_orders[tuple(ex.plan)], J=ex.J,
+                                             label_ids=ex.label_ids) for ex in kept])
             epochs = int(self.cfg.bootstrap_epochs)
             if epochs > 0 and targets:
                 before = str(self.policy.version)
                 t1 = time.time()
                 reg["sft"] = train_examples(
-                    self.policy, targets, self.allowed, self.net.n_t, epochs=epochs,
+                    self.policy, targets, grammar, self.net.n_t, epochs=epochs,
                     lr=float(self.cfg.sft_lr),
                     batch_size=max(1, int(self.cfg.micro_batch)),
                     label_ids=self.labels)
                 reg["sft"].update(adapter_before=before,
                                   adapter_after=str(self.policy.version),
                                   seconds=round(time.time() - t1, 1),
-                                  optimizer=self.policy.reset_optimizer(),
-                                  targets=len(targets), epochs=int(epochs))
+                                  optimizer=self.policy.reset_optimizer(lr=self.cfg.lr),
+                                  targets=len(targets))
             else:
                 reg["sft"] = {"epochs": 0, "reason": "disabled or no usable target",
-                              "optimizer": self.policy.reset_optimizer()}
+                              "optimizer": self.policy.reset_optimizer(lr=self.cfg.lr)}
             # The KL anchor must be the policy the loop starts from, which is the post-SFT
             # adapter.  ``build_policy`` frozen the *pre-SFT* weights; keeping that snapshot
             # would penalise every step for departing from the base model and, worse, the
@@ -1666,6 +1694,7 @@ class RecordSearchRunner:
                 # Does the post-SFT policy actually write near-LPT schedules?  The pool
                 # above was drawn *before* SFT, so it cannot answer that.  This probe is
                 # the pre-registered criterion for the rule-supervision experiment.
+            if not evolving and reg["sft"].get("epochs"):
                 try:
                     probe = bootstrap_pool(
                         self.policy, self.net, self.index, ids, 32, self.allowed,
@@ -1684,9 +1713,13 @@ class RecordSearchRunner:
                     reg["adapter_path"] = str(self.cfg.save_bootstrap)
                     reg["adapter_sha"] = str(self.policy.version)
                 except Exception as exc:
+                    if evolving:
+                        raise
                     reg["adapter_path"] = f"save failed: {exc}"
             return reg
         except Exception as exc:
+            if evolving:
+                raise
             return {"source": "reconstructed_pool", "error": str(exc)[:200]}
 
     def _iqr_from_bootstrap(self) -> float:
