@@ -342,3 +342,53 @@ actually attains.
 
 Each directory has its own `PROVENANCE.md` with the exact command, the commit, the
 record chain and the deadlock statistics of that run.
+
+---
+
+# Verification run for `bc8869a`: learning from executed completion contrasts
+
+`verify_ChenFig5_33_bc8869a` is the same instance, seed and budget as
+`table_rss_ChenFig5_33`, run on
+[`bc8869a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/bc8869aaac371d5eda786ab54f0dfc38bef193f3)
+(*Learn from executed completion contrasts and constrain Qwen policy proposals*).
+The commit records every executed step of a failing schedule, contrasts the failures
+with completed traces leaving the same marking, and lets Qwen pick one supported policy
+label per planning call. Nothing else changed: same `evolve` search, same 16 slots, no
+extra rollouts, no checkpoints, and no adapter written (`weight_files=0`).
+
+| | `9371f8d` (`table_rss_ChenFig5_33`) | `bc8869a` (this run) | change |
+|---|---:|---:|---|
+| committed best | 59 | 59 | tie |
+| offline observed-graph best | 59 | **54** | **-5** |
+| feasible proposals | 274 / 768 (35.7 %) | **405 / 768 (52.7 %)** | **+131** |
+| deadlocks | 494 | 363 | -131 |
+| accepted updates | 33 | **46** | +13 |
+| feasible, rounds 1-16 / 17-32 / 33-48 (of 256) | 49 / 98 / 127 | **57 / 160 / 188** | +8 / +62 / +61 |
+| round 48 | 7 / 16 feasible, best 65 | 8 / 16 feasible, best 63 | +1 |
+| same-state comparisons | 42 | 52 | +10 |
+| replays yielding a different exact branch | 66 / 180 | **95 / 186** | +29 |
+| record chain | 66 -> 65 -> 61 -> 59 (r17) | 66 -> 60 (r4) -> 59 (r33) | earlier |
+
+The mechanism works: middle and late rounds stop deadlocking so often, the update loop
+no longer starves, and the archive holds better material. The published number does not
+move. 59 ties the previous code, ties DQN (59), and stays behind PPO (58), MCTS (53),
+Opt (51) and the table's RSS entry of 52. The 54 is an offline value over the graph of
+already observed action edges; the run marks it as never read online and it does not
+participate in stopping, so it is reported here as a ceiling and not as a result.
+
+Audits shipped with the run:
+
+- `tools/check_failure_ledger.py` on the final database gives
+  `{'fresh_deadlocks': 232, 'replay_deadlocks': 131, 'negative': 187, 'positive': 235}`,
+  with 232 + 131 = 363 matching the deadlock count in `draw`. Every failing step was
+  re-checked against `net.enabled` and `net.delta`, and every credit entry resolved back
+  to its `system_feas_visit` source row.
+- `tools/check_qwen_policy_menu.py` on the earlier `table_rss_ChenFig5_33` ledger
+  resolved all 8 evidence cards as `supported`, none as `PASS`, with the shuffled
+  indices spread across the menu.
+- `record.sqlite.gz`: 5,368,168 B, sha256
+  `acb57471a945e54bb52ece37d56e75475b7f53275e601497413263727d06ee81`
+  (`pragma integrity_check` ok; 48 rounds, 768 draws, 405 exact, 14,868
+  `system_feas_visit`, 363 `system_feas_pair`, 3 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.
