@@ -184,11 +184,17 @@ measured timing and overlap can enter a matching prompt in the following round.
 Fresh completions in `evolve` use a reference frozen before their round. RSS
 takes the lower quartile of verified fresh makespans, requiring that at least
 two distinct prior rounds reached that quality. The training threshold can
-tighten over time. Current peers adjust the magnitude by up to 25%. Faster
-draws receive positive whole-schedule credit, slower draws negative credit,
-and ties zero. Before calibration, completed fresh peers from the same
-round supply a group-relative advantage. A new global record retains its
-whole-proposal reward.
+tighten over time. For reference `H` and verified makespan `J`, the historical
+score is `u = (H - J) / max(H, J)` (zero when both are zero). Each draw gets
+`u - 0.5 * min(0, mean_peer_u)`. Peers are other verified fresh completions
+from the same round, wave, start group and behaviour policy. Each trajectory
+counts once across its segments. A singleton uses its historical score alone.
+Before calibration, completions in the same group use the existing relative
+advantage. A global record keeps its whole-proposal override.
+`block.stats_json.fresh_credit` records each draw and its makespan, peer
+draw IDs and makespans, frozen reference, historical and mean peer scores,
+candidate fresh advantage, and the advantage actually used. Block status
+identifies whether the optimizer accepted that update.
 
 Replay continuations use the signed change against their verified selection-time
 reference. The archive keeps measured elapsed times and losses in

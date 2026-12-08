@@ -250,9 +250,35 @@ class PlanBlock:
     rows: List[PlanRow] = field(default_factory=list)
     groups: List[List[int]] = field(default_factory=list)   # row indices per group
     info: dict = field(default_factory=dict)
+    fresh_credit: List[dict] = field(default_factory=list)
 
     def __len__(self) -> int:
         return len(self.rows)
+
+
+def fresh_proposal_credit(outcomes, reference, sigma, variant):
+    """One terminal score per completed draw in a single fresh start group."""
+    if reference is None:
+        relative = plan_advantages([utility(j, sigma) for j in outcomes.values()], variant)
+    else:
+        margins = {draw: (reference - j) / (max(reference, j) or 1.)
+                   for draw, j in outcomes.items()}
+
+    credit = {}
+    for index, (draw, j) in enumerate(outcomes.items()):
+        peers = [{"draw": other, "J": cost} for other, cost in outcomes.items() if other != draw]
+        margin = peer_mean = None
+        if reference is None:
+            advantage = relative[index]
+        else:
+            margin = margins[draw]
+            if peers:
+                peer_mean = sum(margins[p["draw"]] for p in peers) / len(peers)
+            advantage = margin - 0.5 * min(0., peer_mean or 0.)
+        credit[draw] = dict(draw=draw, J=j, reference=reference, peers=peers,
+                            history_margin=margin, peer_mean_margin=peer_mean,
+                            fresh_advantage=float(advantage))
+    return credit
 
 
 def build_plan_block(samples: Sequence[dict], sigma: float,
@@ -294,15 +320,14 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             units.setdefault(blk.rows[i].unit or blk.rows[i].draw_id, []).append(i)
         ukeys = list(units)
         parents = [blk.rows[units[u][0]].parent_J for u in ukeys]
+        fresh = {}
         if all("fresh_reference" in samples[units[u][0]] for u in ukeys):
-            ref = samples[units[ukeys[0]][0]]["fresh_reference"]
-            if ref is None:
-                adv = plan_advantages([utility(blk.rows[units[u][0]].J, sigma) for u in ukeys], variant)
-            else:
-                margins = np.array([(ref-blk.rows[units[u][0]].J)/max(1.,abs(ref)) for u in ukeys])
-                peers = np.asarray(plan_advantages(margins, variant))
-                adjustment = np.clip(peers, -np.abs(margins), np.abs(margins)) * 0.25
-                adv = np.clip(margins+adjustment, -1., 1.)
+            refs = {samples[i]["fresh_reference"] for i in idx}
+            if len(refs) != 1:
+                raise ValueError("fresh peers have different frozen references")
+            outcomes = {u: blk.rows[units[u][0]].J for u in ukeys}
+            fresh = fresh_proposal_credit(outcomes, refs.pop(), sigma, variant)
+            adv = [fresh[u]["fresh_advantage"] for u in ukeys]
         elif (parents and parents[0] is not None
                 and all(p == parents[0] for p in parents)):
             # Utilities are *relative improvements over the parent*, not ``-J/sigma``.
@@ -327,6 +352,12 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             for i in units[u]:
                 # A verified online record has its own whole-schedule baseline.
                 blk.rows[i].advantage = float(samples[i].get("start_advantage", samples[i].get("record_advantage", a)))
+            if fresh:
+                first = units[u][0]
+                sample = samples[first]
+                blk.fresh_credit.append(dict(**fresh[u], advantage=blk.rows[first].advantage,
+                                             record_override="record_advantage" in sample,
+                                             first_sampled_segment=sample["start"]))
         if all(abs(blk.rows[i].advantage) < 1e-12 for i in idx):
             n_flat += 1
         blk.groups.append(list(idx))

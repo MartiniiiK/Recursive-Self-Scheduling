@@ -4495,14 +4495,21 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 segments = system_samples(self, d, policy_version, system_masks)
                 if segments and d["anchor"]["system"].get("root"):
                     rr = int(d["round"])
-                    reference = d["anchor"]["system"].get("fresh_references")
+                    system = d["anchor"]["system"]
+                    reference = system.get("fresh_references")
                     if reference is None:
                         # A resumed update block can include draws from an older checkpoint.
                         if rr not in fresh_thresholds:
                             fresh_thresholds[rr] = fresh_references(self.store.con, rr)
                         reference = fresh_thresholds[rr]
+                    # The existing key includes round, behaviour version and temperature.
+                    # A legacy draw without an identifiable cohort can only compare to history.
+                    cohort = (system.get("wave"), system.get("start_group"))
+                    if None in cohort:
+                        cohort = ("unpaired", d["draw_id"])
                     for segment in segments:
                         segment["fresh_reference"] = reference["training"]
+                        segment["update_key"] += (cohort,)
                 if segments and d["draw_id"] in record_gains:
                     old, new = record_gains[d["draw_id"]]
                     if new == d["J"]:
@@ -4621,6 +4628,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self._system is not None:
             focus_stats.update(apply_feasibility_credit(self, gen, system_rows, policy_version, lo, r))
         deferred = {}
+        retried_fresh_credit = []
         if self._system is not None:
             choices, focus_stats["start_credit"] = start_choice_samples(self, gen, policy_version)
             samples.extend(choices)
@@ -4631,6 +4639,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             if prior.get("policy_version") == policy_version:
                 pending = prior.get("deferred_records") or {}
                 if pending:
+                    prior_fresh = {entry["draw"]: entry for entry in prior.get("fresh_credit", ())}
                     for draw in self.store.draws(since=max(1,lo-every), upto=lo-1):
                         key = draw["draw_id"]
                         if key not in pending:
@@ -4641,6 +4650,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                         update_key=("deferred_record", key))
                         if parts:
                             deferred[key] = pending[key]
+                            if key in prior_fresh:
+                                retried_fresh_credit.append(dict(prior_fresh[key], record_override=True,
+                                                                 record_retry=True, advantage=parts[0]["record_advantage"]))
                             samples.extend(parts)
             focus_stats["record_retry"] = list(deferred)
         samples.extend(dispatch_choices.values())
@@ -4688,14 +4700,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             return stats
         block = build_plan_block(samples, self.sigma, group_key=lambda s: s["update_key"],
                                  variant="v2", fail_scale=float(self.cfg.fail_scale))
-        # A forced opening may occupy a complete segment. Record the first
-        # trainable segment once per proposal, whichever segment contains it.
-        fresh_credit = {}
-        for sample, row in zip(samples, block.rows):
-            if "fresh_reference" in sample and row.unit not in fresh_credit:
-                fresh_credit[row.unit] = dict(draw=row.unit, J=row.J, reference=sample["fresh_reference"],
-                                              advantage=row.advantage, first_sampled_segment=sample["start"])
-        focus_stats["fresh_credit"] = list(fresh_credit.values())
+        focus_stats["fresh_credit"] = block.fresh_credit + retried_fresh_credit
         main = str(self.cfg.update_mode) == "pg"
         kl_coef = float(self.cfg.kl_coef or 0.0)
         kl_mode = str(self.cfg.kl_mode)

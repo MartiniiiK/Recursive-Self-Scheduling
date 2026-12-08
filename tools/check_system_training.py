@@ -131,6 +131,22 @@ def main():
         assert first_round.rows[0].advantage > 0 > first_round.rows[-1].advantage
         bad_batch = build_plan_block(stale,100.,group_key=lambda s:s["update_key"])
         assert all(row.advantage < 0 for row in bad_batch.rows)
+        # Several segments per draw still yield one comparator and one terminal weight.
+        pair = [dict(s, fresh_reference=100., J=105.) for s in opening_a]
+        pair += [dict(s, fresh_reference=100., J=150.) for s in opening_b]
+        compared = build_plan_block(pair,100.,group_key=lambda s:s["update_key"])
+        better, worse = compared.fresh_credit
+        assert better["peers"] == [dict(draw=worse["draw"], J=150.)]
+        assert worse["peers"] == [dict(draw=better["draw"], J=105.)]
+        assert abs(better["advantage"] - (-5/105 + 25/150)) < 1e-12
+        assert abs(worse["advantage"] - (-50/150 + 2.5/105)) < 1e-12
+        assert all(r.advantage == compared.fresh_credit[k//2]["advantage"]
+                   for k,r in enumerate(compared.rows))
+        override = build_plan_block([dict(s, record_advantage=0.2) for s in pair[:2]] + pair[2:],
+                                    100.,group_key=lambda s:s["update_key"])
+        audited = override.fresh_credit[0]
+        assert audited["record_override"] and audited["fresh_advantage"] == better["advantage"]
+        assert audited["advantage"] == override.rows[0].advantage == 0.2
         for score,sign in ((63,1),(66,0),(83,-1)):
             single = build_plan_block([dict(stale[0], J=score)],100.,group_key=lambda s:s["update_key"])
             value = single.rows[0].advantage
