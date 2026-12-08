@@ -524,3 +524,80 @@ Audits:
   18,043 `system_feas_visit`, 234 `system_feas_pair`, 5 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Verification run for `84eeeea`: the agent chooses replay cases and start states
+
+`verify_ChenFig5_33_84eeeea` repeats the `ChenFig5_33` experiment on
+[`84eeeea`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/84eeeea)
+(*Let the scheduling agent choose replay cases, comparisons and starting states*). The
+commit hands two decisions to the agent: which at most two of its own earlier traces to
+read (or none, starting from the initial marking), and whether to restart from the
+initial marking afterwards or resume from a multi-action decision point of a trace it
+read. The programme-side early-contention quota, the odd/even round priority and the
+forced sibling proposals are removed.
+
+Same instance, seed 1, 48 rounds x 16 slots, base model, empty archive, no checkpoints,
+no adapter written.
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` | `cdeb393` | `84eeeea` |
+|---|---:|---:|---:|---:|---:|
+| committed best | 59 | 59 | 59 | 60 | **58** |
+| offline observed-graph best | 59 | **54** | 58 | 56 | 57 |
+| offline gap | 0 | 5 | 1 | 4 | 1 |
+| feasible proposals | 274 (35.7 %) | 405 (52.7 %) | 514 (66.9 %) | **534 (69.5 %)** | 408 (53.1 %) |
+| deadlocks | 494 | 363 | 254 | **234** | 360 |
+| accepted updates | 33 | 46 | **47** | **47** | 43 |
+| feasible, rounds 1-16 / 17-32 / 33-48 (of 256) | 49 / 98 / 127 | 57 / 160 / 188 | 78 / 201 / 235 | 70 / **232 / 232** | 69 / 119 / 220 |
+| round 48 | 7 / 16, best 65 | 8 / 16, best 63 | 14 / 16, best 61 | 13 / 16, best 68 | **15 / 16**, best 70 |
+| same-state comparisons | 42 | 52 | **59** | 58 | 32 |
+| replays yielding a different exact branch | 66 / 180 | 95 / 186 | 102 / 185 | **114 / 185** | 55 / 265 |
+| decision credit (proposals / transitions) | - | 49 / 475 | 106 / 1,010 | 195 / 1,892 | **226 / 2,562** |
+| wall clock | 1424 s | 1968 s | 2378 s | 2451 s | **1872 s** |
+
+**58 is the first improvement over the original 59**, and the run is the fastest of the
+five. It ties PPO (58) and still trails MCTS (53), Opt (51) and the table's RSS entry of
+52.
+
+The gain costs overall feasibility: 53.1 % against 66.9 % and 69.5 % for the two previous
+commits, and the middle third falls from 232 to 119 of 256. What improves is the tail -
+15 of 16 proposals feasible in round 48, the best of all five runs. The agent trades broad
+coverage for concentrated work on its own history, and that pays off in the best value
+rather than the average. The `system_resource_*` channel effectively stops as well
+(2 proposals against 372, 0 uses against 758).
+
+The first seven rounds produce no record at all (feasible counts 0, 0, 1, 0, 0, 0, 0);
+from r8 the agent starts reading its own traces, and from r10 all 16 slots are
+agent-selected replays, where feasibility is 11-12 of 16.
+
+The recorded choices were checked from `draw.anchor_json["system"]`:
+
+| | |
+|---|---:|
+| draws from the initial marking | 238 |
+| draws using an agent-selected case | **530** |
+| menu entries seen | 4,588 |
+| cases read | 1,008 |
+| draws carrying an explicit contrast string | 346 |
+| menu prompts that do not resolve to a stored prompt | **0** |
+| labels outside the menu | **0** |
+| agent-selected draws starting from a case they read | **530 / 530** |
+| of those, read two cases and started from one of them | 478 |
+
+`baseline` is the predicted finish from the state the draw actually entered
+(`arrival + best known remaining`), not the recorded makespan of the parent or of the
+evidence case, so a chosen slow case never enters the reward - e.g. a draw starting
+inside `r03-system-2` (own makespan 72) carries `baseline = 67`.
+
+`tools/check_failure_ledger.py` gives
+`{'fresh_deadlocks': 176, 'replay_deadlocks': 184, 'negative': 216, 'positive': 135}`,
+with 176 + 184 = 360 matching the deadlock count in `draw`.
+
+`record.sqlite.gz`: 5,650,847 B, sha256
+`0620dbf37ed1ba26449b3c774e439a0d2256924445ec31c2023680f1d886bb98`
+(`pragma integrity_check` ok; 48 rounds, 768 draws, 408 exact, 8,871
+`system_free_choice`, 1,053 `system_retained_interval`, 279 `system_replay_loss`,
+12,198 `system_feas_visit`, 336 `system_feas_pair`, 4 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.
