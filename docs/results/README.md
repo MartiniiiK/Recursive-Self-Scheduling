@@ -950,3 +950,79 @@ report OK on this commit.
 `system_replay_loss`, 18,624 `system_feas_visit`, 243 `system_feas_pair`, 6 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Verification run for `f87174e`: grouped fresh comparisons — 57 with the best observed graph
+
+`verify_ChenFig5_33_f87174e` runs `ChenFig5_33` on
+[`f87174e`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/f87174e)
+(*Compare fresh completions within their start group against frozen history*), with the
+same warm-up config and online budget as `verify_ChenFig5_33_c15e989`. Phase 0 reproduced
+exactly (`384 proposals, 49 verified orders, 25 targets, 3 epochs, B0 = 70`).
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` | `cdeb393` | `84eeeea` | `8c20ffa` | `44aaa28` | `1a3c28c` | `c15e989` | `f87174e` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| committed best | 59 | 59 | 59 | 60 | 58 | 61 | 61 | **57** | 58 | **57** |
+| offline observed-graph best | 59 | **54** | 58 | 56 | 57 | 61 | 59 | 57 | 56 | **54** |
+| offline gap | 0 | 5 | 1 | 4 | 1 | 0 | 2 | 0 | 2 | 3 |
+| feasible rate | 35.7 % | 52.7 % | 66.9 % | 69.5 % | 53.1 % | 88.0 % | 59.7 % | 68.1 % | 70.0 % | **70.5 %** |
+| deadlocks | 494 | 363 | 254 | 234 | 360 | 98 | 329 | 261 | 245 | **241** |
+| accepted updates | 33 | 46 | 47 | 47 | 43 | 39 | 37 | **48** | 44 | 43 |
+| distinct makespans | 28 | 39 | 45 | 47 | 37 | 34 | 43 | **50** | 48 | 49 |
+| round 48 | 7/16, 65 | 8/16, 63 | 14/16, 61 | 13/16, 68 | 15/16, 70 | 16/16, 71 | 14/16, 63 | 14/16, 57 | 16/16, 58 | **16/16, 57** |
+| wall clock | 1424 s | 1968 s | 2378 s | 2451 s | 1872 s | 1447 s | 2654 s | 2505 s | 2406 s | **2128 s** |
+
+B0 = 70 -> online best 57 in round 39 -> final 57, with 57 still the best round-48
+proposal. `offline_best = 54`, tied with `bc8869a` for the best observed graph of the
+series and still never committed by an online run.
+
+Against the two neighbouring commits on the same budget:
+
+| | `1a3c28c` | `c15e989` | `f87174e` |
+|---|---:|---:|---:|
+| committed best | **57** r16 | 58 r37 | **57** r39 |
+| offline observed-graph best | 57 | 56 | **54** |
+| feasible rate | 68.1 % | 70.0 % | **70.5 %** |
+| deadlocks | 261 | 245 | **241** |
+| feasible thirds (of 256) | 87 / 169 / 251 | 87 / 189 / 247 | **97** / 185 / 245 |
+| round 48 | 14/16, 57 | 16/16, 58 | **16/16, 57** |
+| wall clock | 2505 s | 2406 s | **2128 s** |
+
+`f87174e` matches the best committed makespan, holds the best observed graph, has the
+best feasibility rate and the fewest deadlocks, and is the only run of the three that
+combines the record with a fully feasible terminal round. It is also the fastest of the
+nine.
+
+Fresh work recorded:
+
+| | |
+|---|---:|
+| fresh proposals starting from the initial marking | 352 |
+| of those, saw a same-state completion contrast in the action prompt | **302** |
+| of those 352, completed exactly and matched or beat the pre-round record | 4 |
+| proposals that read another state's resource contrast | 323 |
+| proposals that revise a complete draft | 330 |
+| of those, more than one cut chosen | 294 |
+| of those, at least two cuts actually re-sampled | 165 |
+| revisions that completed exactly and beat their own draft | 7 |
+
+Grouping the comparison by start point lets the same-state contrast reach far more fresh
+proposals than under `c15e989` and keeps the revision channel busier (330 revisions and
+165 multi-cut re-samples against 280 and 130).
+
+```
+{'fresh_deadlocks': 155, 'replay_deadlocks': 86, 'negative': 142, 'positive': 140}
+```
+
+155 + 86 = 241 matches the deadlock count in `draw`. `check_system_training` (which now
+asserts the grouped-comparison credit), `check_checkpoint` and `check_coordination` all
+report OK on this commit.
+
+`record.sqlite.gz`: 6,522,650 B, sha256
+`84743aa018e5a64a6b22c326928908a4f47a1c03d039f983a475efdaa6728aec`
+(`pragma integrity_check` ok; 817 draws, 576 exact, 487 `system_revision_interval`,
+10,154 `system_free_choice`, 2,123 `system_retained_interval`, 168
+`system_replay_loss`, 17,076 `system_feas_visit`, 241 `system_feas_pair`, 6 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.

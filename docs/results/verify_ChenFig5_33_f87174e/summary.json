@@ -1,0 +1,178 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 2,
+      "draw_id": "r02-system-6",
+      "source": "system",
+      "old_J": 70.0,
+      "new_J": 65.0
+    },
+    {
+      "round_id": 14,
+      "draw_id": "r14-system-6",
+      "source": "system",
+      "old_J": 65.0,
+      "new_J": 63.0
+    },
+    {
+      "round_id": 17,
+      "draw_id": "r17-system-12",
+      "source": "system",
+      "old_J": 63.0,
+      "new_J": 61.0
+    },
+    {
+      "round_id": 25,
+      "draw_id": "r25-system-0",
+      "source": "system",
+      "old_J": 61.0,
+      "new_J": 59.0
+    },
+    {
+      "round_id": 35,
+      "draw_id": "r35-system-4",
+      "source": "system",
+      "old_J": 59.0,
+      "new_J": 58.0
+    },
+    {
+      "round_id": 39,
+      "draw_id": "r39-system-3",
+      "source": "system",
+      "old_J": 58.0,
+      "new_J": 57.0
+    }
+  ],
+  "incumbents": [
+    57.0,
+    58.0,
+    59.0,
+    61.0,
+    63.0,
+    65.0,
+    70.0
+  ],
+  "updates_run": 43,
+  "positives_total": 6,
+  "positives_median": 0.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3,
+      4
+    ],
+    [
+      1,
+      2,
+      3,
+      6
+    ],
+    [
+      1,
+      2,
+      4
+    ],
+    [
+      1,
+      2,
+      5
+    ],
+    [
+      1,
+      2,
+      6
+    ],
+    [
+      1,
+      4
+    ],
+    [
+      2,
+      3,
+      4
+    ],
+    [
+      2,
+      4
+    ],
+    [
+      2,
+      5
+    ]
+  ],
+  "whole_plan": {
+    "n": 0,
+    "best": null,
+    "median": null
+  },
+  "anchored": {
+    "n": 0,
+    "best": null,
+    "beats_parent": 0
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  },
+  "system": {
+    "n": 527,
+    "best": 57.0,
+    "from_initial_state": 197,
+    "prefix_reuse_max": 34,
+    "openings": 24,
+    "openings_best": 57.0,
+    "openings_worst": 90.0,
+    "comparisons": 24,
+    "comparison_wins": 24,
+    "comparison_losses": 0,
+    "record_cuts": [
+      [
+        65.0,
+        0
+      ],
+      [
+        63.0,
+        0
+      ],
+      [
+        61.0,
+        21
+      ],
+      [
+        59.0,
+        2
+      ],
+      [
+        58.0,
+        19
+      ],
+      [
+        57.0,
+        28
+      ]
+    ],
+    "record_cuts_early": 3,
+    "opening_families": 24,
+    "replay_groups": 208,
+    "distinct_branch_groups": 51,
+    "decision_credit_proposals": 0
+  }
+}
