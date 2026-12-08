@@ -1,0 +1,144 @@
+[rss] seed 1
+[rss] ChenFig5_22: H=24 transitions=14 markings=not compiled (index-mode none)
+[rss] search policy: evolve
+[rss] replay: own verified prefixes, same-state continuations and resource decision evidence in each round
+[rss] intention arm: off
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 27389.46it/s]
+/home/kyle/anaconda3/lib/python3.14/site-packages/transformers/modeling_utils.py:3195: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[rss] no adapter checkpoint: starting from the base model with a zero-initialised LoRA delta, so the frozen anchor is the base model
+/home/kyle/RSS_github/rss/report/live.py:151: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=6, ncol=3)
+/home/kyle/RSS_github/rss/report/live.py:186: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7)
+/home/kyle/RSS_github/rss/report/live.py:200: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/table_rss/ChenFig5_22/live.png (r1)
+[r01/48]* 本轮最低 35.0（generate, r01-system-5）｜ None → 35.0 ｜ G16/C0 生成 35.0 组合 None 新路线 0｜ 初态 16 条 / 早段 0 条，早期争用 0 组，同态异分叉 0/0 组，状态续写 58 段，最长复用前缀 0 步 ｜ - 精确 7/16 超父 0 ｜ 完工 7/16 重复 0 ｜ 37.77s
+[plot] runs/table_rss/ChenFig5_22/live.png (r2)
+[r02/48]  本轮最低 53.0（generate, r02-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 53.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 46 段，最长复用前缀 3 步 ｜ - 精确 5/16 超父 0 ｜ 完工 5/16 重复 1 ｜ 28.79s
+[plot] runs/table_rss/ChenFig5_22/live.png (r3)
+[r03/48]  本轮最低 47.0（generate, r03-system-0）｜ 35.0 → 35.0 ｜ G16/C0 生成 47.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 39 段，最长复用前缀 6 步 ｜ - 精确 3/16 超父 1 ｜ 完工 3/16 重复 0 ｜ 26.33s
+[plot] runs/table_rss/ChenFig5_22/live.png (r4)
+[r04/48]  本轮最低 46.0（generate, r04-system-14）｜ 35.0 → 35.0 ｜ G16/C0 生成 46.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 1/3 组，状态续写 42 段，最长复用前缀 8 步 ｜ - 精确 3/16 超父 2 ｜ 完工 3/16 重复 0 ｜ 26.95s
+[plot] runs/table_rss/ChenFig5_22/live.png (r5)
+[r05/48]  本轮最低 48.0（generate, r05-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 48.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 42 段，最长复用前缀 4 步 ｜ - 精确 2/16 超父 0 ｜ 完工 2/16 重复 0 ｜ 19.57s
+[plot] runs/table_rss/ChenFig5_22/live.png (r6)
+[r06/48]  本轮最低 50.0（generate, r06-system-6）｜ 35.0 → 35.0 ｜ G16/C0 生成 50.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 48 段，最长复用前缀 4 步 ｜ - 精确 4/16 超父 0 ｜ 完工 4/16 重复 1 ｜ 25.82s
+[plot] runs/table_rss/ChenFig5_22/live.png (r7)
+[r07/48]  本轮最低 NA（-, -）｜ 35.0 → 35.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 42 段，最长复用前缀 8 步 ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 19.43s
+[plot] runs/table_rss/ChenFig5_22/live.png (r8)
+[r08/48]  本轮最低 46.0（generate, r08-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 46.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 45 段，最长复用前缀 5 步 ｜ - 精确 2/16 超父 1 ｜ 完工 2/16 重复 0 ｜ 24.21s
+/home/kyle/RSS_github/rss/report/live.py:151: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=6, ncol=3)
+/home/kyle/RSS_github/rss/report/live.py:186: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7)
+/home/kyle/RSS_github/rss/report/live.py:200: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/table_rss/ChenFig5_22/live.png (r9)
+[r09/48]  本轮最低 48.0（generate, r09-system-6）｜ 35.0 → 35.0 ｜ G16/C0 生成 48.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 36 段，最长复用前缀 7 步 ｜ - 精确 2/16 超父 0 ｜ 完工 2/16 重复 0 ｜ 18.2s
+[plot] runs/table_rss/ChenFig5_22/live.png (r10)
+[r10/48]  本轮最低 42.0（generate, r10-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 42.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 2/3 组，状态续写 48 段，最长复用前缀 14 步 ｜ - 精确 5/16 超父 4 ｜ 完工 5/16 重复 0 ｜ 33.0s
+[plot] runs/table_rss/ChenFig5_22/live.png (r11)
+[r11/48]  本轮最低 39.0（generate, r11-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 39.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 2/4 组，状态续写 52 段，最长复用前缀 12 步 ｜ - 精确 8/16 超父 4 ｜ 完工 8/16 重复 1 ｜ 42.42s
+[plot] runs/table_rss/ChenFig5_22/live.png (r12)
+[r12/48]  本轮最低 41.0（generate, r12-system-15）｜ 35.0 → 35.0 ｜ G16/C0 生成 41.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 2/3 组，状态续写 57 段，最长复用前缀 12 步 ｜ - 精确 10/16 超父 1 ｜ 完工 10/16 重复 3 ｜ 44.32s
+[plot] runs/table_rss/ChenFig5_22/live.png (r13)
+[r13/48]  本轮最低 39.0（generate, r13-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 39.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 2/4 组，状态续写 46 段，最长复用前缀 15 步 ｜ - 精确 4/16 超父 0 ｜ 完工 4/16 重复 0 ｜ 26.89s
+[plot] runs/table_rss/ChenFig5_22/live.png (r14)
+[r14/48]  本轮最低 46.0（generate, r14-system-15）｜ 35.0 → 35.0 ｜ G16/C0 生成 46.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 1/3 组，状态续写 49 段，最长复用前缀 5 步 ｜ - 精确 5/16 超父 0 ｜ 完工 5/16 重复 1 ｜ 28.27s
+[plot] runs/table_rss/ChenFig5_22/live.png (r15)
+[r15/48]  本轮最低 40.0（generate, r15-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 40.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 47 段，最长复用前缀 15 步 ｜ - 精确 6/16 超父 2 ｜ 完工 6/16 重复 1 ｜ 30.22s
+[plot] runs/table_rss/ChenFig5_22/live.png (r16)
+[r16/48]  本轮最低 42.0（generate, r16-system-15）｜ 35.0 → 35.0 ｜ G16/C0 生成 42.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 41 段，最长复用前缀 8 步 ｜ - 精确 4/16 超父 0 ｜ 完工 4/16 重复 2 ｜ 23.74s
+/home/kyle/RSS_github/rss/report/live.py:151: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=6, ncol=3)
+/home/kyle/RSS_github/rss/report/live.py:186: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7)
+/home/kyle/RSS_github/rss/report/live.py:200: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/table_rss/ChenFig5_22/live.png (r17)
+[r17/48]  本轮最低 35.0（generate, r17-system-15）｜ 35.0 → 35.0 ｜ G16/C0 生成 35.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 41 段，最长复用前缀 7 步 ｜ - 精确 5/16 超父 0 ｜ 完工 5/16 重复 2 ｜ 29.96s
+[plot] runs/table_rss/ChenFig5_22/live.png (r18)
+[r18/48]  本轮最低 43.0（generate, r18-system-5）｜ 35.0 → 35.0 ｜ G16/C0 生成 43.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 1/3 组，状态续写 50 段，最长复用前缀 7 步 ｜ - 精确 7/16 超父 3 ｜ 完工 7/16 重复 2 ｜ 40.97s
+[plot] runs/table_rss/ChenFig5_22/live.png (r19)
+[r19/48]  本轮最低 40.0（generate, r19-system-13）｜ 35.0 → 35.0 ｜ G16/C0 生成 40.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 3/4 组，状态续写 57 段，最长复用前缀 15 步 ｜ - 精确 9/16 超父 1 ｜ 完工 9/16 重复 1 ｜ 30.25s
+[plot] runs/table_rss/ChenFig5_22/live.png (r20)
+[r20/48]  本轮最低 43.0（generate, r20-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 43.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 48 段，最长复用前缀 8 步 ｜ - 精确 6/16 超父 1 ｜ 完工 6/16 重复 4 ｜ 32.57s
+[plot] runs/table_rss/ChenFig5_22/live.png (r21)
+[r21/48]  本轮最低 40.0（generate, r21-system-13）｜ 35.0 → 35.0 ｜ G16/C0 生成 40.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 46 段，最长复用前缀 15 步 ｜ - 精确 7/16 超父 1 ｜ 完工 7/16 重复 3 ｜ 33.76s
+[plot] runs/table_rss/ChenFig5_22/live.png (r22)
+[r22/48]  本轮最低 48.0（generate, r22-system-8）｜ 35.0 → 35.0 ｜ G16/C0 生成 48.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 1/3 组，状态续写 51 段，最长复用前缀 7 步 ｜ - 精确 7/16 超父 2 ｜ 完工 7/16 重复 1 ｜ 36.2s
+[plot] runs/table_rss/ChenFig5_22/live.png (r23)
+[r23/48]  本轮最低 40.0（generate, r23-system-13）｜ 35.0 → 35.0 ｜ G16/C0 生成 40.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 2/4 组，状态续写 50 段，最长复用前缀 15 步 ｜ - 精确 7/16 超父 0 ｜ 完工 7/16 重复 2 ｜ 25.62s
+[plot] runs/table_rss/ChenFig5_22/live.png (r24)
+[r24/48]  本轮最低 48.0（generate, r24-system-2）｜ 35.0 → 35.0 ｜ G16/C0 生成 48.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 54 段，最长复用前缀 7 步 ｜ - 精确 6/16 超父 0 ｜ 完工 6/16 重复 1 ｜ 39.56s
+/home/kyle/RSS_github/rss/report/live.py:151: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=6, ncol=3)
+/home/kyle/RSS_github/rss/report/live.py:186: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7)
+/home/kyle/RSS_github/rss/report/live.py:200: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/table_rss/ChenFig5_22/live.png (r25)
+[r25/48]  本轮最低 42.0（generate, r25-system-14）｜ 35.0 → 35.0 ｜ G16/C0 生成 42.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 44 段，最长复用前缀 10 步 ｜ - 精确 3/16 超父 1 ｜ 完工 3/16 重复 1 ｜ 27.86s
+[plot] runs/table_rss/ChenFig5_22/live.png (r26)
+[r26/48]  本轮最低 44.0（generate, r26-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 44.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 48 段，最长复用前缀 5 步 ｜ - 精确 3/16 超父 1 ｜ 完工 3/16 重复 0 ｜ 28.35s
+[plot] runs/table_rss/ChenFig5_22/live.png (r27)
+[r27/48]  本轮最低 43.0（generate, r27-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 43.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 43 段，最长复用前缀 15 步 ｜ - 精确 5/16 超父 0 ｜ 完工 5/16 重复 1 ｜ 26.24s
+[plot] runs/table_rss/ChenFig5_22/live.png (r28)
+[r28/48]  本轮最低 36.0（generate, r28-system-11）｜ 35.0 → 35.0 ｜ G16/C0 生成 36.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 1/3 组，状态续写 39 段，最长复用前缀 8 步 ｜ - 精确 2/16 超父 2 ｜ 完工 2/16 重复 0 ｜ 25.07s
+[plot] runs/table_rss/ChenFig5_22/live.png (r29)
+[r29/48]  本轮最低 39.0（generate, r29-system-13）｜ 35.0 → 35.0 ｜ G16/C0 生成 39.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 44 段，最长复用前缀 13 步 ｜ - 精确 5/16 超父 0 ｜ 完工 5/16 重复 1 ｜ 23.5s
+[plot] runs/table_rss/ChenFig5_22/live.png (r30)
+[r30/48]  本轮最低 42.0（generate, r30-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 42.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 2/3 组，状态续写 46 段，最长复用前缀 8 步 ｜ - 精确 6/16 超父 0 ｜ 完工 6/16 重复 1 ｜ 29.41s
+[plot] runs/table_rss/ChenFig5_22/live.png (r31)
+[r31/48]  本轮最低 39.0（generate, r31-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 39.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 39 段，最长复用前缀 13 步 ｜ - 精确 2/16 超父 1 ｜ 完工 2/16 重复 0 ｜ 23.44s
+[plot] runs/table_rss/ChenFig5_22/live.png (r32)
+[r32/48]  本轮最低 NA（-, -）｜ 35.0 → 35.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 40 段，最长复用前缀 8 步 ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 19.07s
+/home/kyle/RSS_github/rss/report/live.py:151: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=6, ncol=3)
+/home/kyle/RSS_github/rss/report/live.py:186: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7)
+/home/kyle/RSS_github/rss/report/live.py:200: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/table_rss/ChenFig5_22/live.png (r33)
+[r33/48]  本轮最低 45.0（generate, r33-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 45.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 37 段，最长复用前缀 8 步 ｜ - 精确 2/16 超父 0 ｜ 完工 2/16 重复 1 ｜ 18.09s
+[plot] runs/table_rss/ChenFig5_22/live.png (r34)
+[r34/48]  本轮最低 51.0（generate, r34-system-3）｜ 35.0 → 35.0 ｜ G16/C0 生成 51.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 42 段，最长复用前缀 8 步 ｜ - 精确 1/16 超父 0 ｜ 完工 1/16 重复 0 ｜ 20.58s
+[plot] runs/table_rss/ChenFig5_22/live.png (r35)
+[r35/48]  本轮最低 36.0（generate, r35-system-13）｜ 35.0 → 35.0 ｜ G16/C0 生成 36.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 53 段，最长复用前缀 13 步 ｜ - 精确 8/16 超父 0 ｜ 完工 8/16 重复 1 ｜ 30.77s
+[plot] runs/table_rss/ChenFig5_22/live.png (r36)
+[r36/48]  本轮最低 42.0（generate, r36-system-14）｜ 35.0 → 35.0 ｜ G16/C0 生成 42.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 1/3 组，状态续写 43 段，最长复用前缀 10 步 ｜ - 精确 3/16 超父 1 ｜ 完工 3/16 重复 1 ｜ 26.19s
+[plot] runs/table_rss/ChenFig5_22/live.png (r37)
+[r37/48]  本轮最低 36.0（generate, r37-system-13）｜ 35.0 → 35.0 ｜ G16/C0 生成 36.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 42 段，最长复用前缀 16 步 ｜ - 精确 3/16 超父 0 ｜ 完工 3/16 重复 1 ｜ 18.83s
+[plot] runs/table_rss/ChenFig5_22/live.png (r38)
+[r38/48]  本轮最低 39.0（generate, r38-system-14）｜ 35.0 → 35.0 ｜ G16/C0 生成 39.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 2/3 组，状态续写 48 段，最长复用前缀 17 步 ｜ - 精确 5/16 超父 0 ｜ 完工 5/16 重复 2 ｜ 20.35s
+[plot] runs/table_rss/ChenFig5_22/live.png (r39)
+[r39/48]  本轮最低 50.0（generate, r39-system-5）｜ 35.0 → 35.0 ｜ G16/C0 生成 50.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 32 段，最长复用前缀 16 步 ｜ - 精确 1/16 超父 0 ｜ 完工 1/16 重复 0 ｜ 17.43s
+[plot] runs/table_rss/ChenFig5_22/live.png (r40)
+[r40/48]  本轮最低 47.0（generate, r40-system-7）｜ 35.0 → 35.0 ｜ G16/C0 生成 47.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 42 段，最长复用前缀 8 步 ｜ - 精确 1/16 超父 0 ｜ 完工 1/16 重复 0 ｜ 23.48s
+/home/kyle/RSS_github/rss/report/live.py:151: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=6, ncol=3)
+/home/kyle/RSS_github/rss/report/live.py:186: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7)
+/home/kyle/RSS_github/rss/report/live.py:200: UserWarning: No artists with labels found to put in legend.  Note that artists whose label start with an underscore are ignored when legend() is called with no argument.
+  ax.legend(fontsize=7, loc="upper left")
+[plot] runs/table_rss/ChenFig5_22/live.png (r41)
+[r41/48]  本轮最低 44.0（generate, r41-system-15）｜ 35.0 → 35.0 ｜ G16/C0 生成 44.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 37 段，最长复用前缀 8 步 ｜ - 精确 3/16 超父 0 ｜ 完工 3/16 重复 1 ｜ 18.32s
+[plot] runs/table_rss/ChenFig5_22/live.png (r42)
+[r42/48]  本轮最低 42.0（generate, r42-system-13）｜ 35.0 → 35.0 ｜ G16/C0 生成 42.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 46 段，最长复用前缀 8 步 ｜ - 精确 4/16 超父 1 ｜ 完工 4/16 重复 0 ｜ 32.62s
+[plot] runs/table_rss/ChenFig5_22/live.png (r43)
+[r43/48]  本轮最低 47.0（generate, r43-system-3）｜ 35.0 → 35.0 ｜ G16/C0 生成 47.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 0/4 组，状态续写 47 段，最长复用前缀 13 步 ｜ - 精确 3/16 超父 0 ｜ 完工 3/16 重复 0 ｜ 28.03s
+[plot] runs/table_rss/ChenFig5_22/live.png (r44)
+[r44/48]  本轮最低 43.0（generate, r44-system-10）｜ 35.0 → 35.0 ｜ G16/C0 生成 43.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 1/3 组，状态续写 48 段，最长复用前缀 7 步 ｜ - 精确 6/16 超父 0 ｜ 完工 6/16 重复 2 ｜ 31.72s
+[plot] runs/table_rss/ChenFig5_22/live.png (r45)
+[r45/48]  本轮最低 43.0（generate, r45-system-15）｜ 35.0 → 35.0 ｜ G16/C0 生成 43.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 36 段，最长复用前缀 16 步 ｜ - 精确 3/16 超父 0 ｜ 完工 3/16 重复 0 ｜ 25.21s
+[plot] runs/table_rss/ChenFig5_22/live.png (r46)
+[r46/48]  本轮最低 47.0（generate, r46-system-2）｜ 35.0 → 35.0 ｜ G16/C0 生成 47.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 41 段，最长复用前缀 5 步 ｜ - 精确 3/16 超父 0 ｜ 完工 3/16 重复 0 ｜ 26.96s
+[plot] runs/table_rss/ChenFig5_22/live.png (r47)
+[r47/48]  本轮最低 39.0（generate, r47-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 39.0 组合 None 新路线 0｜ 初态 8 条 / 早段 8 条，早期争用 2 组，同态异分叉 1/4 组，状态续写 39 段，最长复用前缀 15 步 ｜ - 精确 3/16 超父 0 ｜ 完工 3/16 重复 1 ｜ 18.27s
+[plot] runs/table_rss/ChenFig5_22/live.png (r48)
+[r48/48]  本轮最低 43.0（generate, r48-system-12）｜ 35.0 → 35.0 ｜ G16/C0 生成 43.0 组合 None 新路线 0｜ 初态 10 条 / 早段 6 条，早期争用 2 组，同态异分叉 0/3 组，状态续写 39 段，最长复用前缀 5 步 ｜ - 精确 2/16 超父 0 ｜ 完工 2/16 重复 1 ｜ 18.72s
+[rss] done: B0=None final=35.0 offline_best=35.0 weight_files=1 1326s
+[rss] report: runs/table_rss/ChenFig5_22/report.md

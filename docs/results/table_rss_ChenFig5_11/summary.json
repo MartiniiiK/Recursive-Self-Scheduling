@@ -1,0 +1,103 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-0",
+      "source": "system",
+      "old_J": null,
+      "new_J": 22.0
+    },
+    {
+      "round_id": 5,
+      "draw_id": "r05-system-13",
+      "source": "system",
+      "old_J": 22.0,
+      "new_J": 21.0
+    }
+  ],
+  "incumbents": [
+    21.0,
+    22.0
+  ],
+  "updates_run": 46,
+  "positives_total": 7,
+  "positives_median": 0.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1,
+      2,
+      7
+    ],
+    [
+      1,
+      2,
+      8
+    ],
+    [
+      1,
+      2,
+      10
+    ],
+    [
+      2,
+      7
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      2,
+      10
+    ],
+    [
+      16
+    ]
+  ],
+  "whole_plan": {
+    "n": 0,
+    "best": null,
+    "median": null
+  },
+  "anchored": {
+    "n": 0,
+    "best": null,
+    "beats_parent": 0
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  },
+  "system": {
+    "n": 704,
+    "best": 21.0,
+    "from_initial_state": 406,
+    "prefix_reuse_max": 8,
+    "openings": 8,
+    "openings_best": 21.0,
+    "openings_worst": 30.0,
+    "comparisons": 4,
+    "comparison_wins": 4,
+    "comparison_losses": 0,
+    "record_cuts": [
+      [
+        22.0,
+        0
+      ],
+      [
+        21.0,
+        4
+      ]
+    ],
+    "record_cuts_early": 2,
+    "opening_families": 4,
+    "replay_groups": 180,
+    "distinct_branch_groups": 136,
+    "decision_credit_proposals": 4
+  }
+}

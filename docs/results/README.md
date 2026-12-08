@@ -290,3 +290,55 @@ diverse; once it collapses onto one good schedule, it does not.
 - `README.md` (this file per run), `report.md` (the run's own report, Chinese),
   `live.png` (the live figure at the last round), `rounds.csv` (per-round table),
   `summary.json` (aggregates), `bootstrap.json`, `record_config.json`.
+
+---
+
+# Table benchmark runs: `ChenFig5` (Sys1-Chen 21x14x10, 14 transitions)
+
+These are the rows of `latex/content/main_table.tex` (panel a, `Ours` column), run
+**independently and from scratch**: each instance starts from the base
+Qwen3-4B-Instruct-2507 with a fresh zero-initialised LoRA and an empty experience
+archive, seed 1, 48 rounds x 16 slots = 768 proposals, no checkpoints written. The
+five runs were executed back to back on one RTX 4090, one after another, so nothing
+is carried over between rows.
+
+| row | run directory | final | offline best | feasible / 768 | updates | wall clock |
+|---|---|---:|---:|---:|---:|---:|
+| (1,1) | `table_rss_ChenFig5_11` | **21** | 21 | 704 (91.7 %) | 46 | 1977 s |
+| (2,2) | `table_rss_ChenFig5_22` | **35** | 35 | 201 (26.2 %) | 36 | 1326 s |
+| (3,3) | `table_rss_ChenFig5_33` | 59 | 59 | 274 (35.7 %) | 33 | 1424 s |
+| (4,4) | `table_rss_ChenFig5_44` | 104 | 100 | 10 (1.3 %) | 2 | 959 s |
+| (5,5) | `table_rss_ChenFig5_55` | 112 | 112 | 9 (1.2 %) | 4 | 1025 s |
+
+Against the other columns of the same table:
+
+| row | Opt | LRPT | MCTS | PPO | DQN | RSS (published) | RSS (these runs) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| (1,1) | 21 | 21 | 21 | 21 | 21 | 21 | **21** (ties best) |
+| (2,2) | 35 | deadlock | 41 | 37 | 38 | 35 | **35** (ties best) |
+| (3,3) | 51 | 87 | 53 | 58 | 59 | 52 | 59 (beats DQN only) |
+| (4,4) | 67 | 110 | 69 | 81 | 82 | 70 | 104 (beats LRPT only) |
+| (5,5) | 83 | 133 | 85 | 113 | 109 | 87 | 112 (beats LRPT only) |
+
+**The from-scratch configuration reproduces the table only on the two small rows.**
+From (3,3) upward the base model's feasibility rate collapses (91.7 % -> 26.2 % ->
+35.7 % -> 1.3 % -> 1.2 %), and because RSS trains only on positive-advantage samples a
+low feasibility rate starves the update loop: (4,4) and (5,5) accept 2 and 4 updates in
+48 rounds. The published 52 / 70 / 87 were not produced by this configuration and are
+not reproduced here; the numbers above are what a plain
+`--search-policy evolve --rounds 48 --slots 16 --seed 1` run from the base model
+actually attains.
+
+`record.sqlite.gz` checksums (gunzipped and re-checked with `pragma integrity_check` ok,
+48 rounds, 768 draws, 768 `proposal_decision`, 768 `system_outcome` each):
+
+| run directory | `record.sqlite.gz` | sha256 |
+|---|---:|---|
+| `table_rss_ChenFig5_11` | 3,330,053 B | `c2514e5f4c5254c650381a60fc89796bb37955ed1435c66c48f7e27885fb5a62` |
+| `table_rss_ChenFig5_22` | 3,251,551 B | `7e6e07b6ec3be228761d80d4be0ecee9611a00b22e2a0236dac31191f2012b11` |
+| `table_rss_ChenFig5_33` | 3,796,554 B | `9fe3613d5eaea0b69dc102b121ac2035f61d38fd3cdb3d8e46b62db4befaca65` |
+| `table_rss_ChenFig5_44` | 2,551,525 B | `5daecfc7f4beb6a4328765eb4082087f10c88e86ce58e8b0a3db28534a661dec` |
+| `table_rss_ChenFig5_55` | 2,422,818 B | `7d1942501b01c949e0c3949a065071aabb0bc90dda857d16197ae22959cee1b1` |
+
+Each directory has its own `PROVENANCE.md` with the exact command, the commit, the
+record chain and the deadlock statistics of that run.
