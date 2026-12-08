@@ -63,44 +63,21 @@ SQLite store, so every number it prints traces back to a committed row.
 ### 4090 run on Huang1111 using only RSS's own proposals
 
 Set the simulator and model paths on the server. `evolve` starts from the base
-model with a fresh LoRA and an empty experience archive. At least half of
-every round starts at the initial marking. Fresh proposals include open
-generation and coverage of less-used legal opening decisions. The remaining
-slots are grouped at verified timed states. A 16-slot round can use four
-same-state pairs, with two reserved for early physical contention whenever
-eligible states are available. The other pairs can revisit earlier successes
-and explore different archived openings.
+model with a fresh LoRA and an empty experience archive. The live policy directs each pair of proposal slots. It can start fresh, inspect individual
+completed or failed schedules by round, or select a recorded timing or completion
+contrast. It chooses up to two source cases and a witnessed decision in either case,
+or the initial marking. Larger menus use addressable pages. The siblings can choose
+the same legal actions. The proposal budget remains fixed. Reading the archive adds
+batched one-token model decisions.
 
-The round uses two waves with unchanged weights. Before each trajectory the base
-model writes a short scheduling plan; paired siblings share one plan. The
-schedule adapter generates the actual firings. Decision prompts show available
-parallel work, mutually blocking choices, and capacity-adjusted compulsory
-processing where the job topology supports it. Up to two resource releases per
-trajectory can trigger an extra observation.
-
-After the first wave, exact executions from a shared timed state supply a slower
-and a faster continuation, their initial waits, window durations, and remaining
-makespans. Applicable contrasts can enter the second wave immediately. The
-`system_lesson` table retains both source draws for use in future rounds.
-The `system` object in each draw's `anchor_json` records its wave, plan and
-segment boundaries. The full completion gap includes subsequent choices.
-
-Each group samples short decisions and continues each branch with the same
-Qwen policy. After each segment, the prompt describes the new clock, job
-progress, resource occupancy, blocked queues and legal actions. It includes
-the preceding round's results and matches relevant own experience to the
-current state. Exact execution checks the whole schedule.
-
-Online replay supplies the exact starting state, its best prior verified
-continuation, and decision evidence matched to the current state. The archive
-keeps several early resource occupancy orders and records the realized opening
-families of the new proposals. Every round updates the replay archive with
-verified completions and decision results. Historical gains raise recall
-priority, and repeated misses reduce it. Full makespan scores the complete
-sampled schedule. For verified sibling comparisons, positive local credit
-scales with improvement over the best previously verified completion at that
-state. Inherited firings
-contribute to the replay reference. Gradients apply to the new samples.
+Planning and dispatch receive the measured shop state, legal actions and the selected
+cases. A case supplies local wait and remaining time when its timed state matches.
+The agent can request a grounded resource-policy menu for a measured pair it selected.
+Each draw records the named cases, optional contrast, and the prompt hashes and
+selected labels of archive decisions in `anchor_json.system`. A historical best
+at the selected state is frozen separately for scoring. A verified prefix of a failed
+case can be resumed even when that state has no known completion. No makespan is
+assigned to the failed parent.
 
 ```bash
 git pull --ff-only origin RSS-V2
@@ -151,17 +128,11 @@ actually executed suffix. A deadlock has no makespan. `system_feas_visit` compar
 executions by physical marking. `system_feas_pair` links the last marking on a failed
 continuation also visited in a completed one to a witnessed alternative. An observed
 completion after the disputed firing withdraws its failure association. An immediate
-deadlock or observations from two distinct failed rounds qualify for productive replay
-and local training. The signed completion credit applies to one on-policy firing per
-proposal when both actions were available under its original decoder mask. Auditable
-sources and token positions are in `round.update_json.feasibility_credit`.
-
-Replay ranks failure contrasts by observed mistakes in the last eight distinct
-proposals that could freely select either action under their original sampling
-mask. Four error-free opportunities spanning two rounds retire a contrast.
-A later voluntary mistake reopens it. `system_free_choice` stores the actual
-menus from newly executed segments. Earlier checkpoints without those menus
-start accumulating voluntary-choice evidence when training resumes.
+deadlock or observations from two distinct failed rounds qualify for local training.
+Signed completion credit applies to on-policy actions available under their original
+decoder masks. The ledger retains their sources and positions in
+`round.update_json.feasibility_credit`. The agent can inspect failure cases independently
+of whether they qualified for credit.
 
 On each round boundary, new completions are compared with slower historical
 continuations at matching markings and residual clocks. RSS skips shared
@@ -169,8 +140,7 @@ firings and time-neutral permutations, measures time to rejoin, and bounds the
 retained lead at every later shared endpoint and completion. The ledger stores
 one witnessed comparison per qualifying divergence in `system_retained_interval`. Its
 measured timing and overlap can enter a matching prompt in the following round.
-An existing replay slot can resume at the divergence downstream of a retired
-hazard. The local training bonus is limited by both the retained lead and the
+The local training bonus is limited by both the retained lead and the
 improvement over the pre-round best remaining time. Its mask covers freely
 selected, newly generated firings inside that interval. The update ledger
 identifies these comparisons with `source=historical_interval`.
@@ -198,8 +168,6 @@ makespan. The evaluation target freezes after two distinct rounds with
 verified open completions. Only autonomous `fresh/open` proposals enter
 this evaluation, including deadlocks in both probability denominators.
 
-Replay uses its productive recall allocation for the first observed resource
-opportunity whose advantage survives to a shared endpoint and completion.
 Local policy credit requires an intermediate rejoin on the same route with a
 measured resource effect against the historical best at the divergence.
 The smaller of the endpoint lead and remaining-time improvement bounds this
@@ -215,7 +183,7 @@ its source through execution. Actual credited token counts are in the update log
 The per-round report includes fresh-start best and median makespan.
 The `draw` table retains the inherited prefix, reference witness, sampled
 branch, segment prompts and masks, and final action sequence and makespan.
-The `round` table records the early contention quota, portfolio coverage,
+The `round` table records agent-selected case pairs, fresh starts,
 replayed states, verified distinct branches and decision credit. Compare
 LPT, DQN or other baselines after the run using the verified final makespan.
 The standalone `--replay tree` splice channel is available in legacy runs.

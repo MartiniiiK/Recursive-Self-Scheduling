@@ -83,10 +83,8 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
             assert db.execute("select count(*) from draw where round_id=0").fetchone() == (0,)
             for raw, in db.execute("select metrics_json from round order by round_id"):
                 metrics = json.loads(raw)["system"]
-                assert metrics["root_slots"] >= 4
-                assert metrics["coverage_slots"] == metrics["root_slots"] // 2
-                assert metrics["early_contention_selected"] <= metrics["early_contention_requested"]
-            assert db.execute("select count(*) from system_lesson").fetchone()[0] > 0
+                assert metrics["root_slots"] + metrics["repair_slots"] == 8
+                assert metrics["coverage_slots"] == 0
             segments = db.execute(
                 "select json_extract(d.anchor_json,'$.system.wave'), p.text from draw d, "
                 "json_each(d.anchor_json,'$.system.segments') s join prompt p "
@@ -103,27 +101,29 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
             for r, raw in db.execute("select round_id, anchor_json from draw"):
                 anchor = json.loads(raw)
                 system = anchor["system"]
-                if not system["root"]:
-                    assert system["reference_draw"], "missing same-state witness"
+                cases = system["archive_cases"]
+                assert len(set(cases)) == len(cases) <= 2
+                for case in cases:
+                    before, = db.execute("select round_id from draw where draw_id=?", (case,)).fetchone()
+                    assert 0 < before < r
+                for decision in system["archive_choices"]:
+                    text, = db.execute("select text from prompt where sha=?", (decision["prompt_sha"],)).fetchone()
+                    assert "Choose one letter" in text
+                if system["root"]:
+                    assert not anchor["prefix"]
+                else:
+                    assert system["parent_draw"] in cases and system["replay_kind"] == "agent_selected"
+                    assert (system["baseline"] is None) == (system["reference_draw"] is None)
                     siblings[r, system["branch_group"]].append((anchor, system))
-            assert siblings, "the replay archive never supplied a branching state"
-            distinct = early = 0
+                for seg in system["segments"]:
+                    assert not (seg["first_actions"] or seg.get("branch_blocks"))
+            assert siblings, "the test policy never chose an archived decision"
             for group in siblings.values():
-                assert 2 <= len(group) <= 3
+                assert len(group) == 2
                 assert all(x[0]["prefix"] == group[0][0]["prefix"] for x in group)
-                assert all(x[1]["state_key"] == group[0][1]["state_key"] for x in group)
+                assert all(x[1]["archive_cases"] == group[0][1]["archive_cases"] for x in group)
                 starts = [x[1]["segments"][0]["prompt_sha"] for x in group if x[1]["segments"]]
                 assert len(set(starts)) <= 1, "siblings must observe the same state and prompt"
-                paths = {tuple(x[1]["branch_actions"]) for x in group if x[1]["branch_actions"]}
-                distinct += len(paths) >= 2
-                if group[0][1]["replay_kind"] == "early_contention":
-                    choices = set(group[0][1]["contention_actions"])
-                    assert len(choices) >= 2 and all(path[0] in choices for path in paths)
-                    if len(paths) >= 2:
-                        assert len({path[0] for path in paths}) >= 2
-                        early += 1
-            assert distinct, "no distinct model-written decisions at a replayed state"
-            assert early, "no early contention was explored with distinct first actions"
             updates = [json.loads(raw) for raw, in db.execute(
                 "select update_json from round where round_id > 2 and update_json is not null")]
         assert any(row["updated"] and row.get("system_proposals") for row in updates)

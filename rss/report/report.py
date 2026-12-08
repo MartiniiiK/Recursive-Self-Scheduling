@@ -1144,10 +1144,14 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         L.append(f"- 自产赋时状态复放 {sum(row.get('replay_groups', 0) for row in history)} 组，"
                  f"其中 {sum(row.get('distinct_branch_groups', 0) for row in history)} "
                  f"组得到不同且精确完工的分叉。")
-        L.append(f"- 早期真实资源争用分叉 "
-                 f"{sum(row.get('early_contention_selected', 0) for row in history)}/"
-                 f"{sum(row.get('early_contention_requested', 0) for row in history)} 组，"
-                 f"开局覆盖提案 {sum(row.get('coverage_slots', 0) for row in history)} 条。")
+        if any("agent_case_pairs" in row for row in history):
+            L.append(f"- Agent 主动点名两条历史轨迹的提案组数为 "
+                     f"{sum(row.get('agent_case_pairs', 0) for row in history)}。")
+        else:
+            L.append(f"- 早期真实资源争用分叉 "
+                     f"{sum(row.get('early_contention_selected', 0) for row in history)}/"
+                     f"{sum(row.get('early_contention_requested', 0) for row in history)} 组，"
+                     f"开局覆盖提案 {sum(row.get('coverage_slots', 0) for row in history)} 条。")
         L.append(f"- 接受的系统策略更新 "
                  f"{sum(bool(row.get('updated') and row.get('system_proposals')) for row in updates)} 次。")
         L.append(f"- 已接受更新的局部改序信用覆盖 "
@@ -1386,7 +1390,8 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
     if system:
         resource_decisions = any("resource_proposals" in s for s in history)
         plan_columns = "提议/支持/提示/执行" if resource_decisions else "对照/采纳/兑现"
-        L.append(f"| 轮 | 初态/重构 | 初态最优 | 初态中位 | {plan_columns} | 重构最优 | 覆盖/自由开局 | 早期争用 | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
+        focus_column = "自选案例对照" if "agent_case_pairs" in latest else "早期争用"
+        L.append(f"| 轮 | 初态/重构 | 初态最优 | 初态中位 | {plan_columns} | 重构最优 | 覆盖/自由开局 | {focus_column} | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
         L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for row, s in zip(rounds, history):
             u = row.get("update") or {}
@@ -1400,7 +1405,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                      f"{_fmt(s.get('root_best'))} | {_fmt(s.get('root_median'), 1)} | "
                      f"{plan_counts} | "
                      f"{_fmt(s.get('repair_best'))} | "
-                     f"{opening_counts} | {s.get('early_contention_selected', 0)} | "
+                     f"{opening_counts} | {s.get('agent_case_pairs', s.get('early_contention_selected', 0))} | "
                      f"{s.get('distinct_branch_groups', 0)}/{s.get('replay_groups', 0)} | "
                      f"{s.get('max_reused_prefix', 0)} | {_fmt(row['incumbent_after'])} | "
                      f"{u.get('system_proposals', 0)}/{u.get('system_segments', 0)} |")

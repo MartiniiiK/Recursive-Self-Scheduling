@@ -64,6 +64,7 @@ from rss.evolve.local_search import PrefixRollouts
 from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
+from rss.evolve.agent_archive import choose_agendas
 from rss.evolve.system_rollout import sample_system_rollouts
 from rss.evolve.system_training import add_system_decision_credit, apply_feasibility_credit, system_samples
 from rss.evolve.fresh_quality import fresh_references, open_quality
@@ -3603,13 +3604,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
         n_replay = int(budget["replay"])
         n_gen = max(1, n - n_compose - n_replay)
         system_targets = {}
-        repair_budget = n_gen // 2
-        if self._system is not None and repair_budget >= 2:
-            targets = self._system.targets(r, repair_budget // 2, before)
-            assigned = [target for target in targets for _ in range(2)]
-            if targets and repair_budget % 2:
-                assigned.append(targets[-1])
-            system_targets = dict(zip(range(n_gen - len(assigned), n_gen), assigned))
+        agendas = {}
+        if self._system is not None:
+            system_targets, agendas = choose_agendas(self, r, list(range(n_gen)))
         dispatch_targets = []
         if self._dispatch is not None:
             limit = max(0, n_gen - max(2, n_gen // 4))
@@ -3680,7 +3677,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                    for i in gen_slots}
         if self._system is not None:
             rows = sample_system_rollouts(self, r, list(range(n_gen)), system_targets,
-                                          behaviour_version, context=self._system.context)
+                                          behaviour_version, agendas=agendas)
         else:
             rows = self._run_generate(r, anchor_slots, free_slots, evidence, query,
                                       digests, positions=self._picked_positions,
@@ -3750,12 +3747,13 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 if row["rss_proposed"] and info["branch_actions"]:
                     verified_branches.setdefault(info["branch_group"], set()).add(
                         tuple(info["branch_actions"]))
-            selected = {target.state_key: target for target in system_targets.values()}
+            selected = {agendas[slot].group: target for slot, target in system_targets.items()}
             coverage_roots = [row for row in roots if row["system"].get("portfolio") == "coverage"]
             open_roots = [row for row in roots if row["system"].get("portfolio") == "open"]
             metrics["system"] = dict(self._system.observe(r, rows, before),
                                      fresh_quality=open_quality(open_roots, roots[0]["system"]["fresh_references"]
                                                                 if roots else fresh_references(self.store.con, r)),
+                                     agent_case_pairs=sum(len(a.cases) == 2 for slot, a in agendas.items() if slot == a.group),
                                      experience_through=r - 1,
                                      policy_version=behaviour_version,
                                      root_slots=len(roots), repair_slots=len(repairs),
@@ -4348,8 +4346,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                       f"同态胜出 {d['local_wins']}，条件 {d['patterns']} 种")
         if "system" in m:
             system = m["system"]
-            intent = (f"｜ 初态 {system['root_slots']} 条 / 早段 {system['repair_slots']} 条，"
-                      f"早期争用 {system.get('early_contention_selected', 0)} 组，"
+            intent = (f"｜ 初态 {system['root_slots']} 条 / 历史续排 {system['repair_slots']} 条，"
+                      f"自选案例对照 {system.get('agent_case_pairs', 0)} 组，"
                       f"同态异分叉 {system['distinct_branch_groups']}/{system['replay_groups']} 组，"
                       f"状态续写 {system['segments']} 段，"
                       f"最长复用前缀 {system['max_reused_prefix']} 步")
@@ -4490,7 +4488,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                             fresh_thresholds[rr] = fresh_references(self.store.con, rr)
                         reference = fresh_thresholds[rr]
                     for segment in segments:
-                        segment["fresh_reference"] = reference["training"]
+                        segment["fresh_reference"] = reference["training"] if d["anchor"]["system"].get("root") else None
                 if segments and d["draw_id"] in record_gains:
                     old, new = record_gains[d["draw_id"]]
                     if new == d["J"]:

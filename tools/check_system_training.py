@@ -76,6 +76,24 @@ def main():
             "values (1,0,'self-parent','system',?,1,1,1,'completed',0,0,90,?,?,?)",
             (SYSTEM_TOKENS, plan, plan, json.dumps(a["witness"])),
         )
+        # A witnessed failed prefix can train a later completion. Missing prior
+        # makespan stays unknown and a mismatched cut clock cannot earn credit.
+        step = dict(action=1, marking=[1], residual=[0.], clock=1.)
+        failed_anchor = dict(prefix=[0], system=dict(failed_steps=[step]))
+        db.execute("""insert into draw(round_id,slot,draw_id,lane,training_protocol,actual_json,anchor_json)
+                      values(1,1,'failed-parent','system',?,'[0,1]',?)""",
+                   (SYSTEM_TOKENS, json.dumps(failed_anchor)))
+        child = fixture(runner, "rescued", [0, 2, 3, 1, 1], 70.,
+                        parent_id="failed-parent", reference=None)
+        child["anchor"]["system"]["replay_kind"] = "agent_selected"
+        recovered = system_samples(runner, child, policy.version)
+        assert recovered and recovered[0]["start"] == 1 and recovered[0]["parent_J"] is None
+        child["parent_J"] = 90.
+        assert not system_samples(runner, child, policy.version)
+        child["parent_J"] = None
+        step["clock"] = 2.
+        db.execute("update draw set anchor_json=? where draw_id='failed-parent'", (json.dumps(failed_anchor),))
+        assert not system_samples(runner, child, policy.version)
         masks = {}
         opening_a, opening_b, anchored = [
             system_samples(runner, d, policy.version, masks) for d in (a, b, c)

@@ -116,19 +116,48 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
         return []
     if start or anchor.get("parent_draw"):
         parent = _own_history(runner, anchor.get("parent_draw"), round_id)
-        if parent is None or parent[0][:start] != prefix or not _finite(baseline):
-            return []
-        changed_at = _same_actions(actual, parent[0], start)
-        # An exact copy supplies no new decision even if it ties the record.
-        if actual == parent[0]:
-            return []
         try:
             timed_state = _timed_state(runner, witness, start)
         except (IndexError, KeyError, TypeError, ValueError):
             return []
-        if not _reference_ok(runner, system, round_id, parent[1], baseline, timed_state):
+        if parent is None:
+            if system.get("replay_kind") != "agent_selected":
+                return []
+            # Only an actually executed failed suffix can witness this replay cut.
+            failed = runner.store.con.execute(
+                """select actual_json,json_array_length(anchor_json,'$.prefix'),
+                   json_extract(anchor_json,'$.system.failed_steps') from draw where draw_id=?
+                   and round_id>0 and round_id<? and lane='system' and training_protocol=?
+                   and json_type(anchor_json,'$.system.failed_steps')='array'""",
+                (anchor.get("parent_draw"), round_id, SYSTEM_TOKENS)).fetchone()
+            if not failed:
+                return []
+            parent_actions = json.loads(failed[0])
+            steps = json.loads(failed[2])
+            offset = start - (failed[1] or 0)
+            if not 0 <= offset < len(steps) or start >= len(parent_actions):
+                return []
+            step = steps[offset]
+            if (step["action"] != parent_actions[start] or tuple(step["marking"]) != timed_state[0]
+                    or tuple(step["residual"]) != timed_state[1]
+                    or not math.isclose(step["clock"], timed_state[2], abs_tol=1e-6, rel_tol=0.)):
+                return []
+            parent_score = math.inf
+        else:
+            parent_actions, parent_score, _ = parent
+        if parent_actions[:start] != prefix or actual == parent_actions:
             return []
-        context = ("anchor", *timed_state, float(baseline))
+        if baseline is None:
+            if parent is not None or system.get("reference_draw") or system.get("reference_cut") is not None:
+                return []
+        else:
+            if system.get("replay_kind") == "agent_selected" and not system.get("reference_draw"):
+                return []
+            if not _finite(baseline) or not _reference_ok(
+                    runner, system, round_id, parent_score, baseline, timed_state):
+                return []
+        changed_at = _same_actions(actual, parent_actions, start)
+        context = ("anchor", *timed_state, baseline)
         if branch_group:
             size = system.get("branch_length")
             if (not isinstance(branch_group, str) or not isinstance(size, int) or size <= 0
