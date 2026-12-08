@@ -1,0 +1,157 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 4,
+      "draw_id": "r04-system-6",
+      "source": "system",
+      "old_J": 70.0,
+      "new_J": 65.0
+    },
+    {
+      "round_id": 5,
+      "draw_id": "r05-system-5",
+      "source": "system",
+      "old_J": 65.0,
+      "new_J": 64.0
+    },
+    {
+      "round_id": 14,
+      "draw_id": "r14-system-4",
+      "source": "system",
+      "old_J": 64.0,
+      "new_J": 62.0
+    },
+    {
+      "round_id": 25,
+      "draw_id": "r25-system-6",
+      "source": "system",
+      "old_J": 62.0,
+      "new_J": 59.0
+    }
+  ],
+  "incumbents": [
+    59.0,
+    62.0,
+    64.0,
+    65.0,
+    70.0
+  ],
+  "updates_run": 46,
+  "positives_total": 3,
+  "positives_median": 0.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3,
+      4
+    ],
+    [
+      1,
+      2,
+      4
+    ],
+    [
+      1,
+      2,
+      4,
+      6
+    ],
+    [
+      1,
+      2,
+      5
+    ],
+    [
+      1,
+      2,
+      6
+    ],
+    [
+      1,
+      2,
+      8
+    ],
+    [
+      2
+    ],
+    [
+      2,
+      3
+    ],
+    [
+      2,
+      4
+    ],
+    [
+      2,
+      6
+    ]
+  ],
+  "whole_plan": {
+    "n": 0,
+    "best": null,
+    "median": null
+  },
+  "anchored": {
+    "n": 0,
+    "best": null,
+    "beats_parent": 0
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  },
+  "system": {
+    "n": 604,
+    "best": 59.0,
+    "from_initial_state": 244,
+    "prefix_reuse_max": 33,
+    "openings": 24,
+    "openings_best": 59.0,
+    "openings_worst": 95.0,
+    "comparisons": 34,
+    "comparison_wins": 34,
+    "comparison_losses": 0,
+    "record_cuts": [
+      [
+        65.0,
+        0
+      ],
+      [
+        64.0,
+        9
+      ],
+      [
+        62.0,
+        3
+      ],
+      [
+        59.0,
+        22
+      ]
+    ],
+    "record_cuts_early": 2,
+    "opening_families": 24,
+    "replay_groups": 210,
+    "distinct_branch_groups": 50,
+    "decision_credit_proposals": 0
+  }
+}

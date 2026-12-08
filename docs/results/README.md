@@ -1026,3 +1026,91 @@ report OK on this commit.
 `system_replay_loss`, 17,076 `system_feas_visit`, 241 `system_feas_pair`, 6 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Chain run on `31b0561`: ChenFig5 33 / 44 and Huang 3333 / 4444
+
+Four instances were run back to back on
+[`31b0561`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/31b0561)
+(*Show measured replay handoffs and remaining times in fresh dispatch prompts*), same
+protocol for each: base Qwen3-4B, 384 bootstrap proposals, SFT 3 epochs, then 48 rounds x
+16 slots of `evolve` with `--index-mode none`, seed 1, no checkpoints, no adapter written.
+
+| instance | B0 | committed best | offline best | feasible | deadlocks | updates | wall clock |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ChenFig5_33` | 70 | 59 (r25) | 56 | 653 / 817 (79.9 %) | 164 | 46 | 2349 s |
+| `ChenFig5_44` | 92 | 83 (r7) | 77 | 584 / 808 (72.3 %) | 224 | 47 | 2461 s |
+| `Huang2012Fig1Revised_3333` | 2053 | **1106** (r33) | 1106 | **1095 / 1095 (100 %)** | **0** | **48 / 48** | 6380 s |
+| `Huang2012Fig1Revised_4444` | 2888 | **1543** (r33) | **1484** | **1112 / 1112 (100 %)** | **0** | **48 / 48** | 7705 s |
+
+Directory names: `verify_<instance>_31b0561`. Each carries `PROVENANCE.md`,
+`record.sqlite.gz`, `report.md`, `rounds.csv`, `live.png`, `terminal.log`,
+`bootstrap.json`, `summary.json`, `record_config.json`, `live.json`.
+
+## The Huang results
+
+**`Huang2012Fig1Revised_4444` at 1543 is a new best for the largest instance**, 84 better
+than the previous best (`1627` under `43484c9`):
+
+| run | committed best |
+|---|---:|
+| `huang_4444_dispatch_d92929a` | 2512 |
+| `huang_4444_own_fork_ab4545f_online` | 2435 |
+| `huang_4444_decision_waves_edf1830` | 1745 |
+| `huang_4444_role_3c1cc7b` | 1735 |
+| `huang_4444_evolve_branches_4e0ce3b` | 1726 |
+| `huang_4444_revisit_b3383d9` | 1695 |
+| `huang_4444_evolve_43484c9` | 1627 |
+| **`verify_Huang2012Fig1Revised_4444_31b0561`** | **1543** |
+
+`Huang2012Fig1Revised_3333` is the first RSS run recorded on that instance and reaches
+1106 from a bootstrap best of 2053.
+
+Both Huang runs are **100 % feasible with zero deadlocks**: every one of the 384 bootstrap
+proposals completed, and all 1095 / 1112 online draws carry a makespan. That makes the
+deadlock-driven half of the design inert there - `system_feas_pair` is empty - and the
+48 / 48 accepted updates come entirely from terminal fresh credit, start-point credit and
+local revision credit. The revision channel is also far more productive on the big
+instances: on Huang 4444, 68 of 300 draft revisions completed exactly and beat their own
+draft, against 4-11 on the Chen instances.
+
+## The Chen results, against their best previous runs
+
+| | previous best | `31b0561` | change |
+|---|---:|---:|---:|
+| `ChenFig5_33` | 57 (`f87174e`) | 59 | +2 |
+| `ChenFig5_44` | 81 (`84eeeea`, cold start) | 83 | +2 |
+
+Both regress by 2 makespan units while improving the process metrics:
+
+| | `ChenFig5_33` `f87174e` | `ChenFig5_33` `31b0561` | `ChenFig5_44` `84eeeea` | `ChenFig5_44` `31b0561` |
+|---|---:|---:|---:|---:|
+| committed best | **57** | 59 | **81** | 83 |
+| feasible rate | 70.5 % | **79.9 %** | 47.8 % | **72.3 %** |
+| deadlocks | 241 | **164** | 401 | **224** |
+| accepted updates | 43 | **46** | 42 | **47** |
+| round 48 | 16/16, 57 | 16/16, 59 | 14/16, 107 | **16/16, 83** |
+
+On both Chen instances the record now arrives early and then stops: 59 at round 25 of 48
+on (3,3), 83 at round 7 of 48 on (4,4). The budget after that point is spent entirely on
+feasible but non-improving proposals, which is the same trade the two-wave commit made
+and is now the dominant behaviour on the small instances.
+
+## Audits
+
+- `ChenFig5_33`: `{'fresh_deadlocks': 104, 'replay_deadlocks': 60, 'negative': 108, 'positive': 177}`, 104 + 60 = 164 deadlocks.
+- `ChenFig5_44`: `{'fresh_deadlocks': 127, 'replay_deadlocks': 97, 'negative': 165, 'positive': 143}`, 127 + 97 = 224 deadlocks.
+- `Huang2012Fig1Revised_3333` and `_4444`: `{}` - no deadlocks to audit, all draws carry a makespan.
+
+Archive checksums (each gunzipped and re-checked with `pragma integrity_check` ok):
+
+| run directory | `record.sqlite.gz` | sha256 |
+|---|---:|---|
+| `verify_ChenFig5_33_31b0561` | 7,409,448 B | `c35cec2b654821163bba0908a93e6e0505550faaf83874467b5ed6b6c0e72a94` |
+| `verify_ChenFig5_44_31b0561` | 8,673,390 B | `6c3029b21ce27590d2c78fd27a765909d320df44b18f5582639864dbf2c46caa` |
+| `verify_Huang2012Fig1Revised_3333_31b0561` | 30,020,833 B | `31da3b3b5ca40639ab888bf233f4dfe42d2cc5cb0daeaabecfc95c7120bcb4b2` |
+| `verify_Huang2012Fig1Revised_4444_31b0561` | 41,787,899 B | `e388f9f346618d7b8649f54522c9c3adfb2310da4b0dc3b3cdc60c1e08bb8a5d` |
+
+The four runs were chained by `/tmp/chain_31b0561.sh`; per-instance logs are also kept as
+`terminal.log` inside each directory.

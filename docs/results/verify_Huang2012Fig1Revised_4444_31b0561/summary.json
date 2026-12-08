@@ -1,0 +1,214 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-8",
+      "source": "system",
+      "old_J": 2888.0,
+      "new_J": 2578.0
+    },
+    {
+      "round_id": 3,
+      "draw_id": "r03-system-11",
+      "source": "system",
+      "old_J": 2578.0,
+      "new_J": 2406.0
+    },
+    {
+      "round_id": 4,
+      "draw_id": "r04-system-0",
+      "source": "system",
+      "old_J": 2406.0,
+      "new_J": 2318.0
+    },
+    {
+      "round_id": 5,
+      "draw_id": "r05-system-0",
+      "source": "system",
+      "old_J": 2318.0,
+      "new_J": 2205.0
+    },
+    {
+      "round_id": 5,
+      "draw_id": "r05-system-1",
+      "source": "system",
+      "old_J": 2205.0,
+      "new_J": 2076.0
+    },
+    {
+      "round_id": 5,
+      "draw_id": "r05-system-9",
+      "source": "system",
+      "old_J": 2076.0,
+      "new_J": 2003.0
+    },
+    {
+      "round_id": 8,
+      "draw_id": "r08-system-4",
+      "source": "system",
+      "old_J": 2003.0,
+      "new_J": 1837.0
+    },
+    {
+      "round_id": 17,
+      "draw_id": "r17-system-12",
+      "source": "system",
+      "old_J": 1837.0,
+      "new_J": 1795.0
+    },
+    {
+      "round_id": 20,
+      "draw_id": "r20-system-12",
+      "source": "system",
+      "old_J": 1795.0,
+      "new_J": 1723.0
+    },
+    {
+      "round_id": 22,
+      "draw_id": "r22-system-5",
+      "source": "system",
+      "old_J": 1723.0,
+      "new_J": 1719.0
+    },
+    {
+      "round_id": 27,
+      "draw_id": "r27-system-4",
+      "source": "system",
+      "old_J": 1719.0,
+      "new_J": 1642.0
+    },
+    {
+      "round_id": 28,
+      "draw_id": "r28-system-2",
+      "source": "system",
+      "old_J": 1642.0,
+      "new_J": 1613.0
+    },
+    {
+      "round_id": 33,
+      "draw_id": "r33-system-1",
+      "source": "system",
+      "old_J": 1613.0,
+      "new_J": 1543.0
+    }
+  ],
+  "incumbents": [
+    1543.0,
+    1613.0,
+    1642.0,
+    1719.0,
+    1723.0,
+    1795.0,
+    1837.0,
+    2003.0,
+    2318.0,
+    2406.0,
+    2578.0
+  ],
+  "updates_run": 48,
+  "positives_total": 56,
+  "positives_median": 0.5,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1,
+      2
+    ],
+    [
+      2
+    ],
+    [
+      2,
+      4
+    ]
+  ],
+  "whole_plan": {
+    "n": 0,
+    "best": null,
+    "median": null
+  },
+  "anchored": {
+    "n": 0,
+    "best": null,
+    "beats_parent": 0
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  },
+  "system": {
+    "n": 768,
+    "best": 1543.0,
+    "from_initial_state": 414,
+    "prefix_reuse_max": 100,
+    "openings": 24,
+    "openings_best": 1543.0,
+    "openings_worst": 2652.0,
+    "comparisons": 56,
+    "comparison_wins": 56,
+    "comparison_losses": 0,
+    "record_cuts": [
+      [
+        2578.0,
+        0
+      ],
+      [
+        2406.0,
+        26
+      ],
+      [
+        2318.0,
+        0
+      ],
+      [
+        2205.0,
+        19
+      ],
+      [
+        2076.0,
+        19
+      ],
+      [
+        2003.0,
+        43
+      ],
+      [
+        1837.0,
+        58
+      ],
+      [
+        1795.0,
+        47
+      ],
+      [
+        1723.0,
+        93
+      ],
+      [
+        1719.0,
+        71
+      ],
+      [
+        1642.0,
+        9
+      ],
+      [
+        1613.0,
+        63
+      ],
+      [
+        1543.0,
+        2
+      ]
+    ],
+    "record_cuts_early": 3,
+    "opening_families": 24,
+    "replay_groups": 177,
+    "distinct_branch_groups": 84,
+    "decision_credit_proposals": 0
+  }
+}
