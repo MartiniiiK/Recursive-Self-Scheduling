@@ -601,3 +601,57 @@ with 176 + 184 = 360 matching the deadlock count in `draw`.
 12,198 `system_feas_visit`, 336 `system_feas_pair`, 4 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# `ChenFig5_44` on `84eeeea`: 81 instead of 104
+
+`verify_ChenFig5_44_84eeeea` applies the current code
+([`84eeeea`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/84eeeea)) to
+the row that the from-scratch `9371f8d` configuration handled worst - Sys1-Chen 21x14x10,
+lot size (4,4), H=48 - where the earlier run reached only 104 with 10 of 768 proposals
+feasible.
+
+Same protocol: base model, fresh zero-initialised LoRA, empty archive, seed 1, 48 rounds
+x 16 slots, no checkpoints, no adapter written.
+
+| | `9371f8d` (`table_rss_ChenFig5_44`) | `84eeeea` (this run) | change |
+|---|---:|---:|---|
+| committed best | 104 | **81** | **-23** |
+| offline observed-graph best | 100 | **77** | -23 |
+| feasible proposals | 10 / 768 (1.3 %) | **367 / 768 (47.8 %)** | **+357** |
+| deadlocks | 758 | 401 | -357 |
+| accepted updates | 2 | **42** | +40 |
+| feasible, rounds 1-16 / 17-32 / 33-48 (of 256) | 1 / 2 / 7 | **52 / 126 / 189** | +51 / +124 / +182 |
+| round 48 | 2 / 16 feasible, best 104 | 14 / 16 feasible, best 107 | +12 |
+| same-state comparisons | 0 | 42 | +42 |
+| replays yielding a different exact branch | 0 / 141 | 53 / 277 | +53 |
+| wall clock | 959 s | 1795 s | +836 s |
+
+Record chain: 92 (r1) -> 89 (r9) -> 87 (r10) -> 82 (r22) -> **81** (r22).
+
+Against the published row (4,4) - Opt 67, LRPT 110, MCTS 69, PPO 81, DQN 82, RSS 70 -
+this run **ties PPO**, beats DQN by 1 and LRPT by 29, and stays 11 above the table's own
+RSS entry of 70 and 14 above Opt.
+
+The old run died from feasibility: 1.3 % valid proposals starved the update loop to 2
+updates in 48 rounds. At 47.8 % the same budget produces 42 updates, five record moves,
+and feasibility rises through the run (1 / 2 / 7 -> 52 / 126 / 189) instead of stalling.
+
+Agent choices recorded in `draw.anchor_json["system"]`: 214 draws from the initial
+marking against **554 agent-selected**, 4,540 menu entries all resolving to stored prompts
+with in-range labels, 1,088 cases read, 426 draws with an explicit contrast string, and
+**554 / 554** agent-selected draws starting from a case they had read (534 of them read
+two cases and started from one).
+
+`tools/check_failure_ledger.py` gives
+`{'fresh_deadlocks': 190, 'replay_deadlocks': 211, 'negative': 237, 'positive': 114}`,
+with 190 + 211 = 401 matching the deadlock count in `draw`.
+
+`record.sqlite.gz`: 5,897,574 B, sha256
+`dca65fb8f49e0e9074af2471767da2619374828db91a36a80d9c937c56e8039d`
+(`pragma integrity_check` ok; 48 rounds, 768 draws, 367 exact, 9,678
+`system_free_choice`, 843 `system_retained_interval`, 278 `system_replay_loss`,
+12,874 `system_feas_visit`, 375 `system_feas_pair`, 5 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.
