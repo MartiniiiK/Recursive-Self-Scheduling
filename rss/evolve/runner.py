@@ -4592,7 +4592,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                             "update_key": key}
                            for m in members if m.get("label_ids"))
         focus_stats = (add_system_decision_credit(system_rows, self.store.con)
-                       if system_rows and self.cfg.update_mode == "pg" else {})
+                       if system_rows else {})
         if self._system is not None:
             focus_stats.update(apply_feasibility_credit(self, gen, system_rows, policy_version, lo, r))
         samples.extend(dispatch_choices.values())

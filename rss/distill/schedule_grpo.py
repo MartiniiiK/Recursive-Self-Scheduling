@@ -241,6 +241,7 @@ class PlanRow:
     decision_advantage: Optional[float] = None
     decision_mask: Optional[List[float]] = None
     feasibility_credit: Optional[tuple] = None
+    step_logps: Optional[list] = None
     length_weighted: bool = False
 
 
@@ -280,6 +281,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             decision_advantage=s.get("decision_advantage"),
             decision_mask=s.get("decision_mask"),
             feasibility_credit=s.get("feasibility_credit"),
+            step_logps=s.get("step_logps"),
             length_weighted=bool(s.get("length_weighted"))))
         buckets.setdefault(group_key(s), []).append(len(blk.rows) - 1)
     n_flat = 0
@@ -582,7 +584,8 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         return stats
     task = system_pg_weights(rows) if update_mode == "pg" else [None] * len(rows)
     eligible = [i for i, (row, weights) in enumerate(zip(rows, task))
-                if ((abs(row.advantage) >= 1e-12 or row.feasibility_credit is not None) if weights is None
+                if ((abs(row.advantage) >= 1e-12 or row.feasibility_credit is not None
+                     or (row.decision_advantage and row.step_logps)) if weights is None
                     else np.any(np.abs(weights) >= 1e-12))]
     if not eligible:
         stats["reason"] = "every advantage is zero in this block"
@@ -598,6 +601,11 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     row_weights = [1.0 / unit_sizes[u] for u in unit_keys]
     N = float(len(unit_sizes))
     speed_scale, feasibility_scale = _objective_scales(rows)
+    focus_tokens = Counter()
+    if update_mode == "ppo":
+        for row in rows:
+            if row.decision_mask and row.step_logps:
+                focus_tokens[row.unit or row.draw_id] += sum(row.decision_mask)
     stats["units"] = len(unit_sizes)
     # KL is estimated on a subset when the block is larger than the row budget; the subset is
     # drawn uniformly without replacement from a seed the caller controls, and the ids are
@@ -695,6 +703,13 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                         k, value, old = r.feasibility_credit
                         local_ratio = torch.exp(tok_i[k] - old)
                         pgs.append(-feasibility_scale * torch.min(local_ratio*value, local_ratio.clamp(1-clip,1+clip)*value))
+                    if r.decision_mask and r.step_logps:
+                        old = tok_i.new_tensor(r.step_logps)
+                        mask = tok_i.new_tensor(r.decision_mask)
+                        token_ratio = torch.exp(tok_i - old)
+                        focused = torch.minimum(token_ratio, token_ratio.clamp(1-clip,1+clip))
+                        pgs.append(-0.5 * speed_scale * r.decision_advantage * (focused*mask).sum()
+                                   / focus_tokens[r.unit or r.draw_id])
                     clips.append(((ratio - 1).abs() > clip).float())
                 if i in kl_set and kl_coef:
                     if kl_mode == "v1":

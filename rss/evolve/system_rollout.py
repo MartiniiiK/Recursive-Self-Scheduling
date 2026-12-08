@@ -224,8 +224,14 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     if opening is not None and branch is not None:
         required += "\nThe group compares these actual competing first operations."
     target_context = (getattr(episode.target, "evidence", "") if not episode.segments else "")
+    key = dispatch_state_key(state.marking, state.residual)
+    retained = runner._system.retained_prompt(key, round_id, offered)
+    timing_target = target_context and getattr(episode.target, "replay_kind", "") == "retained_interval"
+    if timing_target:
+        retained = target_context
     feasibility = runner._system.feasibility.prompt(M, offered)
-    comparison = (feasibility or runner._system.failures.prompt(round_id, dispatch_state_key(state.marking, state.residual))
+    comparison = retained if timing_target else feasibility or retained
+    comparison = (comparison or runner._system.failures.prompt(round_id, key)
                   or target_context)
     if not comparison:
         comparison = context(round_id, state) if callable(context) else context
@@ -242,9 +248,8 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     instruction = "Give one short plan for the current queues and legal order." if planning else tail
     if planning and episode.example:
         instruction = proposal_instruction(episode.example)
-    elif not planning and not feasibility and branch is None and episode.rules:
+    elif not planning and not feasibility and not retained and branch is None and episode.rules:
         # Siblings share the first prompt despite their different first-action masks.
-        key = dispatch_state_key(state.marking, state.residual)
         rule = matching_rule(episode.rules, key, runner._system, M, R, offered, episode.rule_evidence)
         if rule:
             episode.prompt_rule = dict(rule, live_state=key)
@@ -275,7 +280,8 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                     {"role": "user", "content": content}]
         if len(runner.policy.encode_schedule_prompt(messages)) <= prompt_budget:
             return messages
-        if optional:
+        if optional and not (len(optional)==1 and retained and comparison==retained
+                             and optional[0].startswith("# Historical comparison")):
             optional.pop(0)
             continue
         # For large nets even the detailed state can exceed the configured budget.
@@ -287,6 +293,11 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                                    f"active timers {timers or 'none'}.\n\n"
                                    f"# Immediate effects of offered choices\nLegal: {menu}. Offered: {now}.\n\n"
                                    + instruction)
+        if retained and comparison == retained and not (planning and episode.example):
+            compact = messages[-1]["content"]
+            messages[-1]["content"] = compact.removesuffix(instruction) + retained + "\n" + instruction
+            if len(runner.policy.encode_schedule_prompt(messages)) > prompt_budget:
+                messages[-1]["content"] = compact
         if planning and episode.example and len(runner.policy.encode_schedule_prompt(messages)) > prompt_budget:
             # No trial is attributed to an example the planner could not read.
             episode.example = None
@@ -315,6 +326,7 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
     watch_release = (not branch_window and sum(bool(s.get("refresh_event")) for s in episode.segments) < 2)
     minimum = 3 if len(episode.actions) < 24 else 8
     consumed = 0
+    offered_menus = []
     for i, action in enumerate(actions):
         enabled = runner.net.enabled(M)
         if (not 0 <= action < runner.net.n_t or labels[i] != runner.labels[action]
@@ -323,6 +335,7 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             break
         old_marking = M
         old_residual = R
+        offered = [int(t) for t in np.flatnonzero(enabled) if grammar.permits(actions[:i], t)]
         delta, done, success, M, R = roller.step_at(M, R, action)
         runner.cost["sim_firings"] += 1
         if not math.isfinite(delta) or delta < 0:
@@ -332,6 +345,7 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
                                         clock=float(clock), action=int(action), delta=float(delta),
                                         legal=np.flatnonzero(enabled).tolist()))
         consumed += 1
+        offered_menus.append(offered)
         clock += delta
         episode.executed_suffix.append((int(action), float(delta)))
         if done and (not success or i + 1 != len(actions)):
@@ -358,7 +372,7 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
     episode.actions.extend(actions)
     segment = {"prompt_sha": draw["prompt_sha"], "label_ids": list(labels),
                "logq": float(logq), "step_logps": step_logps, "start": start, "stop": len(episode.actions),
-               "marking": list(initial.marking),
+               "marking": list(initial.marking), "offered_menus": offered_menus,
                "first_actions": (list(grammar.first_actions)
                                  if grammar.first_actions is not None else None)}
     if episode.prompt_rule:

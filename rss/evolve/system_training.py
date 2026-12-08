@@ -211,6 +211,7 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
                 "plan": plan,
                 "temperature": float(temp),
                 "logq_old": float(logq),
+                "step_logps": segment.get("step_logps"),
                 "J": float(score),
                 "parent_J": baseline,
                 "outcome": "completed",
@@ -318,9 +319,10 @@ def add_system_decision_credit(samples, con):
     details = []
     for draw, parts in by_draw.items():
         candidates = con.execute(
-            "select facts,credit from system_coordination where draw_id=? and credit>0 "
-            "order by credit desc,cut,rival", (draw,))
-        for raw, credit in candidates:
+            "select facts,credit,cut,rival from system_retained_interval where draw_id=? and credit>0 "
+            "union all select facts,credit,cut,rival from system_coordination where draw_id=? and credit>0 "
+            "order by credit desc,cut,rival", (draw,draw))
+        for raw, credit, _, _ in candidates:
             f = json.loads(raw)
             start, stop = f["arm"]["cut"], f["arm"]["stop"]
             advantage = min(1.,credit/max(1.,f["history"]))
@@ -339,7 +341,8 @@ def add_system_decision_credit(samples, con):
             details.append(dict(draw=draw, rival=f["other"]["draw"], state=f["state"],
                                 credit_from=start, credit_stop=stop, join_state=f["join_state"],
                                 historical_remaining=f["history"], endpoint_lead=f["lead"],
-                                retained_gain=f["finish"], advantage=advantage,
+                                retained_gain=f.get("retained",f["finish"]), advantage=advantage,
+                                source=f.get("source","coordination"),
                                 credited_tokens=int(sum(sum(mask) for _,mask in masks))))
             break
     return {"decision_credit": {"credited_proposals":len(details),

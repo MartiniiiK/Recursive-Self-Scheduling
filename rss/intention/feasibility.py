@@ -9,6 +9,11 @@ def marking_key(marking):
 class FeasibilityMemory:
     def __init__(self, con, initial):
         self.con = con
+        self._recent = {}
+        con.execute("""create table if not exists system_free_choice (
+            draw text, cut integer, rr integer, slot integer, marking text, action integer,
+            menu text, primary key(draw,cut))""")
+        con.execute("create index if not exists free_recent on system_free_choice(marking,rr desc,slot desc,cut desc)")
         existing = con.execute("select 1 from sqlite_master where name='system_feas_visit'").fetchone()
         con.execute(
             """create table if not exists system_feas_visit (
@@ -50,6 +55,7 @@ class FeasibilityMemory:
 
     def observe(self, rr, rows, initial):
         visits = []
+        choices = []
         for row in rows:
             info = row.get("system") or {}
             start = len(row["anchor"].get("prefix") or [])
@@ -72,12 +78,19 @@ class FeasibilityMemory:
             )
             if completed:
                 marks = [w.states[k - 1] if k else initial for k in range(start, len(actions))]
-            elif info.get("physical_deadlock"):
+            elif "failed_steps" in info:
                 marks = [step["marking"] for step in info["failed_steps"]]
             else:
                 continue
             if len(marks) != len(actions) - start:
                 raise ValueError("executed suffix and marking ledger disagree")
+            for segment in info["segments"]:
+                for k, menu in enumerate(segment.get("offered_menus", ()), segment["start"]):
+                    if len(menu) > 1 and actions[k] in menu:
+                        choices.append((row["draw_id"], k, rr, row["slot"], marking_key(marks[k-start]),
+                                        int(actions[k]), json.dumps(menu)))
+            if not completed and not info.get("physical_deadlock"):
+                continue
             visits.extend(
                 (
                     row["draw_id"],
@@ -90,6 +103,8 @@ class FeasibilityMemory:
                 )
                 for k, m in enumerate(marks, start)
             )
+        self.con.executemany("insert or replace into system_free_choice values (?,?,?,?,?,?,?)", choices)
+        self._recent.clear()
         if not visits:
             return
         self.con.executemany("insert or replace into system_feas_visit values (?,?,?,?,?,?,?)", visits)
@@ -138,15 +153,38 @@ class FeasibilityMemory:
             f"T{good} has an executed completion. Timing and final cost may differ here."
         )
 
+    def recent(self, mark, bad, good):
+        """Last eight independent proposals in which BOTH alternatives were offered."""
+        key = (mark, bad, good)
+        if key not in self._recent:
+            seen, rounds, errors = set(), set(), 0
+            for draw, rr, action, raw in self.con.execute(
+                "select draw,rr,action,menu from system_free_choice where marking=? "
+                "order by rr desc,slot desc,cut desc", (mark,)
+            ):
+                menu = json.loads(raw)
+                if draw in seen or bad not in menu or good not in menu:
+                    continue
+                seen.add(draw)
+                rounds.add(rr)
+                errors += action == bad
+                if len(seen) == 8:
+                    break
+            learned = len(seen) >= 4 and len(rounds) >= 2 and errors == 0
+            self._recent[key] = (errors, len(seen), learned)
+        return self._recent[key]
+
     def prompt(self, marking, offered):
+        key = marking_key(marking)
         row = self.con.execute(
             """select rejected,completed_action,count(*),max(direct)
             from system_feas_pair where marking=? group by rejected,completed_action
             order by max(direct) desc,count(*) desc,rejected""",
-            (marking_key(marking),),
+            (key,),
         )
         return next(
-            (self.describe(b, g, n, d) for b, g, n, d in row if b in offered and g in offered), ""
+            (self.describe(b, g, n, d) for b, g, n, d in row
+             if b in offered and g in offered and not self.recent(key,b,g)[2]), ""
         )
 
     def training_choices(self, lo, hi):
@@ -154,6 +192,8 @@ class FeasibilityMemory:
         result = {}
         for mark, bad, good, w, cut, n, rounds, direct in self.contrasts():
             if not direct and rounds < 2:
+                continue
+            if self.recent(mark, bad, good)[2]:
                 continue
             weight = 0.5 if direct else 0.5 * rounds / (rounds + 2)
             example = self.con.execute(

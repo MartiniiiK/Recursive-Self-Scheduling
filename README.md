@@ -156,6 +156,25 @@ and local training. The signed completion credit applies to one on-policy firing
 proposal when both actions were available under its original decoder mask. Auditable
 sources and token positions are in `round.update_json.feasibility_credit`.
 
+Replay ranks failure contrasts by observed mistakes in the last eight distinct
+proposals that could freely select either action under their original sampling
+mask. Four error-free opportunities spanning two rounds retire a contrast.
+A later voluntary mistake reopens it. `system_free_choice` stores the actual
+menus from newly executed segments. Earlier checkpoints without those menus
+start accumulating voluntary-choice evidence when training resumes.
+
+On each round boundary, new completions are compared with slower historical
+continuations at matching markings and residual clocks. RSS skips shared
+firings and time-neutral permutations, measures time to rejoin, and bounds the
+retained lead at every later shared endpoint and completion. The ledger stores
+one witnessed comparison per qualifying divergence in `system_retained_interval`. Its
+measured timing and overlap can enter a matching prompt in the following round.
+An existing replay slot can resume at the divergence downstream of a retired
+hazard. The local training bonus is limited by both the retained lead and the
+improvement over the pre-round best remaining time. Its mask covers freely
+selected, newly generated firings inside that interval. The update ledger
+identifies these comparisons with `source=historical_interval`.
+
 Replay uses its productive recall allocation for the first observed resource
 opportunity whose advantage survives to a shared endpoint and completion.
 Local policy credit requires an intermediate rejoin on the same route with a

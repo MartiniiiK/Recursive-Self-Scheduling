@@ -7,6 +7,7 @@ import json
 from types import SimpleNamespace
 
 from rss.evolve.coordination import EPS, Path, clause_keys, measure
+from rss.evolve import retained_intervals
 
 
 def wave_lessons(rows, experience, *, record_examples_round=None):
@@ -78,7 +79,11 @@ def wave_lessons(rows, experience, *, record_examples_round=None):
                 and a["cut"] >= paths[a["draw"]].start
                 and any((e["effect"] or 0) > EPS for e in f["effects"])
             ):
-                credit = max(0.0, min(f["lead"], f["finish"], ref[0] - a["remaining"]))
+                saved = next((gain for k,l,_,_,_,gain in retained_intervals.preserved_intervals(
+                    paths[a["draw"]], paths[b["draw"]], a["cut"], b["cut"], set())
+                    if (k,l)==(a["cut"],b["cut"])), 0.)
+                f["retained"] = saved
+                credit = max(0.0, min(saved, ref[0] - a["remaining"]))
             good = [e for e in f["effects"] if (e["effect"] or 0) > EPS]
             if f["route"]:
                 good = []
@@ -142,6 +147,7 @@ def wave_lessons(rows, experience, *, record_examples_round=None):
                         flags[2] = f"{a['draw']} at cut {a['cut']} against {b['draw']}: {why}."
     if rr is None:
         return list(lessons.values())[:16]
+    retained_intervals.observe(experience, rr, current, paths, best)
     experience.con.executemany(
         "insert or replace into system_coordination_junction values (?,?,?,?,?,?,?)", junctions.values()
     )

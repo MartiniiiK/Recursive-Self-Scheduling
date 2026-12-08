@@ -25,6 +25,7 @@ class SegmentReplay:
             "round_id integer not null, state_key text not null, action integer not null, "
             "arrival real not null, remaining real not null, primary key(draw_id, cut))")
         con.execute("create index if not exists system_visit_state on system_visit(state_key,round_id)")
+        con.execute("create index if not exists visit_slow on system_visit(state_key,remaining desc,draw_id,cut)")
         # Recover complete historical draws on resume, including those evicted from the opening archive.
         missing = con.execute(
             "select o.draw_id,o.round_id,o.J,d.witness_json from system_outcome o "

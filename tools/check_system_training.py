@@ -17,6 +17,8 @@ from rss.evolve.plan_experience import initialize, validate  # noqa: E402
 from rss.evolve.system_training import (SYSTEM_TOKENS, add_system_decision_credit,  # noqa: E402
                                         system_samples)
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
+from rss.intention.feasibility import FeasibilityMemory
+from rss.intention.system_experience import _SCHEMA
 
 
 def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
@@ -117,6 +119,22 @@ def main():
         rival["anchor"]["system"]["segments"][0]["branch_blocks"] = [
             {"prefix": [2], "actions": [3]}]
         initialize(db)
+        # A single offered action and a menu that omitted the disputed
+        # alternative supply no evidence of voluntary avoidance.
+        db.executescript(_SCHEMA)
+        memory = FeasibilityMemory(db, [0])
+        def report_free(i, action, menu):
+            db.execute("insert into system_free_choice values (?,?,?,?,?,?,?)",
+                       (f"free-{i}",0,i,0,"mark",action,json.dumps(menu)))
+            memory._recent.clear()
+        for i in range(4):
+            report_free(i, 1, [1] if i%2 else [1,2])
+        assert memory.recent("mark",0,1) == (0,0,False)
+        for i in range(4,8):
+            report_free(i, 1, [0,1])
+        assert memory.recent("mark",0,1) == (0,4,True)
+        report_free(8, 0, [0,1])
+        assert memory.recent("mark",0,1) == (1,5,False)
         anchored, alternative = [system_samples(runner,d,policy.version) for d in (c,rival)]
         assert alternative[0]["allowed"]([2]) == [0,1,2]
         phase = anchored + alternative

@@ -17,7 +17,8 @@ from rss.evolve import plan_experience
 from rss.evolve.positions import resource_inputs
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.intention.continuation_failures import ContinuationFailures
-from rss.intention.feasibility import FeasibilityMemory
+from rss.intention.feasibility import FeasibilityMemory, marking_key
+from rss.evolve import retained_intervals
 from rss.intention.segment_replay import SegmentReplay, comparison_pairs, segment_evidence
 
 
@@ -505,10 +506,18 @@ class SystemExperience:
                                                  "reference_arrival": ref_arrival,
                                                  "reference_remaining": remaining})
 
-    def _feasibility_target(self, round_id, used):
+    def _feasibility_target(self, round_id, used, learned):
+        ranked = []
         for mark, bad, good, draw, cut, n, rounds, direct in self.feasibility.contrasts():
             if not direct and rounds < 2:
                 continue
+            errors, opportunities, mastered = self.feasibility.recent(mark, bad, good)
+            if mastered:
+                learned.add(mark)
+            elif errors:
+                ranked.append((errors/opportunities, errors, direct, mark, bad, good, draw, cut,
+                               n, rounds, opportunities))
+        for _, errors, direct, mark, bad, good, draw, cut, n, rounds, opportunities in sorted(ranked, reverse=True):
             w, family = self._segment_witness(draw)
             m = np.asarray(w["states"][cut-1] if cut else self.net.start)
             clocks = np.asarray(w["rs"][cut-1] if cut else self.initial_residual).reshape(self.shape)
@@ -532,7 +541,83 @@ class SystemExperience:
                                 family or "", "feasibility",
                                 segment_timings=dict(marking=mark,rejected=bad,completed_action=good,
                                                      witness=draw,witness_cut=cut,failed_draws=n,
-                                                     failed_rounds=rounds,direct=bool(direct)))
+                                                     failed_rounds=rounds,direct=bool(direct),
+                                                     free_errors=errors,free_opportunities=opportunities))
+
+    def retained_prompt(self, state, rr, offered=None):
+        rows = self.con.execute(
+            "select facts from system_retained_interval where state_key=? and round_id<? "
+            "order by json_extract(facts,'$.arm.remaining'),credit desc,retained desc,round_id desc,draw_id",
+            (state,rr))
+        for raw, in rows:
+            f = json.loads(raw)
+            if offered is None or all(f[side]["action"] in offered for side in ("arm","other")):
+                return retained_intervals.evidence(f)
+        return ""
+
+    def _retained_target(self, rr, incumbent, used, learned):
+        rows = self.con.execute(
+            """select facts from (select *,row_number() over (
+            partition by state_key order by json_extract(facts,'$.arm.remaining'),credit desc,
+            retained desc,round_id desc,draw_id) as rank
+            from system_retained_interval where round_id<?) where rank=1 and state_key not in
+            (select state_key from system_outcome o join draw d using(draw_id)
+             where o.round_id>=? and o.round_id<? and
+             json_extract(d.anchor_json,'$.system.replay_kind')='retained_interval')
+            order by round_id desc,credit desc,retained desc,draw_id""", (rr,rr-2,rr))
+        fallback = None
+        for raw, in rows:
+            f = json.loads(raw)
+            state, arm = f["state"], f["arm"]
+            if state in used:
+                continue
+            if arm["cut"] == 0:
+                observations = """select c.rr,d.J,c.slot,c.cut,c.menu from system_free_choice c
+                    join draw d on d.draw_id=c.draw where c.cut=0 and d.exact and d.replay_ok and c.rr<?"""
+                params = (rr,)
+            else:
+                observations = """select c.rr,v.remaining,c.slot,c.cut,c.menu from system_visit v
+                    join system_free_choice c on c.draw=v.draw_id and c.cut=v.cut
+                    where v.state_key=? and c.rr<?"""
+                params = (state,rr)
+            recent = self.con.execute(
+                f"select * from ({observations}) where ? in (select value from json_each(menu)) "
+                "and ? in (select value from json_each(menu)) order by rr desc,slot desc,cut desc limit 8",
+                (*params,arm["action"],f["other"]["action"])).fetchall()
+            if len(recent)>=4 and len({v[0] for v in recent})>=2 and all(
+                    v[1] <= arm["remaining"]+_EPS for v in recent):
+                continue
+            # Either witnessed prefix can reach the exact divergence. A slower
+            # suffix may still have the earlier arrival or pass a retired hazard.
+            prefixes = []
+            for side in (arm, f["other"]):
+                w, family = self._segment_witness(side["draw"])
+                cut = side["cut"]
+                downstream = bool(learned and cut and (marking_key(self.net.start) in learned or
+                                  any(marking_key(s) in learned for s in w["states"][:cut-1])))
+                prefixes.append((downstream,side,w,family))
+            downstream,side,w,family = min(prefixes,key=lambda p:(not p[0],p[1]["arrival"]))
+            cut = side["cut"]
+            m = np.asarray(w["states"][cut-1] if cut else self.net.start)
+            clocks = np.asarray(w["rs"][cut-1] if cut else self.initial_residual).reshape(self.shape)
+            legal = tuple(map(int,np.flatnonzero(self.net.enabled(m))))
+            if len(legal)<2:
+                continue
+            rem, ref, ref_cut = min(self._witnesses([state])[state].values())
+            arrival = side["arrival"]
+            bound = _finish_bound(self.net,m,clocks,self.tail,arrival,arrival+rem)
+            if incumbent is not None and bound >= incumbent-_EPS:
+                continue
+            target = SystemTarget(tuple(w["actions"][:cut]),side["draw"],arrival+rem,
+                                  side["action"],arrival,bound,retained_intervals.evidence(f),
+                                  state,legal,ref,ref_cut,family or "", "retained_interval",
+                                  segment_timings=dict(source=arm["draw"], rival=f["other"]["draw"],
+                                                       retained=f["retained"],downstream=downstream))
+            if downstream or not learned:
+                return target
+            if fallback is None:
+                fallback = target
+        return fallback
 
     def targets(self, round_id, limit, incumbent) -> list[SystemTarget]:
         """Give early physical choices and productive replay their own cohort budgets."""
@@ -675,8 +760,22 @@ class SystemExperience:
             junction = self._gain_junction(round_id, incumbent, states) if round_id % 2 else None
             retry_turn = round_id % 2 == 0 or (next_recall is None and junction is None)
             retry = self._segment_target(round_id, incumbent, states, retry=True) if retry_turn else None
-            viability = self._feasibility_target(round_id,states) if round_id % 2 == 0 else None
-            if viability is not None:
+            learned = set()
+            viability = self._feasibility_target(round_id,states,learned) if round_id % 2 == 0 else None
+            speed = self._retained_target(round_id,incumbent,states,learned)
+            self.target_stats["mastered_failure_markings"] = len(learned)
+            last_timing_kind = self.con.execute(
+                """select json_extract(anchor_json,'$.system.replay_kind') as kind from draw
+                where round_id<? and kind in ('retained_interval','gain_junction')
+                order by round_id desc,slot limit 1""", (round_id,)).fetchone() if speed and junction else None
+            if speed is not None and (speed.segment_timings["downstream"] or
+                                      (viability is None and (not last_timing_kind or
+                                                             last_timing_kind[0] != "retained_interval"))):
+                picked.append(speed)
+                states.add(speed.state_key)
+                families.add(speed.family)
+                self.target_stats["retained_interval_selected"] = 1
+            elif viability is not None:
                 picked.append(viability)
                 states.add(viability.state_key)
                 families.add(viability.family)

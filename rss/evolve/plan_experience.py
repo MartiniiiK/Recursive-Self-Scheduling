@@ -10,6 +10,8 @@ from rss.evolve.coordination import POLICIES, EPS, bindings, clause_keys
 
 
 def initialize(con):
+    from rss.evolve import retained_intervals
+    retained_intervals.initialize(con)
     con.execute(
         """create table if not exists system_coordination (
         round_id integer, draw_id text, cut integer, rival text, rival_cut integer,
