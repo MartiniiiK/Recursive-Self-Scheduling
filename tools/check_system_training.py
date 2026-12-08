@@ -134,6 +134,15 @@ def main():
         weights = system_pg_weights(paired.rows)
         expected = paired.rows[0].advantage + 0.5*phase[0]["decision_advantage"]
         assert abs(weights[0].sum()+weights[1].sum()-expected)<1e-12
+        # A deadlocked token gets its own gradient without changing the makespan
+        # gradient per completed proposal or putting a synthetic cost into its group.
+        failed = dict(phase[0], unit="failed-draw", J=None, parent_J=None, update_key=("failed",),
+                      decision_advantage=None, decision_mask=None, feasibility_credit=(1,-0.4,-0.7))
+        mixed = build_plan_block([*phase,failed],100.,group_key=lambda s:s["update_key"],variant="v2")
+        combined = system_pg_weights(mixed.rows)
+        assert mixed.rows[-1].advantage==0 and mixed.rows[-1].J is None
+        assert abs(sum(combined[-1])/3 + 0.4)<1e-12
+        assert abs(sum(combined[0])/3 - sum(weights[0])/2)<1e-12
         stats = plan_block_step(policy,paired,{},4,kl_coef=0,update_mode="pg")
         assert stats["updated"] and stats["units"]==2
         invalid_reference = deepcopy(rival)

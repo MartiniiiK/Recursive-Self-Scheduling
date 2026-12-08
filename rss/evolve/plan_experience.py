@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+import hashlib
 import json
 import re
 
@@ -80,6 +81,42 @@ def planning_examples(con, rr):
     ]
 
 
+def proposal_menu(card):
+    """Each selectable clause has a measured source binding. None denotes PASS."""
+    clauses = {clause for e in card["facts"]["effects"] if e["effect"] > EPS for clause in clause_keys(e)}
+    # Make letter preferences independent of a particular rule or PASS. Persisted
+    # cards regenerate the same ordering across processes and on checkpoint resume.
+    def order(clause):
+        key = json.dumps([card["source"], card["state"], clause], separators=(",", ":"))
+        return hashlib.sha256(key.encode()).digest()
+
+    return sorted([None, *clauses], key=order)
+
+
+def clause_text(clause):
+    if clause is None:
+        return "PASS"
+    guard, condition, abort = clause
+    when = guard + (" AND " + condition if condition else "")
+    return f"WHEN {when} AIM {POLICIES[guard][0]} ABORT {abort}"
+
+
+def select_programs(policy, encoded, menus, temperature, batch):
+    size = max(map(len,menus))
+    masks = [lambda prefix, n=len(menu): range(n) for menu in menus]
+    draws = policy.sample_schedule_batch(encoded,masks,1,size,temperature=temperature,
+                                         batch_size=batch,label_ids=policy.policy_choice_labels(size))
+    if len(draws)!=len(menus):
+        raise RuntimeError("missing policy menu choice")
+    choices = []
+    for draw, menu in zip(draws,menus):
+        plan = draw["plan"]
+        if len(plan)!=1 or not 0 <= plan[0] < len(menu):
+            raise RuntimeError("invalid constrained policy choice")
+        choices.append(plan[0])
+    return choices
+
+
 def proposal_instruction(card):
     f = card["facts"]
     lines = ["Compare executed continuations from the same timed state."]
@@ -108,11 +145,9 @@ def proposal_instruction(card):
         )
         if not e["lost_ready_start"]:
             lines.append("Alternative abort READY_START_LOST protects another currently ready start.")
-    lines.append(
-        "Write a reusable policy: WHEN <role> [AND <one observed condition>] "
-        "AIM <target> ABORT <failure>. Specialize when the additional condition "
-        "matters to the measured effect. Give the clause optionally followed by | and a reason, or PASS."
-    )
+    from rss.policy.llm import choice_label
+    lines.append("Select one policy for this evidence, or PASS. Emit only its letter.")
+    lines.extend(f"{choice_label(i)} {clause_text(c)}" for i,c in enumerate(proposal_menu(card)))
     return "\n".join(lines)
 
 
@@ -139,7 +174,22 @@ def validate(plan, card, author):
     if not m:
         return "unparsed", None
     guard, condition, effect, abort = m.groups()
-    condition = condition or ""
+    if guard not in POLICIES or effect != POLICIES[guard][0]:
+        return "unsupported_effect", None
+    return _ground_clause((guard,condition or "",abort),card,author)
+
+
+def chosen_rule(index,card,author):
+    menu = proposal_menu(card)
+    if not isinstance(index,int) or not 0<=index<len(menu):
+        raise ValueError("invalid stored policy selection")
+    clause = menu[index]
+    return ("pass", None) if clause is None else _ground_clause(clause, card, author)
+
+
+def _ground_clause(clause,card,author):
+    guard, condition, abort = clause
+    effect = POLICIES[guard][0]
     f = card["facts"]
     source = next(
         (
@@ -239,7 +289,7 @@ def record_trial(con, rr, row):
     info = row["system"]
     card = info.get("plan_example")
     if card:
-        verdict, rule = validate(info["scheduling_plan"], card, row["draw_id"])
+        verdict, rule = chosen_rule(info["plan_choice"], card, row["draw_id"])
         con.execute(
             "insert or replace into system_resource_proposal values (?,?,?,?,?,?,?)",
             (

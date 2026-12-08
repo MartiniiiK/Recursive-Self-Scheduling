@@ -1153,6 +1153,11 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         L.append(f"- 已接受更新的局部改序信用覆盖 "
                  f"{sum(c.get('credited_proposals', 0) for c in credit)} 条提案、"
                  f"{sum(c.get('credited_tokens', 0) for c in credit)} 个变迁。")
+        if any("feasibility_selected" in row for row in history):
+            contrasts = [c for u in updates if u.get("updated") for c in u.get("feasibility_credit", [])]
+            L.append(f"- 可行性对照重访 {sum(h.get('feasibility_selected',0) for h in history)} 组。"
+                     f"已接受更新中，完工对照动作获正信用 {sum(c['weight']>0 for c in contrasts)} 次，"
+                     f"死锁对照动作获负信用 {sum(c['weight']<0 for c in contrasts)} 次。")
         if any("resource_proposals" in row for row in history):
             for label, field in (("Resource decisions proposed", "resource_proposals"),
                                  ("Supported by source contrast", "source_supported"),

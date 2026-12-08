@@ -13,7 +13,8 @@ import numpy as np
 from rss.core.full_schedule import State, remaining_bound
 from rss.evolve.decision_feedback import wave_lessons
 from rss.evolve.plan_experience import (_evidence, describe, matching_rule, past_rules, planning_examples,
-                                        proposal_instruction, record_trial, validate)
+                                        proposal_instruction, record_trial, chosen_rule, clause_text,
+                                        proposal_menu, select_programs)
 from rss.evolve.briefing import system_status_block, system_status_topology
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.policy.llm import choice_label
@@ -103,6 +104,10 @@ class _Episode:
     branch_exhausted: bool = False
     completed: bool = False
     failure: str = ""
+    failed_segment: dict | None = None
+    fired_steps: list = field(default_factory=list)
+    physical_deadlock: bool = False
+    plan_choice: int | None = None
     executed_suffix: list = field(default_factory=list)
     plan: str = ""
     example: dict | None = None
@@ -219,7 +224,8 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     if opening is not None and branch is not None:
         required += "\nThe group compares these actual competing first operations."
     target_context = (getattr(episode.target, "evidence", "") if not episode.segments else "")
-    comparison = (runner._system.failures.prompt(round_id, dispatch_state_key(state.marking, state.residual))
+    feasibility = runner._system.feasibility.prompt(M, offered)
+    comparison = (feasibility or runner._system.failures.prompt(round_id, dispatch_state_key(state.marking, state.residual))
                   or target_context)
     if not comparison:
         comparison = context(round_id, state) if callable(context) else context
@@ -236,7 +242,7 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     instruction = "Give one short plan for the current queues and legal order." if planning else tail
     if planning and episode.example:
         instruction = proposal_instruction(episode.example)
-    elif not planning and branch is None and episode.rules:
+    elif not planning and not feasibility and branch is None and episode.rules:
         # Siblings share the first prompt despite their different first-action masks.
         key = dispatch_state_key(state.marking, state.residual)
         rule = matching_rule(episode.rules, key, runner._system, M, R, offered, episode.rule_evidence)
@@ -308,24 +314,30 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
     branch_window = episode.branch is not None and not episode.segments
     watch_release = (not branch_window and sum(bool(s.get("refresh_event")) for s in episode.segments) < 2)
     minimum = 3 if len(episode.actions) < 24 else 8
+    consumed = 0
     for i, action in enumerate(actions):
         enabled = runner.net.enabled(M)
         if (not 0 <= action < runner.net.n_t or labels[i] != runner.labels[action]
                 or not enabled[action] or not grammar.permits(actions[:i], action)):
             episode.failure = "illegal action in model segment"
-            return
+            break
         old_marking = M
+        old_residual = R
         delta, done, success, M, R = roller.step_at(M, R, action)
         runner.cost["sim_firings"] += 1
         if not math.isfinite(delta) or delta < 0:
             episode.failure = "invalid simulated clock advance"
-            return
+            break
+        episode.fired_steps.append(dict(marking=old_marking.tolist(), residual=old_residual.ravel().tolist(),
+                                        clock=float(clock), action=int(action), delta=float(delta),
+                                        legal=np.flatnonzero(enabled).tolist()))
+        consumed += 1
         clock += delta
-        if episode.target is not None:
-            episode.executed_suffix.append((int(action), float(delta)))
+        episode.executed_suffix.append((int(action), float(delta)))
         if done and (not success or i + 1 != len(actions)):
-            episode.failure = "segment does not end at a successful terminal state"
-            return
+            episode.physical_deadlock = not success and not np.any(runner.net.enabled(M))
+            episode.failure = "physical deadlock" if episode.physical_deadlock else "unexpected simulator terminal"
+            break
         if done:
             episode.completed = True
         # Keep the sampled first-branch window comparable. At later releases
@@ -336,13 +348,16 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             if released and np.any(unlocked):
                 event = f"T{action} released capacity and enabled new operations"
         if event:
-            actions, labels = actions[:i + 1], labels[:i + 1]
-            logq = sum(draw["step_logps"][:i + 1])
             break
+    if not consumed:
+        return
+    actions, labels = actions[:consumed], labels[:consumed]
+    step_logps = draw["step_logps"][:consumed]
+    logq = sum(step_logps)
     start = len(episode.actions)
     episode.actions.extend(actions)
     segment = {"prompt_sha": draw["prompt_sha"], "label_ids": list(labels),
-               "logq": float(logq), "start": start, "stop": len(episode.actions),
+               "logq": float(logq), "step_logps": step_logps, "start": start, "stop": len(episode.actions),
                "marking": list(initial.marking),
                "first_actions": (list(grammar.first_actions)
                                  if grammar.first_actions is not None else None)}
@@ -396,6 +411,7 @@ def _finish(runner, episode, r, behaviour_version):
               "temperature": float(runner.cfg.temperature)}
     if episode.example:
         system["plan_example"] = episode.example
+        system["plan_choice"] = episode.plan_choice
     anchor = dict(episode.anchor, system=system)
     draw = {"slot": episode.slot, "lane": SYSTEM_LANE, "mode": "generate",
             "draw_id": f"r{r:02d}-{SYSTEM_LANE}-{episode.slot}", "plan": episode.actions,
@@ -420,6 +436,11 @@ def _finish(runner, episode, r, behaviour_version):
     # fill in missing decisions to turn it into a completed schedule.
     system["failure"] = episode.failure or "model did not reach the goal"
     system["partial_suffix"] = episode.executed_suffix
+    system["failed_steps"] = episode.fired_steps
+    system["physical_deadlock"] = bool(episode.physical_deadlock)
+    system["failed_segment"] = episode.failed_segment
+    system["failure_end"] = dict(marking=list(episode.state.marking), residual=list(episode.state.residual),
+                                 clock=float(episode.state.clock))
     return {**draw, "J": None, "outcome": "rejected", "replay_ok": False,
             "replay_problems": [], "moved": 0, "inserted": 0, "actual": episode.actions,
             "witness": None, "trace": None, "exact": False, "duplicate_of": None,
@@ -520,22 +541,33 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
                 menu = coverage_options(ep, legal)
         messages = _messages(runner, ep, r, 0, menu, topology, status_topology,
                              feedback, context, ep.branch, planning=True)
-        prompts.append(runner.policy.render(messages))
+        prompts.append(messages)
     mode = getattr(runner.policy, "base_text_mode", None)
     with mode() if mode else nullcontext():
         batch = max(1, int(runner.cfg.sample_batch))
-        plans = runner.policy.generate(prompts, temperature=runner.cfg.temperature,
-                                       max_new_tokens=48, micro_batch=batch)
-    runner.cost["model_calls"] += (len(prompts) + batch - 1) // batch
-    if len(plans) != len(leaders):
-        raise RuntimeError("missing scheduling plan for a system proposal")
-    by_slot = {ep.slot: " ".join(plan.split())[:480] for ep, plan in zip(leaders, plans)}
+        by_slot = {}
+        free = [(ep,msg) for ep,msg in zip(leaders,prompts) if ep.example is None]
+        if free:
+            plans = runner.policy.generate([runner.policy.render(msg) for _,msg in free],
+                                           temperature=runner.cfg.temperature,max_new_tokens=48,micro_batch=batch)
+            if len(plans)!=len(free):
+                raise RuntimeError("missing scheduling plan")
+            by_slot.update((ep.slot," ".join(p.split())[:480]) for (ep,_),p in zip(free,plans))
+        constrained = [(ep,msg) for ep,msg in zip(leaders,prompts) if ep.example is not None]
+        if constrained:
+            menus = [proposal_menu(ep.example) for ep,_ in constrained]
+            ids = [runner.policy.encode_intent_prompt(msg) for _,msg in constrained]
+            selections = select_programs(runner.policy,ids,menus,runner.cfg.temperature,batch)
+            for (ep,_),menu,idx in zip(constrained,menus,selections):
+                ep.plan_choice = idx
+                by_slot[ep.slot] = clause_text(menu[idx])
+    runner.cost["model_calls"] += sum((n+batch-1)//batch for n in (len(free),len(constrained)))
     for ep in episodes:
         ep.plan = by_slot[ep.branch.prompt_slot if ep.branch else ep.slot]
         ep.rule_evidence = evidence
         ep.rules = historical_rules
         if ep.example:
-            _, own = validate(ep.plan, ep.example, f"r{r:02d}-{SYSTEM_LANE}-{ep.slot}")
+            _, own = chosen_rule(ep.plan_choice, ep.example, f"r{r:02d}-{SYSTEM_LANE}-{ep.slot}")
             if own:
                 ep.rules = [own, *historical_rules]
     masks = {}
@@ -555,7 +587,8 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
                          runner.net.H_bound - len(ep.actions))
             legal = tuple(map(int, np.flatnonzero(runner.net.enabled(ep.state.marking))))
             if not legal or budget <= 0:
-                ep.failure = "exhausted legal firings before completion"
+                ep.physical_deadlock = not legal and tuple(ep.state.marking) != tuple(runner.net.goal)
+                ep.failure = "physical deadlock" if ep.physical_deadlock else "exhausted legal firings before completion"
                 continue
             opening = None
             blocked = ()
@@ -604,5 +637,17 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, context, ea
         by_slot = {draw["slot"]: draw for draw in sampled}
         for ep in active:
             if ep.slot in specs:
-                _apply_segment(runner, ep, by_slot[ep.slot], *grammars[ep.slot])
+                sampled_segment = by_slot[ep.slot]
+                start, initial = len(ep.actions), ep.state
+                grammar, exclusions = grammars[ep.slot]
+                _apply_segment(runner, ep, sampled_segment, grammar, exclusions)
+                if ep.failure:
+                    ep.failed_segment = dict(start=start, executed_stop=len(ep.actions),
+                                             prompt_sha=sampled_segment["prompt_sha"],
+                                             sampled=list(sampled_segment["raw_suffix"]),
+                                             labels=list(sampled_segment["label_ids"]),
+                                             step_logps=sampled_segment.get("step_logps"),
+                                             marking=list(initial.marking), residual=list(initial.residual),
+                                             clock=initial.clock, first_actions=grammar.first_actions,
+                                             branch_blocks=list(exclusions))
     return [_finish(runner, ep, r, behaviour_version) for ep in episodes]

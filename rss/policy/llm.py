@@ -345,6 +345,14 @@ class StepLoRAPolicy:
         ids = self.tok(self.render(messages), add_special_tokens=False)["input_ids"]
         return [int(x) for x in ids[-self.cfg.max_prompt_tokens:]]
 
+    def policy_choice_labels(self, size: int) -> List[int]:
+        """Bare letters at the start of a chat answer, outside the dispatch PLAN prefix."""
+        labels = [self.tok(choice_label(i), add_special_tokens=False)["input_ids"]
+                  for i in range(size)]
+        if any(len(ids) != 1 for ids in labels) or len({tuple(ids) for ids in labels}) != size:
+            raise ValueError("policy choices require distinct single-token chat answers")
+        return [ids[0] for ids in labels]
+
     @torch.no_grad()
     def sample_intents(self, prompt_ids_list: Sequence[Sequence[int]],
                        temperature: float = 0.9, max_new_tokens: int = 48,

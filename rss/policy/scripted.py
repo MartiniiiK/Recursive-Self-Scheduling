@@ -45,6 +45,9 @@ class ScriptedPolicy(nn.Module):
         digest = hashlib.sha256(f"{self.seed}|{text}".encode("utf-8")).digest()
         return list(digest[:64])
 
+    encode_intent_prompt = encode_schedule_prompt
+    policy_choice_labels = schedule_labels
+
     def render(self, messages: Sequence[dict]) -> str:
         return json.dumps(list(messages), ensure_ascii=False)
 
@@ -131,10 +134,6 @@ class ScriptedPolicy(nn.Module):
         """A valid round-level judgement, citing whichever material it was shown."""
         out = []
         for prompt in prompts:
-            if "Write a reusable policy" in str(prompt):
-                role = re.search(r"Role (\w+), target (\w+), default abort (\w+)",str(prompt))
-                out.append(f"WHEN {role[1]} AIM {role[2]} ABORT {role[3]}" if role else "PASS")
-                continue
             mids = sorted(set(re.findall(r"(m\d+)\) route", str(prompt))))
             out.append(f"EVIDENCE: {mids[0] if mids else 'none'}\nOBSERVE: none\n"
                        f"PLAN: keep the measured cut point and write complete orders\n"

@@ -226,6 +226,89 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
     return samples if start == len(actual) else []
 
 
+def _completion_sample(runner, draw, parts, contrast):
+    """Recover the sampled conditional law at the observed comparison, including sibling exclusions."""
+    from rss.intention.feasibility import marking_key
+
+    cut, action, alternate, weight, source, mark = contrast
+    actual, anchor = draw["actual"], draw["anchor"]
+    info, prefix = anchor["system"], anchor.get("prefix") or []
+    if (not len(prefix) <= cut < len(actual) or actual[cut] != action or actual != draw.get("plan")
+            or actual[:len(prefix)] != prefix or draw.get("inserted") or draw.get("moved")):
+        return None
+    if weight < 0:
+        if not info.get("physical_deadlock") or draw.get("J") is not None:
+            return None
+        fired = info["failed_steps"][cut-len(prefix)]
+        if fired["action"] != action or marking_key(fired["marking"]) != mark:
+            return None
+    else:
+        if not draw.get("exact") or not draw.get("replay_ok") or draw.get("terminal") != "completed":
+            return None
+        if marking_key(draw["witness"]["states"][cut-1] if cut else runner.net.start) != mark:
+            return None
+    seg = next((s for s in info["segments"] if s["start"] <= cut < s["stop"]), None)
+    if seg is None or "step_logps" not in seg:
+        return None
+    start, stop = seg["start"], seg["stop"]
+    plan = actual[start:stop]
+    labels = [int(runner.labels[t]) for t in plan]
+    temp = info["temperature"]
+    if (labels != seg["label_ids"] or not _finite(temp) or temp <= 0 or
+            len(seg["step_logps"]) != len(plan) or not all(map(_finite,seg["step_logps"]))):
+        return None
+    part = next((p for p in parts if p["start"] == start), None)
+    k = cut - start
+    if part is not None:
+        if part["token_mask"] is not None and not part["token_mask"][k]:
+            return None
+        allowed = part["allowed"]
+    else:
+        allowed = OpeningGrammar(runner._grammar(tuple(seg["marking"]), physical=True),
+                                 seg.get("first_actions"), seg.get("branch_blocks"))
+    menu = allowed(plan[:k])
+    if action not in menu or alternate not in menu:
+        return None
+    new = part is None
+    if new:
+        ids = runner.store.prompt_ids(seg["prompt_sha"])
+        if not ids:
+            return None
+        # This row carries completion preference only. Its missing J never ranks against a schedule.
+        unit = draw["draw_id"]
+        part = dict(unit=unit, draw_id=f"{unit}#completion-{cut}", start=start,
+                    prompt_ids=ids, label_ids=labels, plan=plan, temperature=temp,
+                    logq_old=sum(seg["step_logps"]), J=None, parent_J=None, outcome="completion_contrast",
+                    repairs=0, allowed=allowed, token_mask=[float(j==k) for j in range(len(plan))],
+                    training_protocol=SYSTEM_TOKENS, length_weighted=True, update_key=("completion",unit))
+    part["feasibility_credit"] = (k, weight, seg["step_logps"][k])
+    detail = dict(draw=draw["draw_id"], cut=cut, action=action, alternate=alternate,
+                  weight=weight, marking=mark, source=source)
+    return part, new, detail
+
+
+def apply_feasibility_credit(runner, draws, samples, policy_version, lo, hi):
+    choices = runner._system.feasibility.training_choices(lo,hi)
+    parts = defaultdict(list)
+    for sample in samples:
+        parts[sample["unit"]].append(sample)
+    details = []
+    for draw in draws:
+        if (draw.get("policy_id") != policy_version or draw.get("lane") != "system"
+                or draw.get("training_protocol") != SYSTEM_TOKENS):
+            continue
+        unit = draw["draw_id"]
+        for contrast in choices.get(unit, ()):
+            result = _completion_sample(runner, draw, parts[unit], contrast)
+            if result:
+                part, new, detail = result
+                if new:
+                    samples.append(part)
+                details.append(detail)
+                break
+    return {"feasibility_credit": details}
+
+
 def add_system_decision_credit(samples, con):
     """Bound a verified interval's token bonus by the selection-time historical return."""
 

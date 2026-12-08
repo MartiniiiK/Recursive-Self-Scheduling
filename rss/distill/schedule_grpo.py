@@ -240,6 +240,7 @@ class PlanRow:
     #: proposal share the advantage and only the short branch has a decision mask.
     decision_advantage: Optional[float] = None
     decision_mask: Optional[List[float]] = None
+    feasibility_credit: Optional[tuple] = None
     length_weighted: bool = False
 
 
@@ -278,6 +279,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             unit=s.get("unit") or s["draw_id"],
             decision_advantage=s.get("decision_advantage"),
             decision_mask=s.get("decision_mask"),
+            feasibility_credit=s.get("feasibility_credit"),
             length_weighted=bool(s.get("length_weighted"))))
         buckets.setdefault(group_key(s), []).append(len(blk.rows) - 1)
     n_flat = 0
@@ -433,6 +435,15 @@ def token_weights(row: PlanRow):
     return w / total
 
 
+def _objective_scales(rows):
+    # The optimizer divides by the number of units in the block. Normalize the two
+    # empirical objectives separately so failed trajectories do not dilute makespan credit.
+    units = {r.unit or r.draw_id for r in rows}
+    scored = {r.unit or r.draw_id for r in rows if r.J is not None}
+    compared = {r.unit or r.draw_id for r in rows if r.feasibility_credit is not None}
+    return len(units) / max(1, len(scored)), len(units) / max(1, len(compared))
+
+
 def system_pg_weights(rows):
     """Return one proposal-normalized task weight per token for system rows.
 
@@ -457,6 +468,7 @@ def system_pg_weights(rows):
             decision[i] = focus
             decision_sizes[unit] += float(focus.sum())
 
+    speed_scale, feasibility_scale = _objective_scales(rows)
     weights = [None] * len(rows)
     for i, base in whole.items():
         row = rows[i]
@@ -466,6 +478,10 @@ def system_pg_weights(rows):
         weights[i] = row.advantage * base / max(1.0, whole_sizes[unit])
         if i in decision and focus_size:
             weights[i] += mix * float(row.decision_advantage) * decision[i] / focus_size
+        weights[i] *= speed_scale
+        if row.feasibility_credit is not None:
+            k, advantage, _ = row.feasibility_credit
+            weights[i][k] += feasibility_scale * advantage
     return weights
 
 
@@ -560,13 +576,13 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     stats = {"updated": False, "reason": "", "samples": len(block.rows),
              "groups": len(block.groups), "kl_mode": kl_mode,
              "denom_mode": denom_mode, "update_mode": update_mode}
-    rows = [r for r in block.rows if r.J is not None]
+    rows = [r for r in block.rows if r.J is not None or r.feasibility_credit is not None]
     if not rows:
         stats["reason"] = "no scored plan in the block"
         return stats
     task = system_pg_weights(rows) if update_mode == "pg" else [None] * len(rows)
     eligible = [i for i, (row, weights) in enumerate(zip(rows, task))
-                if (abs(row.advantage) >= 1e-12 if weights is None
+                if ((abs(row.advantage) >= 1e-12 or row.feasibility_credit is not None) if weights is None
                     else np.any(np.abs(weights) >= 1e-12))]
     if not eligible:
         stats["reason"] = "every advantage is zero in this block"
@@ -581,6 +597,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     unit_sizes = Counter(unit_keys)
     row_weights = [1.0 / unit_sizes[u] for u in unit_keys]
     N = float(len(unit_sizes))
+    speed_scale, feasibility_scale = _objective_scales(rows)
     stats["units"] = len(unit_sizes)
     # KL is estimated on a subset when the block is larger than the row budget; the subset is
     # drawn uniformly without replacement from a seed the caller controls, and the ids are
@@ -673,7 +690,11 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     ratio = torch.exp(lp_plan - state["denom"][i])
                     pgs.append(-torch.min(ratio * a,
                                           torch.clamp(ratio, 1 - clip, 1 + clip) * a)
-                               * row_weights[i])
+                               * row_weights[i] * speed_scale)
+                    if r.feasibility_credit is not None:
+                        k, value, old = r.feasibility_credit
+                        local_ratio = torch.exp(tok_i[k] - old)
+                        pgs.append(-feasibility_scale * torch.min(local_ratio*value, local_ratio.clamp(1-clip,1+clip)*value))
                     clips.append(((ratio - 1).abs() > clip).float())
                 if i in kl_set and kl_coef:
                     if kl_mode == "v1":

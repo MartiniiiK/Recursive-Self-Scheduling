@@ -65,7 +65,7 @@ from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
-from rss.evolve.system_training import add_system_decision_credit, system_samples
+from rss.evolve.system_training import add_system_decision_credit, apply_feasibility_credit, system_samples
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
 from rss.intention.intention import (AnchoredPosterior, Candidate, Posterior, Relation, RelationSet,
@@ -4593,6 +4593,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                            for m in members if m.get("label_ids"))
         focus_stats = (add_system_decision_credit(system_rows, self.store.con)
                        if system_rows and self.cfg.update_mode == "pg" else {})
+        if self._system is not None:
+            focus_stats.update(apply_feasibility_credit(self, gen, system_rows, policy_version, lo, r))
         samples.extend(dispatch_choices.values())
         # An anchored group with no improvement has zero task advantage.
         # Keep its executions in replay; spend the PG forward/backward budget
@@ -4601,7 +4603,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self.cfg.update_mode == "pg":
             active = {s["update_key"] for s in system_rows
                       if s["parent_J"] is None or s["J"] < s["parent_J"]
-                      or s.get("decision_advantage") or s.get("record_advantage")}
+                      or s.get("decision_advantage") or s.get("record_advantage") or s.get("feasibility_credit")}
             trainable_system = [s for s in system_rows if s["update_key"] in active]
         samples.extend(trainable_system)
         samples.extend(self._recombine_samples(gen))
@@ -4661,7 +4663,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             # ``plan_block_step`` filters on ``J is not None`` while preserving order, so
             # the reference must be scored on exactly that filtered list or the indices
             # silently shift.
-            scored = [row for row in block.rows if row.J is not None]
+            scored = [row for row in block.rows if row.J is not None or row.feasibility_credit is not None]
             ref = reference_plan_logps(self.policy, scored, self.allowed, self.net.n_t,
                                        batch_size=max(1, min(int(self.cfg.micro_batch), 8)),
                                        label_ids=self.labels, return_tokens=(kl_mode == "on_policy"))

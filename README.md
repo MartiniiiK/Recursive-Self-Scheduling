@@ -139,7 +139,22 @@ capacity for a ready waiter and starting processing during an active operation.
 Dispatch resolves roles against its legal menu and checks the guard again.
 A prompt can include one measured option and a matching failure from prior
 rounds. Evidence from distinct later states and rounds can raise its priority.
-The planner may pass and the dispatch policy may select any offered action.
+The planner chooses one token from a per-example menu of grounded policies and PASS.
+The dispatch policy may select any offered action. To exercise the production decoder
+with a pretrained Qwen and planning contrasts from a prior run, use
+`python tools/check_qwen_policy_menu.py MODEL_PATH RUN/record.sqlite --device cuda`.
+
+Fresh and replay deadlocks retain each executed firing, its physical marking,
+residual clocks, enabled actions, and clock increment in `draw.anchor_json.system.failed_steps`.
+The terminal marking and the sampled failure segment are stored separately from the
+actually executed suffix. A deadlock has no makespan. `system_feas_visit` compares
+executions by physical marking. `system_feas_pair` links the last marking on a failed
+continuation also visited in a completed one to a witnessed alternative. An observed
+completion after the disputed firing withdraws its failure association. An immediate
+deadlock or observations from two distinct failed rounds qualify for productive replay
+and local training. The signed completion credit applies to one on-policy firing per
+proposal when both actions were available under its original decoder mask. Auditable
+sources and token positions are in `round.update_json.feasibility_credit`.
 
 Replay uses its productive recall allocation for the first observed resource
 opportunity whose advantage survives to a shared endpoint and completion.

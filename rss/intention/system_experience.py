@@ -17,6 +17,7 @@ from rss.evolve import plan_experience
 from rss.evolve.positions import resource_inputs
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.intention.continuation_failures import ContinuationFailures
+from rss.intention.feasibility import FeasibilityMemory
 from rss.intention.segment_replay import SegmentReplay, comparison_pairs, segment_evidence
 
 
@@ -214,6 +215,7 @@ class SystemExperience:
         self.segments = SegmentReplay(self.con)
         self.failures = ContinuationFailures(self.con)
         plan_experience.initialize(self.con)
+        self.feasibility = FeasibilityMemory(self.con, net.start)
 
     def _has_column(self, table, name):
         return any(column[1] == name for column in self.con.execute(f"pragma table_info({table})"))
@@ -503,6 +505,35 @@ class SystemExperience:
                                                  "reference_arrival": ref_arrival,
                                                  "reference_remaining": remaining})
 
+    def _feasibility_target(self, round_id, used):
+        for mark, bad, good, draw, cut, n, rounds, direct in self.feasibility.contrasts():
+            if not direct and rounds < 2:
+                continue
+            w, family = self._segment_witness(draw)
+            m = np.asarray(w["states"][cut-1] if cut else self.net.start)
+            clocks = np.asarray(w["rs"][cut-1] if cut else self.initial_residual).reshape(self.shape)
+            key = dispatch_state_key(m, clocks.ravel())
+            if key in used:
+                continue
+            # Space retries by physical marking, including cuts at the root. Makespan gains
+            # at this cut belong to the separate timing objective.
+            recent = self.con.execute("""select 1 from draw where round_id >= ? and round_id < ?
+                and json_extract(anchor_json,'$.system.replay_kind')='feasibility'
+                and json_extract(anchor_json,'$.system.segment_timings.marking')=? limit 1""",
+                (round_id-2,round_id,mark)).fetchone()
+            if recent:
+                continue
+            arrival = w["g"][cut-1] if cut else 0.
+            remaining, ref, ref_cut = min(self._witnesses([key])[key].values())
+            bound = _finish_bound(self.net,m,clocks,self.tail,arrival,arrival+remaining)
+            return SystemTarget(tuple(w["actions"][:cut]),draw,arrival+remaining,good,arrival,bound,
+                                self.feasibility.describe(bad,good,n,direct),key,
+                                tuple(map(int,np.flatnonzero(self.net.enabled(m)))),ref,ref_cut,
+                                family or "", "feasibility",
+                                segment_timings=dict(marking=mark,rejected=bad,completed_action=good,
+                                                     witness=draw,witness_cut=cut,failed_draws=n,
+                                                     failed_rounds=rounds,direct=bool(direct)))
+
     def targets(self, round_id, limit, incumbent) -> list[SystemTarget]:
         """Give early physical choices and productive replay their own cohort budgets."""
         early_quota = min(2, max(1, limit // 2)) if limit > 0 else 0
@@ -514,6 +545,7 @@ class SystemExperience:
             "early_contention_fallback": None,
             "productive_recall_selected": 0,
             "gain_junction_selected": 0,
+            "feasibility_selected": 0,
             "segment_comparison_selected": 0,
             "failure_revisit_selected": 0,
             "failure_groups_returned_to_fresh": 0,
@@ -643,7 +675,13 @@ class SystemExperience:
             junction = self._gain_junction(round_id, incumbent, states) if round_id % 2 else None
             retry_turn = round_id % 2 == 0 or (next_recall is None and junction is None)
             retry = self._segment_target(round_id, incumbent, states, retry=True) if retry_turn else None
-            if retry is not None:
+            viability = self._feasibility_target(round_id,states) if round_id % 2 == 0 else None
+            if viability is not None:
+                picked.append(viability)
+                states.add(viability.state_key)
+                families.add(viability.family)
+                self.target_stats["feasibility_selected"] = 1
+            elif retry is not None:
                 picked.append(retry)
                 states.add(retry.state_key)
                 families.add(retry.family)
@@ -721,6 +759,7 @@ class SystemExperience:
 
     def observe(self, round_id, rows, incumbent) -> dict:
         """Store verified completions and only credit newly generated decisions."""
+        self.feasibility.observe(round_id, rows, self.net.start)
         completed = []
         root_families = set()
         verified_families = set()
