@@ -740,3 +740,74 @@ draws.
 shipped as `bootstrap.json`.
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Verification run for `44aaa28`: two waves per round and start-point credit
+
+`verify_ChenFig5_33_44aaa28` runs `ChenFig5_33` on
+[`44aaa28`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/44aaa287986aaf3593bdc874ee3388218763222c)
+(*Connect scheduling waves and train agent-selected replay starts*), with the same
+warm-up config and online budget as `verify_ChenFig5_33_8c20ffa`, so the only difference
+is the commit. Phase 0 reproduced exactly:
+`self-distillation: 384 proposals, 49 verified orders, 25 targets, 3 epochs; B0=70.0`.
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` | `cdeb393` | `84eeeea` | `8c20ffa` | `44aaa28` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| B0 | - | - | - | - | - | 70 | **70** |
+| committed best | 59 | 59 | 59 | 60 | **58** | 61 | 61 |
+| offline observed-graph best | 59 | **54** | 58 | 56 | 57 | 61 | 59 |
+| offline gap | 0 | 5 | 1 | 4 | 1 | 0 | 2 |
+| feasible rate | 35.7 % | 52.7 % | 66.9 % | 69.5 % | 53.1 % | 88.0 % | 59.7 % |
+| deadlocks | 494 | 363 | 254 | 234 | 360 | **98** | 329 |
+| accepted updates | 33 | 46 | 47 | 47 | 43 | 39 | 37 |
+| round 48 | 7/16, 65 | 8/16, 63 | 14/16, 61 | 13/16, 68 | 15/16, 70 | **16/16**, 71 | 14/16, 63 |
+| wall clock | 1424 s | 1968 s | 2378 s | 2451 s | 1872 s | 1447 s | 2654 s |
+
+B0 = 70 -> online best 61 in round 4 -> final 61, with `offline_best = 59` (gap 2).
+
+**The diversity collapse of `8c20ffa` is fixed.** That run finished 88 % of proposals and
+collapsed onto 1-4 distinct makespans per round; this one gives up 28 points of
+feasibility and gets the spread back:
+
+| | `8c20ffa` | `44aaa28` |
+|---|---:|---:|
+| distinct makespans over all draws | 34 | **43** |
+| distinct makespans per round, r22-48 | 1-4 | **5-12** |
+| online feasible thirds (of 256) | 160 / 256 / 254 | 38 / 165 / 236 |
+| offline best / gap | 61 / 0 | **59 / 2** |
+
+The committed best does not move (61 in both), and the wall clock nearly doubles
+(1447 s -> 2654 s).
+
+How the three changes behaved:
+
+- **Two waves.** The split is exact (384 draws in each wave). Wave-2 start choices over
+  48 rounds: **354** restart from the initial marking, 10 resume at an earlier cut of the
+  same lineage, 10 at another point of the same lineage, 10 on another lineage. So 92 % of
+  second waves start over after reading the first wave. When it did resume, of 218
+  completed wave-2 proposals only 17 carried a frozen same-state reference and **none beat
+  it**; the 10 measurable gaps have median -12.5 (8 slower, 2 tied, 0 faster).
+- **Start-point credit.** Live and separated from action credit: 162 `start_credit`
+  entries (2-8 per round), and 46 accepted updates carry a start-point regression
+  credited on the reference instead of the executed action.
+- **Record-refresh retry. Never triggered.** No round has `record_retry` or
+  `deferred_records`; no record-bearing update hit the KL cap, so the
+  shrink-twice-then-retry path is untested by this run.
+
+Committed-best ranking: `84eeeea` 58 < `9371f8d`/`bc8869a`/`f2b71b4` 59 < `cdeb393` 60 ~
+`8c20ffa` 61 ~ `44aaa28` 61.
+
+`tools/check_failure_ledger.py` gives
+`{'fresh_deadlocks': 263, 'replay_deadlocks': 66, 'negative': 153, 'positive': 260}`, with
+263 + 66 = 329 matching the deadlock count in `draw`. `tools/check_checkpoint.py` reports
+`check_checkpoint OK` on this commit.
+
+`record.sqlite.gz`: 6,661,291 B, sha256
+`c21e6d9c5ac9f75fcbf480e214447b81cc2330e86784ee9d914b730f440d0de5`
+(`pragma integrity_check` ok; 817 draws, 488 exact, 14,129 `system_free_choice`,
+2,219 `system_retained_interval`, 67 `system_replay_loss`, 20,006 `system_feas_visit`,
+329 `system_feas_pair`, 1 record).
+
+`PROVENANCE.md` in that directory carries the exact command, the two-wave table and the
+full comparison.
