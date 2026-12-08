@@ -463,3 +463,64 @@ Audits:
   254 `system_feas_pair`, 4 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Verification run for `cdeb393`: anchored fresh credit and localized replay regressions
+
+`verify_ChenFig5_33_cdeb393` repeats the `ChenFig5_33` experiment on the newest code
+commit,
+[`cdeb393`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/cdeb39316fd8ca5fb072a4a61ed070d5e28bbec9)
+(*Anchor fresh policy credit to prior schedules and localize replay regressions*). The
+commit anchors fresh policy credit to already completed schedules, records replay
+regressions in a new `system_replay_loss` table, and extends the retained-interval and
+report paths. `tools/check_system_training.py` and `tools/check_coordination.py` both
+report OK on this commit before the run.
+
+Same instance, seed 1, 48 rounds x 16 slots, base model, empty archive, no checkpoints,
+no adapter written.
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` | `cdeb393` |
+|---|---:|---:|---:|---:|
+| committed best | **59** | **59** | **59** | 60 |
+| offline observed-graph best | 59 | **54** | 58 | 56 |
+| offline gap | 0 | 5 | 1 | 4 |
+| feasible proposals | 274 / 768 (35.7 %) | 405 / 768 (52.7 %) | 514 / 768 (66.9 %) | **534 / 768 (69.5 %)** |
+| deadlocks | 494 | 363 | 254 | **234** |
+| accepted updates | 33 | 46 | 47 | 47 / 48 |
+| feasible, rounds 1-16 / 17-32 / 33-48 (of 256) | 49 / 98 / 127 | 57 / 160 / 188 | 78 / 201 / 235 | 70 / 232 / 232 |
+| round 48 | 7 / 16 feasible, best 65 | 8 / 16 feasible, best 63 | **14 / 16 feasible, best 61** | 13 / 16 feasible, best 68 |
+| same-state comparisons | 42 | 52 | 59 | 58 |
+| replays yielding a different exact branch | 66 / 180 | 95 / 186 | 102 / 185 | **114 / 185** |
+| decision credit (proposals / transitions) | - | 49 / 475 | 106 / 1,010 | **195 / 1,892** |
+| wall clock | 1424 s | 1968 s | 2378 s | 2451 s |
+
+The support machinery keeps improving - feasibility 35.7 -> 52.7 -> 66.9 -> 69.5 %,
+deadlocks 494 -> 363 -> 254 -> 234, decision credit 49/475 -> 106/1,010 -> 195/1,892,
+and replays that yield a different exactly completed branch 66 -> 95 -> 102 -> 114 of
+185 - but **the committed best regresses for the first time, to 60**. The record also
+arrives later (r31 against r33 and r43) and the best round-48 proposal is 68 rather than
+61, so the extra support is buying better-behaved proposals, not better schedules, on
+this instance and seed.
+
+Ranking across the four commits: `9371f8d`, `bc8869a` and `f2b71b4` tie at 59; `cdeb393`
+is 1 worse. All four remain behind PPO (58), MCTS (53), Opt (51) and the table's RSS
+entry of 52.
+
+Audits:
+
+- `tools/check_failure_ledger.py` gives
+  `{'fresh_deadlocks': 131, 'replay_deadlocks': 103, 'negative': 154, 'positive': 281}`,
+  with 131 + 103 = 234 matching the deadlock count in `draw`.
+- The 215 `system_replay_loss` rows violate none of `loss > 0`,
+  `loss == min(|retained|, |finish|)`, `|retained| <= |lead|`, `retained <= 0`.
+- The 2,025 `system_retained_interval` rows (166 credited) violate none of
+  `retained <= lead`, `|credit| <= retained`, and credit always lands on an action the
+  trajectory sampled voluntarily.
+- `record.sqlite.gz`: 7,077,783 B, sha256
+  `d2953e2a024e9febfe45f6e7b2caa9741f8a79c0f59101fe48ff0463ce8127ab`
+  (`pragma integrity_check` ok; 48 rounds, 768 draws, 534 exact, 12,925
+  `system_free_choice`, 2,025 `system_retained_interval`, 215 `system_replay_loss`,
+  18,043 `system_feas_visit`, 234 `system_feas_pair`, 5 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.
