@@ -655,3 +655,88 @@ with 190 + 211 = 401 matching the deadlock count in `draw`.
 12,874 `system_feas_visit`, 375 `system_feas_pair`, 5 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Verification run for `8c20ffa`: phase-0 self-distillation restored
+
+`verify_ChenFig5_33_8c20ffa` runs `ChenFig5_33` on
+[`8c20ffa`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/8c20ffa)
+(*Restore self-generated trajectory distillation before online evolution*), which puts the
+missing first phase back into `evolve`: 384 self-generated proposals, independently
+verified, distilled into the LoRA with 3 epochs, and handed to round 1 together with the
+experience archive and `B0`.
+
+Same protocol as the five earlier runs, plus the bootstrap:
+`--bootstrap-pool 384 --bootstrap-keep 48 --bootstrap-epochs 3 --bootstrap-fraction 0.5`,
+no checkpoints, no adapter written.
+
+**Phase 0 as recorded** (`bootstrap.json`):
+
+```
+[rss] self-distillation: 384 proposals, 49 verified orders, 25 targets, 3 epochs; B0=70.0
+```
+
+384 sampled, 217 completed and verified, best 70 / median 89, 49 distinct firing orders,
+25 kept as SFT targets, NLL 0.2594 -> 0.1936 -> 0.1548 over 3 epochs, adapter
+`1e1aed6c...` -> `24de7a25...`, online optimizer reset to lr 5e-5.
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` | `cdeb393` | `84eeeea` | `8c20ffa` |
+|---|---:|---:|---:|---:|---:|---:|
+| B0 | - | - | - | - | - | **70** |
+| committed best | 59 | 59 | 59 | 60 | **58** | 61 |
+| offline observed-graph best | 59 | **54** | 58 | 56 | 57 | 61 |
+| offline gap | 0 | 5 | 1 | 4 | 1 | 0 |
+| feasible proposals | 274 | 405 | 514 | 534 | 408 | **719** |
+| feasibility rate | 35.7 % | 52.7 % | 66.9 % | 69.5 % | 53.1 % | **88.0 %** |
+| deadlocks | 494 | 363 | 254 | 234 | 360 | **98** |
+| accepted updates | 33 | 46 | 47 | 47 | 43 | 39 |
+| round 48 | 7 / 16, best 65 | 8 / 16, best 63 | 14 / 16, best 61 | 13 / 16, best 68 | 15 / 16, best 70 | **16 / 16**, best 71 |
+| replays, different exact branch | 66 / 180 | 95 / 186 | 102 / 185 | 114 / 185 | 55 / 265 | 53 / 378 |
+| decision credit (prop / transitions) | - | 49 / 475 | 106 / 1,010 | 195 / 1,892 | 226 / 2,562 | 157 / 623 |
+| wall clock | 1424 s | 1968 s | 2378 s | 2451 s | 1872 s | 1447 s |
+
+**B0 = 70 -> online best 61 in round 1 -> final 61**, with one record in 48 rounds and
+`offline_best = 61` (gap 0, so the observed-edge graph holds nothing better either).
+
+Phase 0 does what it is for: round 1 already beats B0 by 9, terminal feasibility is 88 %
+with 98 deadlocks against 53 % and 360 without it, and the seven dead rounds that the
+cold-start `84eeeea` run wasted (0, 0, 1, 0, 0, 0, 0 feasible proposals in rounds 1-7)
+disappear entirely.
+
+It also removes the diversity that the cold-start run kept improving with:
+
+| rounds | feasible of 256 | distinct makespans per round |
+|---|---|---|
+| 1-16 | 160 | 1-16 |
+| 17-32 | **256** | 1-4 |
+| 33-48 | **254** | 1-4 |
+
+From round 17 essentially every proposal completes, but 16 proposals collapse onto 1-4
+distinct makespans, mostly 71. The 719 feasible draws take only **34 distinct makespan
+values** (4.7 %), against 37 of 408 (9.1 %) under `84eeeea` and 47 of 534 (8.8 %) under
+`cdeb393`. The failure-contrast machinery also loses its fuel: `system_feas_pair` falls
+from 336 to 74 and `system_free_choice` from 8,871 to 3,436.
+
+Ranking of committed best on this instance and seed:
+`84eeeea` 58 < `9371f8d`/`bc8869a`/`f2b71b4` 59 < `cdeb393` 60 ~ `8c20ffa` 61. Adding
+phase 0 costs 3 makespan units here while improving every process metric. That is a
+single instance and a single seed: it says the SFT-initialised policy on (3,3) is good at
+writing admissible schedules and poor at exploring alternatives, not that phase 0 is
+wrong. Whether the trade pays must be decided where validity is the binding constraint -
+(4,4) and (5,5), which the cold-start runs could only satisfy on 1.3 % and 1.2 % of
+draws.
+
+`tools/check_failure_ledger.py` gives
+`{'fresh_deadlocks': 11, 'replay_deadlocks': 87, 'negative': 27, 'positive': 290}`, with
+11 + 87 = 98 matching the deadlock count in `draw`. `tools/check_checkpoint.py` reports
+`check_checkpoint OK` on this commit.
+
+`record.sqlite.gz`: 4,100,424 B, sha256
+`0054f3c6002d398a482561c624f4ff2d29b37dc5233aa266043c7363dd72ca16`
+(`pragma integrity_check` ok; 817 draws including the round-0 bootstrap pool, 719 exact,
+3,436 `system_free_choice`, 1,079 `system_retained_interval`, 179 `system_replay_loss`,
+9,417 `system_feas_visit`, 74 `system_feas_pair`, 1 record). The phase-0 record itself is
+shipped as `bootstrap.json`.
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.
