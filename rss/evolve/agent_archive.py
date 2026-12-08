@@ -4,12 +4,17 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cached_property
+from types import SimpleNamespace
+import hashlib
 import json
 import math
 
 import numpy as np
 
+from rss.core.full_schedule import remaining_time_bound
 from rss.evolve.plan_experience import select_programs
+from rss.evolve.coordination import Path
+from rss.evolve.retained_intervals import preserved_intervals
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.intention.system_experience import SystemTarget
 from rss.policy.llm import choice_label
@@ -80,7 +85,7 @@ def _read_case(runner, draw):
     return Case(draw, cost, actions, steps)
 
 
-def _browse(runner, menus, questions, audits):
+def _browse(runner, menus, questions, audits, *, final=False, version=None):
     """Traverse balanced pages. Every row is reachable without a relevance cutoff."""
     answers = [None] * len(menus)
     pending = {i: list(menu) for i, menu in enumerate(menus) if menu}
@@ -98,6 +103,11 @@ def _browse(runner, menus, questions, audits):
             pages.extend(items[k:k+width] for k in range(0, len(items), width))
             options = [p[0][0] if len(p)==1 else f"Browse {len(p)} entries: {p[0][0]} ... {p[-1][0]}"
                        for p in pages]
+            # Shuffle rendered positions, preserving the full content of every page.
+            seed = hashlib.sha256(f"{runner.cfg.seed}|{questions[i]}|{options}".encode()).digest()
+            order = np.random.default_rng(int.from_bytes(seed[:8], "little")).permutation(len(pages))
+            pages = [pages[j] for j in order]
+            options = [options[j] for j in order]
             body = questions[i] + "\n" + "\n".join(
                 f"{choice_label(k)} {label}" for k, label in enumerate(options))
             messages = [{"role":"system","content":"You direct the next scheduling proposals. Minimize verified makespan."},
@@ -109,10 +119,33 @@ def _browse(runner, menus, questions, audits):
             active.append((i, sha))
         pending = {}
         if encoded:
-            choices = select_programs(runner.policy, encoded, screens, runner.cfg.temperature, batch)
+            if final:
+                size = max(map(len, screens))
+                vocab = runner.policy.policy_choice_labels(size)
+                masks = [lambda prefix, n=len(menu): range(n) for menu in screens]
+                draws = runner.policy.sample_schedule_batch(
+                    encoded, masks, 1, size, temperature=runner.cfg.temperature,
+                    batch_size=batch, label_ids=vocab, capture_choice=True)
+                if len(draws) != len(screens):
+                    raise RuntimeError("missing start decision")
+                choices = [draw["plan"][0] for draw in draws]
+            else:
+                choices = select_programs(runner.policy, encoded, screens, runner.cfg.temperature, batch)
             runner.cost["model_calls"] += math.ceil(len(encoded)/batch)
-            for (i, sha), options, idx in zip(active, screens, choices):
-                audits[i].append({"prompt_sha":sha, "choice":idx})
+            for draw_no, ((i, sha), options, idx) in enumerate(zip(active, screens, choices)):
+                decision = {"prompt_sha": sha, "choice": idx}
+                if final:
+                    # These are concrete commitments only. Navigation is never trained.
+                    keys = [p[0][1] for p in options]
+                    if any(len(p) != 1 for p in options):
+                        raise ValueError("final starts must fit on one screen")
+                    draw = draws[draw_no]
+                    if (len(draw["plan"]) != 1 or not 0 <= idx < len(keys)
+                            or draw["label_ids"] != [vocab[idx]] or not math.isfinite(draw["choice_logq"])):
+                        raise RuntimeError("invalid sampled start or behaviour probability")
+                    decision.update(kind="start", options=keys, label=vocab[idx], version=version,
+                                    logq=draws[draw_no]["choice_logq"], temperature=runner.cfg.temperature)
+                audits[i].append(decision)
                 pending[i] = options[idx]
     return answers
 
@@ -124,6 +157,7 @@ class Agenda:
     group: int
     card: dict | None
     contrast: str
+    lineage: str
 
 
 def _measured_pairs(con, rr):
@@ -146,14 +180,16 @@ def _measured_pairs(con, rr):
     return pairs
 
 
-def choose_agendas(runner, rr, slots):
+def choose_agendas(runner, rr, slots, wave, feedback, version):
     """Each pair selects up to two cases and its starting position. No new rollout."""
     groups = [slots[k:k+2] for k in range(0, len(slots), 2)]
     audits = [[] for _ in groups]
     by_round = defaultdict(list)
-    for rnd, draw, cost, raw, reason, parent, cut in runner.store.con.execute("""
+    origins, recent = {}, defaultdict(list)
+    best = None
+    for rnd, draw, cost, raw, reason, parent, cut, baseline in runner.store.con.execute("""
         select d.round_id,d.draw_id,o.J,d.actual_json,
-               json_extract(d.anchor_json,'$.system.failure'),o.parent_draw,o.cut
+               json_extract(d.anchor_json,'$.system.failure'),o.parent_draw,o.cut,o.reference_J
         from system_outcome o join draw d using(draw_id)
         where d.round_id<? and (
             (d.round_id=0 and d.lane='bootstrap' and d.training_protocol='self_distillation'
@@ -162,6 +198,11 @@ def choose_agendas(runner, rr, slots):
                 and ((o.exact and d.rss_proposed and d.replay_ok and d.moved=0 and d.inserted=0)
                      or json_type(d.anchor_json,'$.system.failed_steps')='array')))
         order by d.round_id,d.slot""", (rr,)):
+        origins[draw] = origins.get(parent, parent) or draw
+        if rnd == rr - 1 and rnd > 0:
+            recent[origins[draw]].append((parent, cost, baseline))
+        if cost is not None and (best is None or cost < best[0]):
+            best = (cost, draw)
         actions = json.loads(raw or '[]')
         opening = ' '.join(f'T{t}' for t in actions[:4])
         origin = f'{parent} cut {cut}' if parent else 'fresh'
@@ -176,10 +217,14 @@ def choose_agendas(runner, rr, slots):
             cached[draw] = _read_case(runner, draw)
         return cached[draw]
 
+    recent_rows = [entry for lineage in recent.values() for entry in lineage]
+    summary = (f"Round {rr} wave {wave}. Best verified: {best or 'none'}. "
+               f"Previous round: {sum(not p for p, _, _ in recent_rows)} fresh starts, "
+               f"{len(recent)} ancestry lines among {len(recent_rows)} archived proposals. {feedback}")
     for side in range(2):
         round_menus, questions = [], []
         for group, cases in zip(groups, selected):
-            question = f"{runner._instance_line()} Round {rr}, slots {group}. "
+            question = f"{runner._instance_line()} {summary} Slots {group}. "
             if cases:
                 question += f"First case: {cases[0].describe()}. Choose a second case for comparison."
             else:
@@ -189,14 +234,23 @@ def choose_agendas(runner, rr, slots):
             if not side:
                 opts.extend((f"Browse {len(pairs)} measured {kind} comparisons", kind)
                             for kind, pairs in measured.items() if pairs)
-            for rnd, rows in by_round.items():
-                costs = [c for _,c,_,_,_,_ in rows if c is not None]
-                limits = f", makespan {min(costs):g}..{max(costs):g}" if costs else ""
-                label = (f"Round 0 self-distillation: {len(rows)} distinct verified schedules" if rnd == 0
-                         else f"Round {rnd}: {len(costs)}/{len(rows)} finished")
-                opts.append((label + limits, rnd))
+            if best and all(c.draw != best[1] for c in cases):
+                opts.append((f"Read incumbent {best[1]}, J={best[0]:g}", "incumbent"))
+            if by_round:
+                opts.append(("Browse all archived rounds and cases", "history"))
             round_menus.append(opts if not side or len(cases) == 1 else [])
         rounds = _browse(runner, round_menus, questions, audits)
+        history = [(("Round 0 self-distillation" if rnd == 0 else f"Round {rnd}") + f": {len(rows)} cases"
+                    + (f", best {min(costs):g}" if costs else ", no completion"), rnd)
+                   for rnd, rows in by_round.items()
+                   for costs in [[row[1] for row in rows if row[1] is not None]]]
+        chosen_rounds = _browse(runner, [history if pick == "history" else [] for pick in rounds],
+                                questions, audits)
+        for i, pick in enumerate(rounds):
+            if pick == "incumbent":
+                selected[i].append(load_case(best[1]))
+            elif pick == "history":
+                rounds[i] = chosen_rounds[i]
         if not side:
             pair_menus = [[("Skip comparison", None), *measured[rnd]] if rnd in measured else []
                           for rnd in rounds]
@@ -216,23 +270,69 @@ def choose_agendas(runner, rr, slots):
             if draw:
                 cases.append(load_case(draw))
 
+    details, locations, forks = {}, {}, {}
     menus, questions = [], []
     for i, cases in enumerate(selected):
         if len(cases) == 2 and not contrasts[i]:
             contrasts[i] = _describe_pair(*cases)
-        opts = [("Start fresh at the initial marking", None)]
+        opts = []
         for case in cases:
+            lineage = recent[origins[case.draw]]
+            wins = sum(j is not None and ref is not None and j < ref for _, j, ref in lineage)
             for cut, (mark, residual, clock, wait) in case.steps.items():
                 legal = np.flatnonzero(runner.net.enabled(np.asarray(mark)))
-                if cut and len(legal) >= 2:
-                    menu = ",".join(f"T{t}" for t in legal)
-                    held = ",".join(f"p{p}={int(mark[p])}/{int(runner.net.start[p])}"
-                                    for p in runner.net.resource_places if mark[p] < runner.net.start[p])
-                    opts.append((f"{case.draw} cut {cut} clock {clock:g}, free capacity {held or 'all'}, legal {menu}; "
-                                 f"took T{case.actions[cut]} wait {wait:g}", (case, cut)))
+                if not cut or len(legal) < 2:
+                    continue
+                ident = f"{case.draw}@{cut}"
+                if ident not in details:
+                    key = dispatch_state_key(mark, residual)
+                    fastest = min(runner._system._witnesses([key])[key].values(), default=None)
+                    lb = clock + remaining_time_bound(runner.net, mark, residual, runner._system.tail,
+                                                      shape=runner._system.shape)
+                    text = (f"{ident} clock {clock:g}, finish lower bound {lb:g}, "
+                            f"legal {','.join(map(str, legal))}, took T{case.actions[cut]} waited {wait:g}")
+                    held = [f"p{p}={int(mark[p])}/{int(runner.net.start[p])}" for p in runner.net.resource_places
+                            if mark[p] < runner.net.start[p]]
+                    text += "; free capacity " + (", ".join(held) or "all available")
+                    if fastest:
+                        remaining, ref, ref_cut = fastest
+                        arrival = load_case(ref).steps[ref_cut][2]
+                        text += (f"; fastest observed tail {remaining:g} at {ref}@{ref_cut} "
+                                 f"(arrived {arrival:g}); projected finish {clock+remaining:g}")
+                    text += f"; lineage {origins[case.draw]}, previous attempts {len(lineage)}, local wins {wins}"
+                    details[ident] = text
+                    locations[ident] = (case, cut, lb)
+                opts.append((details[ident], ident))
         menus.append(opts)
-        questions.append("Choose where to schedule from. " + ". ".join(c.describe() for c in cases) + " " + contrasts[i])
-    starts = _browse(runner, menus, questions, audits)
+        questions.append(summary + " Nominate a replay point for the final start decision. "
+                         + " ".join(c.describe() for c in cases) + " " + contrasts[i])
+        if len(cases) == 2 and all(case.cost is not None for case in cases):
+            fast, slow = sorted(cases, key=lambda case: case.cost)
+            paths = []
+            for case in (fast, slow):
+                witness, _ = runner._system._segment_witness(case.draw)
+                paths.append(Path(runner._system, case.draw, SimpleNamespace(**witness), 0))
+            spans = preserved_intervals(*paths, 0, 0, set())
+            for cut, _, _, _, _, retained in sorted(spans):
+                ident = f"{fast.draw}@{cut}"
+                if not cut or ident in locations:
+                    forks[i] = (ident if cut else "root", retained)
+                    break
+    nominees = _browse(runner, menus, questions, audits)
+    final_menus, questions = [], []
+    for i, cases in enumerate(selected):
+        opts = [("Start at the initial marking using the selected evidence", "root")]
+        fork, saved = forks.get(i, (None, None))
+        if fork == "root":
+            opts[0] = (f"Start at the initial divergence (observed retained lead {saved:g})", "root")
+        for ident in dict.fromkeys([fork, nominees[i]]):
+            if ident and ident != "root":
+                role = f"Measured divergence (observed retained lead {saved:g})" if ident == fork else "Nominated cut"
+                opts.append((role + ": " + details[ident], ident))
+        final_menus.append(opts)
+        questions.append(summary + f" Slots {groups[i]}. Choose the actual start. " + " ".join(c.describe() for c in cases)
+                         + " " + contrasts[i])
+    starts = _browse(runner, final_menus, questions, audits, final=True, version=version)
     # A resource hypothesis is optional, and must concern the two named histories.
     cards = defaultdict(list)
     for source, key, raw in runner.store.con.execute(
@@ -248,8 +348,8 @@ def choose_agendas(runner, rr, slots):
     targets, agendas = {}, {}
     for group, cases, start, audit, card, contrast in zip(groups, selected, starts, audits, requested, contrasts):
         target = None
-        if start is not None:
-            case, cut = start
+        if start != "root":
+            case, cut, lb = locations[start]
             mark, residual, clock, _ = case.steps[cut]
             key = dispatch_state_key(mark, residual)
             # The historical best is a frozen scoring reference, independent of what the agent reads.
@@ -257,11 +357,12 @@ def choose_agendas(runner, rr, slots):
             remaining, ref, ref_cut = best if best else (None,None,None)
             target = SystemTarget(tuple(case.actions[:cut]), case.draw,
                                   clock+remaining if remaining is not None else None,
-                                  case.actions[cut], clock, None, "", key,
+                                  case.actions[cut], clock, lb, "", key,
                                   tuple(map(int,np.flatnonzero(runner.net.enabled(np.asarray(mark))))),
                                   ref, ref_cut, replay_kind="agent_selected")
         for slot in group:
-            agendas[slot] = Agenda(cases, audit, group[0], card, contrast)
+            agendas[slot] = Agenda(cases, audit, group[0], card, contrast,
+                                 origins[target.parent_draw] if target else "")
             if target:
                 targets[slot] = target
     return targets, agendas

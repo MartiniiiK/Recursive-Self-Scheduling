@@ -46,7 +46,8 @@ class ScriptedPolicy(nn.Module):
         return list(digest[:64])
 
     encode_intent_prompt = encode_schedule_prompt
-    policy_choice_labels = schedule_labels
+    def policy_choice_labels(self, n):
+        return [1000 + i for i in range(n)]
 
     def render(self, messages: Sequence[dict]) -> str:
         return json.dumps(list(messages), ensure_ascii=False)
@@ -86,7 +87,7 @@ class ScriptedPolicy(nn.Module):
     # ------------------------------------------------------------- sampling
     def sample_schedule_batch(self, prompts, allowed, n_steps: int, n_trans: int,
                               temperature: float = 0.9, label_ids=None,
-                              batch_size: int = 16, stop_label: int = None):
+                              batch_size: int = 16, stop_label: int = None, *, capture_choice=False):
         rows = []
         for i, ids in enumerate(prompts):
             fn = allowed[i] if isinstance(allowed, (list, tuple)) else allowed
@@ -104,8 +105,10 @@ class ScriptedPolicy(nn.Module):
                                                   generator=self._pick_generator(
                                                       f"{text}|{step}")).item())]
                 plan.append(pick)
-            rows.append({"prompt_ids": list(ids), "label_ids": list(plan),
-                         "plan": list(plan)})
+            rows.append({"prompt_ids": list(ids), "label_ids": list(plan), "plan": plan})
+            if capture_choice:
+                rows[-1]["label_ids"] = [label_ids[pick]]
+                rows[-1]["choice_logq"] = float((weights[opts.index(pick)] / weights.sum()).log())
         return rows
 
     # -------------------------------------------------------------- scoring
@@ -117,7 +120,12 @@ class ScriptedPolicy(nn.Module):
         for ids, label in zip(prompts, labels):
             # One differentiable pseudo log-probability per token, so the token-masked
             # objective and the KL probe have the same shape as the real policy's.
-            x = self.bias[0] * torch.ones(len(label), dtype=self.bias.dtype)
+            if label_ids and label_ids[0] == 1000:
+                text = bytes([int(x) & 0xFF for x in ids]).decode("utf-8", "ignore")
+                probs = self._probs(f"{text}|0", len(label_ids))
+                x = probs.log()[[label_ids.index(token) for token in label]]
+            else:
+                x = self.bias[0] * torch.ones(len(label), dtype=self.bias.dtype)
             x = x if requires_grad else x.detach()
             out.append(x if return_tokens else x.sum())
         return out

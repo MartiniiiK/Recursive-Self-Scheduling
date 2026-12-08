@@ -64,8 +64,8 @@ from rss.evolve.local_search import PrefixRollouts
 from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
-from rss.evolve.agent_archive import choose_agendas
 from rss.evolve.system_rollout import sample_system_rollouts
+from rss.evolve.system_training import start_choice_samples
 from rss.evolve.system_training import add_system_decision_credit, apply_feasibility_credit, system_samples
 from rss.evolve.fresh_quality import fresh_references, open_quality
 from rss.intention.dispatch_experience import DispatchExperience
@@ -3613,10 +3613,6 @@ class AgentProposalV2Runner(AgentProposalRunner):
         n_compose = int(budget["compose"])
         n_replay = int(budget["replay"])
         n_gen = max(1, n - n_compose - n_replay)
-        system_targets = {}
-        agendas = {}
-        if self._system is not None:
-            system_targets, agendas = choose_agendas(self, r, list(range(n_gen)))
         dispatch_targets = []
         if self._dispatch is not None:
             limit = max(0, n_gen - max(2, n_gen // 4))
@@ -3686,8 +3682,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         digests = {i: hashlib.sha1(f"{r}|{i}|{behaviour_version}".encode()).hexdigest()[:8]
                    for i in gen_slots}
         if self._system is not None:
-            rows = sample_system_rollouts(self, r, list(range(n_gen)), system_targets,
-                                          behaviour_version, agendas=agendas)
+            rows = sample_system_rollouts(self, r, list(range(n_gen)), behaviour_version)
         else:
             rows = self._run_generate(r, anchor_slots, free_slots, evidence, query,
                                       digests, positions=self._picked_positions,
@@ -3757,20 +3752,20 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 if row["rss_proposed"] and info["branch_actions"]:
                     verified_branches.setdefault(info["branch_group"], set()).add(
                         tuple(info["branch_actions"]))
-            selected = {agendas[slot].group: target for slot, target in system_targets.items()}
+            selected = {row["system"]["start_group"] for row in repairs}
             coverage_roots = [row for row in roots if row["system"].get("portfolio") == "coverage"]
             open_roots = [row for row in roots if row["system"].get("portfolio") == "open"]
             metrics["system"] = dict(self._system.observe(r, rows, before),
                                      fresh_quality=open_quality(open_roots, roots[0]["system"]["fresh_references"]
                                                                 if roots else fresh_references(self.store.con, r)),
-                                     agent_case_pairs=sum(len(a.cases) == 2 for slot, a in agendas.items() if slot == a.group),
+                                     agent_case_pairs=sum(len(row["system"]["archive_cases"]) == 2 for row in rows
+                                                          if row["slot"] == row["system"]["start_group"]),
                                      experience_through=r - 1,
                                      policy_version=behaviour_version,
                                      root_slots=len(roots), repair_slots=len(repairs),
                                      coverage_slots=len(coverage_roots),
                                      replay_groups=len(selected),
-                                     replay_kinds=dict(Counter(t.replay_kind
-                                                               for t in selected.values())),
+                                     replay_kinds={"agent_selected": len(selected)},
                                      distinct_branch_groups=sum(
                                          len(paths) >= 2 for paths in verified_branches.values()),
                                      verified_distinct_branches=sum(map(len, verified_branches.values())),
@@ -4626,6 +4621,29 @@ class AgentProposalV2Runner(AgentProposalRunner):
                        if system_rows else {})
         if self._system is not None:
             focus_stats.update(apply_feasibility_credit(self, gen, system_rows, policy_version, lo, r))
+        deferred = {}
+        if self._system is not None:
+            choices, focus_stats["start_credit"] = start_choice_samples(self, gen, policy_version)
+            samples.extend(choices)
+            previous = self.store.con.execute(
+                "select stats_json from block where block_id=? and status='skipped'", (r // every - 1,)
+            ).fetchone()
+            prior = json.loads(previous[0]) if previous else {}
+            if prior.get("policy_version") == policy_version:
+                pending = prior.get("deferred_records") or {}
+                if pending:
+                    for draw in self.store.draws(since=max(1,lo-every), upto=lo-1):
+                        key = draw["draw_id"]
+                        if key not in pending:
+                            continue
+                        parts = system_samples(self, draw, policy_version, system_masks)
+                        for part in parts:
+                            part.update(record_advantage=pending[key]["advantage"],
+                                        update_key=("deferred_record", key))
+                        if parts:
+                            deferred[key] = pending[key]
+                            samples.extend(parts)
+            focus_stats["record_retry"] = list(deferred)
         samples.extend(dispatch_choices.values())
         # An anchored group with no improvement has zero task advantage.
         # Keep its executions in replay; spend the PG forward/backward budget
@@ -4697,7 +4715,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             # ``plan_block_step`` filters on ``J is not None`` while preserving order, so
             # the reference must be scored on exactly that filtered list or the indices
             # silently shift.
-            scored = [row for row in block.rows if row.J is not None or row.feasibility_credit is not None]
+            scored = [row for row in block.rows if row.J is not None or row.feasibility_credit is not None or row.start_advantage is not None]
             ref = reference_plan_logps(self.policy, scored, self.allowed, self.net.n_t,
                                        batch_size=max(1, min(int(self.cfg.micro_batch), 8)),
                                        label_ids=self.labels, return_tokens=(kl_mode == "on_policy"))
@@ -4714,7 +4732,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                    update_mode=str(self.cfg.update_mode),
                                    target_kl_per_token=(float(self.cfg.target_kl_per_token)
                                                         if main else None),
-                                   max_shrinks=int(self.cfg.max_shrinks))
+                                   max_shrinks=int(self.cfg.max_shrinks),
+                                   record_backtracks=2 if record_credit or deferred else 0)
 
         batch = max(1, int(self.cfg.micro_batch))
         fallback = 0
@@ -4742,6 +4761,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "recombine_rows", "recombine_samples",
                                           "positives")})
         out.update(focus_stats)
+        if not out.get("updated") and str(out.get("reason", "")).startswith("every step exceeded"):
+            out["deferred_records"] = record_credit
         out["policy_version_after"] = self.policy.version
         out["next_block_first_version"] = (self.policy.version if r < int(self.cfg.rounds)
                                            else "none (last block of this run)")

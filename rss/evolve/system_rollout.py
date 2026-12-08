@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from rss.core.full_schedule import State, remaining_bound
+from rss.evolve.agent_archive import choose_agendas
 from rss.evolve.decision_feedback import wave_lessons
 from rss.evolve.fresh_quality import fresh_references
 from rss.evolve.plan_experience import (_evidence, describe, matching_rule,
@@ -85,6 +86,8 @@ class _Episode:
     contrast: str = ""
     cases: tuple = ()
     archive_choices: tuple = ()
+    start_group: int = 0
+    lineage: str = ""
     wave: int = 1
 
 
@@ -110,6 +113,8 @@ def _round_feedback(runner, r):
         "select round_id, incumbent_after, metrics_json from round where round_id<? "
         "order by round_id desc limit 1", (r,)).fetchone()
     if not row or row[1] is None:
+        if runner.ledger.best_J is not None:
+            return f"Round {r} of {runner.cfg.rounds}. Best verified startup schedule {runner.ledger.best_J:g}."
         return f"Round {r} of {runner.cfg.rounds}. No completed schedule has been verified yet."
     last, best, result = row
     system = (json.loads(result) or {}).get("system") or {}
@@ -355,6 +360,8 @@ def _finish(runner, episode, r, behaviour_version):
                                if len(episode.actions) > len(episode.prefix) else None),
               "baseline": getattr(target, "reference_j", None),
               "temperature": float(runner.cfg.temperature)}
+    system["start_group"] = episode.start_group
+    system["lineage"] = episode.lineage or f"r{r:02d}-{SYSTEM_LANE}-{episode.slot}"
     system["archive_contrast"] = episode.contrast
     system["archive_cases"] = [case.draw for case in episode.cases]
     system["archive_choices"] = list(episode.archive_choices)
@@ -397,27 +404,37 @@ def _finish(runner, episode, r, behaviour_version):
             "fail_reason": episode.failure or "model did not reach the goal"}
 
 
-def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: str,
-                           *, agendas) -> list[dict]:
+def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> list[dict]:
     """Fill each slot with a fresh or early-start policy-generated trajectory."""
     if not slots:
         return []
     references = fresh_references(runner.store.con, r)
-    # Preserve whole sibling cohorts, and leave fresh starts in both waves.
-    roots = [s for s in slots if s not in targets]
-    grouped = defaultdict(list)
-    for s in slots:
-        if s in targets:
-            grouped[agendas[s].group].append(s)
-    split = (len(roots) + 1) // 2
-    waves = [roots[:split], roots[split:]]
-    for i, group in enumerate(grouped.values()):
-        waves[i % 2].extend(group)
+    # Split between complete pairs so a shared start is sampled only once.
+    split = 2 * ((len(slots) + 3) // 4)
     rows = []
     recent = []
-    for wave, assigned in enumerate(waves, 1):
+    feedback = ""
+    for wave, assigned in enumerate((slots[:split], slots[split:]), 1):
         if not assigned:
             continue
+        if rows:
+            notes = []
+            for row in rows:
+                info = row["system"]
+                j = row["J"] if row.get("replay_ok") else None
+                notes.append(f"{row['draw_id']} ancestry {info['lineage']}, "
+                             f"start {info['parent_draw'] or 'root'} cut {len(row['anchor']['prefix'])}, "
+                             f"J {j if j is not None else 'incomplete'}, same-state reference {info['baseline']}")
+            common = 0
+            for actions in zip(*(row["actual"] for row in rows)):
+                if len(set(actions)) > 1:
+                    break
+                common += 1
+            n_lineages = len({row["system"]["lineage"] for row in rows})
+            feedback = (f"First wave this round: {n_lineages} ancestry lines; "
+                        f"all {len(rows)} proposals share their first {common} executed firings. "
+                        + " | ".join(notes))
+        targets, agendas = choose_agendas(runner, r, assigned, wave, feedback, behaviour_version)
         completed = _sample_wave(runner, r, assigned, targets, behaviour_version, wave, agendas, rows)
         rows.extend(completed)
         if wave == 1:
@@ -461,7 +478,8 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
         agenda = agendas[slot]
         episodes.append(_Episode(int(slot), prefix, state, anchor, target, branch,
                                  "replay" if target else "open", actions=list(prefix), wave=wave,
-                                 cases=agenda.cases, archive_choices=agenda.audit, example=agenda.card, contrast=agenda.contrast))
+                                 cases=agenda.cases, archive_choices=agenda.audit,
+                                 start_group=agenda.group, lineage=agenda.lineage, example=agenda.card, contrast=agenda.contrast))
     leaders = [ep for ep in episodes if ep.branch is None or ep.slot == ep.branch.prompt_slot]
     evidence = _evidence(runner.store.con, r)
     prompts = [_messages(runner, ep, r, 0, None, topology, status_topology,

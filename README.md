@@ -84,6 +84,23 @@ or the initial marking. Larger menus use addressable pages. The siblings can cho
 the same legal actions. The proposal budget remains fixed. Reading the archive adds
 batched one-token model decisions.
 
+Within each round the first wave executes before the second wave chooses its starts.
+Both waves use the same adapter. The second wave sees the first wave's outcomes,
+ancestry, common prefix length and frozen timing references. Historical cases
+come from committed earlier rounds. Reading a case still allows starting from
+the initial marking. Each candidate cut shows a physical finish lower bound,
+the fastest observed tail if available, and recent lineage outcomes.
+
+The final start menu stores its semantic options, sampled token, log probability
+and adapter version. Each sibling cohort contributes at most one start decision
+to the update with weight 0.1. Within a wave RSS compares equal-sized cohorts
+that chose different prefixes. Both non-completions tie, a completion beats a
+non-completion, and two completions are compared by relative makespan. Navigation
+pages are excluded. An online record can trigger up to two further measured-KL
+backtracks. If the block is rejected for KL, the next block may reuse the record
+once with the same behaviour weights. The round report separates independent
+and case-informed starts and follows subsequent use of each record.
+
 Planning and dispatch receive the measured shop state, legal actions and the selected
 cases. A case supplies local wait and remaining time when its timed state matches.
 The agent can request a grounded resource-policy menu for a measured pair it selected.

@@ -238,6 +238,8 @@ class PlanRow:
     unit: Optional[str] = None
     #: Optional system-rollout credit for a verified short branch. All rows of the
     #: proposal share the advantage and only the short branch has a decision mask.
+    menu_vocab: Optional[List[int]] = None
+    start_advantage: Optional[float] = None
     decision_advantage: Optional[float] = None
     decision_mask: Optional[List[float]] = None
     feasibility_credit: Optional[tuple] = None
@@ -278,6 +280,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             parent_J=s.get("parent_J"),
             token_mask=s.get("token_mask"),
             unit=s.get("unit") or s["draw_id"],
+            menu_vocab=s.get("menu_vocab"), start_advantage=s.get("start_advantage"),
             decision_advantage=s.get("decision_advantage"),
             decision_mask=s.get("decision_mask"),
             feasibility_credit=s.get("feasibility_credit"),
@@ -326,7 +329,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             for i in units[u]:
                 # A verified online record has its own whole-schedule baseline.
                 # The short same-state decision still uses its separate mask and reference.
-                blk.rows[i].advantage = float(samples[i].get("record_advantage", a))
+                blk.rows[i].advantage = float(samples[i].get("start_advantage", samples[i].get("record_advantage", a)))
         if all(abs(blk.rows[i].advantage) < 1e-12 for i in idx):
             n_flat += 1
         blk.groups.append(list(idx))
@@ -349,7 +352,7 @@ def _scoring_batches(rows: Sequence[PlanRow], allowed, batch_size: int):
         while end < min(start + size, len(rows)):
             row = rows[end]
             row_mask = row.allowed if row.allowed is not None else allowed
-            if row_mask is not mask or row.temperature != first.temperature:
+            if row_mask is not mask or row.temperature != first.temperature or row.menu_vocab != first.menu_vocab:
                 break
             end += 1
         yield rows[start:end], mask, first.temperature
@@ -373,7 +376,7 @@ def plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
             [r.prompt_ids for r in chunk], [r.label_ids for r in chunk],
             mask, n_trans, temperature=temperature,
             requires_grad=requires_grad, batch_size=len(chunk),
-            label_ids=label_ids, return_tokens=return_tokens)
+            label_ids=chunk[0].menu_vocab or label_ids, return_tokens=return_tokens)
         out.extend(got)
     return out
 
@@ -404,7 +407,7 @@ def reference_plan_logps(policy, rows: Sequence[PlanRow], allowed, n_trans: int,
         def score(part):
             return policy.reference_schedule_tokens(
                 [r.prompt_ids for r in part], [r.label_ids for r in part], mask, n_trans,
-                temperature=temperature, batch_size=len(part), label_ids=label_ids,
+                temperature=temperature, batch_size=len(part), label_ids=part[0].menu_vocab or label_ids,
                 return_tokens=True)
 
         got = bounded_forward(chunk, batch_size, score)
@@ -553,7 +556,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     denom_mode: str = "behaviour",
                     update_mode: str = "pg",
                     target_kl_per_token: Optional[float] = None,
-                    max_shrinks: int = 2) -> dict:
+                    max_shrinks: int = 2, record_backtracks: int = 0) -> dict:
     """One optimisation of the plan block.
 
     Two things changed relative to v1, both of which alter the actual gradient:
@@ -590,7 +593,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     stats = {"updated": False, "reason": "", "samples": len(block.rows),
              "groups": len(block.groups), "kl_mode": kl_mode,
              "denom_mode": denom_mode, "update_mode": update_mode}
-    rows = [r for r in block.rows if r.J is not None or r.feasibility_credit is not None]
+    rows = [r for r in block.rows if r.J is not None or r.feasibility_credit is not None or r.start_advantage is not None]
     if not rows:
         stats["reason"] = "no scored plan in the block"
         return stats
@@ -710,7 +713,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     ratio = torch.exp(lp_plan - state["denom"][i])
                     pgs.append(-torch.min(ratio * a,
                                           torch.clamp(ratio, 1 - clip, 1 + clip) * a)
-                               * row_weights[i] * speed_scale)
+                               * row_weights[i] * (1.0 if r.start_advantage is not None else speed_scale))
                     if r.feasibility_credit is not None:
                         k, value, old = r.feasibility_credit
                         local_ratio = torch.exp(tok_i[k] - old)
@@ -832,7 +835,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                         return policy.masked_distributions(
                             [r.prompt_ids for r in part], [r.label_ids for r in part],
                             mask, n_trans, temperature=temperature,
-                            batch_size=len(part), label_ids=label_ids)
+                            batch_size=len(part), label_ids=part[0].menu_vocab or label_ids)
 
                     out.extend(bounded_forward(chunk, pbatch, score))
                 return out
@@ -842,8 +845,8 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                        else float(policy.opt.param_groups[0]["lr"]))
             snap = _cpu_snapshot(policy)
             attempts, accepted = [], False
-            for k in range(max(0, int(max_shrinks)) + 1):
-                eff = base_lr / (2 ** k)
+            eff = base_lr
+            for k in range(max(0, int(max_shrinks)) + 1 + record_backtracks):
                 for grp in policy.opt.param_groups:
                     grp["lr"] = eff
                 try:
@@ -861,6 +864,10 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     accepted = True
                     break
                 _cpu_restore(policy, snap)
+                factor = 0.5
+                if k >= max_shrinks and np.isfinite(kl) and kl > 0:
+                    factor = min(0.8, 0.8 * np.sqrt(budget / kl))
+                eff *= factor
             stats["attempts"] = attempts
             stats["target_kl_per_token"] = budget
             stats["lr_effective"] = attempts[-1]["lr"]

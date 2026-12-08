@@ -1179,7 +1179,7 @@ class StepScheduleMixin:
                               temperature: float = 0.9,
                               label_ids: Optional[Sequence[int]] = None,
                               batch_size: int = 16,
-                              stop_label: Optional[int] = None
+                              stop_label: Optional[int] = None, *, capture_choice: bool = False
                               ) -> List[Dict[str, object]]:
         """Draw one complete schedule per prompt under the grammar mask.
 
@@ -1189,6 +1189,8 @@ class StepScheduleMixin:
         warp order is a library detail) but from :meth:`score_schedule_tokens`, so sampling
         and scoring are guaranteed to share one mask definition.
         """
+        if capture_choice and n_steps != 1:
+            raise ValueError("menu likelihood capture requires a single choice")
         self.model.eval()
         label_ids = list(label_ids or self.schedule_labels(n_trans))
         reverse = {tid: i for i, tid in enumerate(label_ids)}
@@ -1207,7 +1209,7 @@ class StepScheduleMixin:
                 out.extend(self.sample_schedule_batch(
                     prompts[s0:s0 + int(batch_size)], chunk, n_steps, n_trans,
                     temperature=temperature, label_ids=label_ids,
-                    batch_size=batch_size, stop_label=stop_label))
+                    batch_size=batch_size, stop_label=stop_label, capture_choice=capture_choice))
             return out
         maxlen = max(len(x) for x in prompts)
         pad = self.tok.pad_token_id
@@ -1228,7 +1230,7 @@ class StepScheduleMixin:
                 logits_processor=[_GrammarMask(
                     label_ids, reverse, [maxlen] * len(prompts), allowed, n_steps,
                     stop_label=stop_label)],
-                return_dict_in_generate=True)
+                return_dict_in_generate=True, output_scores=capture_choice)
             seqs = enc.sequences[:, maxlen:]
         finally:
             self.model.config.use_cache = prev_cache
@@ -1246,6 +1248,9 @@ class StepScheduleMixin:
                         "plan": trans, "temperature": temp,
                         "valid_len": len(trans), "stopped": stopped,
                         "protocol": SCHEDULE_PROTOCOL})
+            if capture_choice:
+                scores = torch.log_softmax(enc.scores[0][i].float(), dim=-1)
+                out[-1]["choice_logq"] = float(scores[label_seq[0]])
         return out
 
     def reference_schedule_tokens(self, prompt_ids_list, label_lists, allowed, n_trans,

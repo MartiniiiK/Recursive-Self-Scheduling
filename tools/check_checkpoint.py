@@ -104,7 +104,7 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
                 online, = db.execute("select min(J) from draw where round_id>0 and rss_proposed").fetchone()
                 delivered = json.loads((continued / "best_trace.json").read_text())
                 assert delivered["J"] == min(j for j in (boot["B0"], online) if j is not None)
-                assert db.execute("select 1 from prompt where text like '%Round 0 self-distillation:%'").fetchone()
+                assert db.execute("select 1 from prompt where text like '%Read incumbent boot-pool%'").fetchone()
             else:
                 assert n == 0
             for raw, in db.execute("select metrics_json from round order by round_id"):
@@ -135,6 +135,13 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
                 for decision in system["archive_choices"]:
                     text, = db.execute("select text from prompt where sha=?", (decision["prompt_sha"],)).fetchone()
                     assert "Choose one letter" in text
+                    if decision.get("kind") == "start":
+                        idx = decision["choice"]
+                        assert decision["options"][idx] == (
+                            "root" if system["root"] else f"{system['parent_draw']}@{len(anchor['prefix'])}")
+                        assert decision["logq"] <= 0 and decision["version"]
+                        assert ("First wave this round:" in text) == (system["wave"] == 2)
+                assert (system["wave"] == 1) == (system["start_group"] < 4)
                 if system["root"]:
                     assert not anchor["prefix"]
                 else:

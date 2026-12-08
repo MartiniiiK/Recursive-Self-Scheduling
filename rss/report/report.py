@@ -1017,6 +1017,72 @@ def write_agent_report(runner) -> None:
         pass
 
 
+def _start_decision_report(draws, rounds, records):
+    from collections import defaultdict
+    from statistics import median
+
+    waves = defaultdict(list)
+    for d in draws:
+        info = (d.get("anchor") or {}).get("system") or {}
+        if "start_group" in info:
+            waves[d["round"], info["wave"]].append((d, info))
+    if not waves:
+        return []
+    lines = ["", "### 自主开局与两波选点", "",
+             "开局列为完工数/提案数及完工工期的最低值、中位数、最高值。空栏表示没有观测。",
+             "第二波沿用第一波谱系时，以该谱系第一波的最早切点判定是否前移。收益为各自选点时冻结的同态参照减去实际工期。", "",
+             "| 轮 | 无案例开局 | 读案例后开局 | 第二波重新开局 / 更早切点 / 同谱系其他 / 其他谱系 | 第二波完工 / 有参照 / 胜出 / 工期差中位数 |",
+             "|---:|---|---|---|---|"]
+    for rr in sorted({r for r, _ in waves}):
+        first, second = waves[rr, 1], waves[rr, 2]
+        starts = defaultdict(list)
+        for d, info in first:
+            starts[info["lineage"]].append(len(d["anchor"]["prefix"]))
+        cells = []
+        for with_cases in (False, True):
+            ds = [d for d, info in first + second if info["root"] and bool(info["archive_cases"]) == with_cases]
+            js = [d["J"] for d in ds if d["rss_proposed"] and d["J"] is not None]
+            cells.append((f"{len(js)}/{len(ds)}" + (f" ({min(js):g}, {median(js):g}, {max(js):g})" if js else ""))
+                         if ds else "—")
+        counts = [0, 0, 0, 0]
+        deltas = []
+        for d, info in second:
+            cuts = starts.get(info["lineage"])
+            if info["root"]:
+                counts[0] += 1
+            elif not cuts:
+                counts[3] += 1
+            elif len(d["anchor"]["prefix"]) < min(cuts):
+                counts[1] += 1
+            else:
+                counts[2] += 1
+            if info["baseline"] is not None and d["rss_proposed"] and d["J"] is not None:
+                deltas.append(info["baseline"] - d["J"])
+        feasible = sum(d["rss_proposed"] and d["J"] is not None for d, _ in second)
+        lines.append(f"| {rr} | {cells[0]} | {cells[1]} | {' / '.join(map(str, counts))} | "
+                     f"{feasible} / {len(deltas)} / {sum(x > 0 for x in deltas)} / "
+                     f"{_num(median(deltas) if deltas else None)} |")
+    if records:
+        lines += ["", "### 自产纪录的后续使用", "",
+                  "按后续轮次的提案计数。末列仅统计后来从初态生成且工期不高于该纪录 105% 的排程。",
+                  "", "| 纪录 | J | 读后重排 / 读后续排 / 直接继承 | 纪录梯度被接受的轮次 | 再次接近 / 严格突破 |",
+                  "|---|---:|---|---|---|"]
+        for rr, ident, _, _, j in records:
+            later = [(d, info) for (r, _), items in waves.items() if r > rr for d, info in items]
+            read = [info for _, info in later if ident in info["archive_cases"]]
+            root = sum(info["root"] for info in read)
+            parent = sum(info["parent_draw"] == ident for _, info in later)
+            accepted = []
+            for row in rounds:
+                u = row.get("update") or {}
+                if u.get("updated") and (ident in u.get("system_record_credit", {}) or ident in u.get("record_retry", [])):
+                    accepted.append(str(row["round"]))
+            js = [d["J"] for d, info in later if info["root"] and d["rss_proposed"] and d["J"] is not None]
+            lines.append(f"| {ident} | {j:g} | {root} / {len(read)-root} / {parent} | "
+                         f"{', '.join(accepted) or '—'} | {sum(x <= 1.05*j for x in js)} / {sum(x < j for x in js)} |")
+    return lines + [""]
+
+
 def intention_report(runner) -> str:
     """The two tables §3.3 has to be able to show.
 
@@ -1134,6 +1200,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         latest = history[-1] if history else {}
         updates = [row.get("update") or {} for row in rounds]
         credit = [u.get("decision_credit") or {} for u in updates if u.get("updated")]
+        L.extend(_start_decision_report(draws, rounds, records))
         L.append("- 搜索模式：`evolve`，从基础策略启动，以 Petri 网状态反馈生成自有排程。")
         L.append(f"- 初态提案 {sum(row.get('root_slots', 0) for row in history)} 条，"
                  f"早段重构 {sum(row.get('repair_slots', 0) for row in history)} 条，"

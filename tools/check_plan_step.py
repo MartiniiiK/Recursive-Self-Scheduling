@@ -150,14 +150,14 @@ def run(block, mode: str) -> dict:
                            denom_mode=mode, update_mode="ppo")
 
 
-def run_pg(block, target_kl, lr=0.5):
+def run_pg(block, target_kl, lr=0.5, record_backtracks=0):
     policy = FixedPolicy(value=0.0)
     stats = plan_block_step(policy, block, lambda prefix: list(range(4)), 4,
                             clip=0.2, kl_coef=0.0, batch_size=8, lr=lr,
                             grad_clip=1.0, label_ids=list(range(4)),
                             kl_mode="sample_corrected", ref_logq=[0.0] * len(block.rows),
                             denom_mode="behaviour", update_mode="pg",
-                            target_kl_per_token=target_kl, max_shrinks=1)
+                            target_kl_per_token=target_kl, max_shrinks=1, record_backtracks=record_backtracks)
     return policy, stats
 
 
@@ -226,6 +226,9 @@ def main() -> int:
     check("pg-shrinks", "the refusal records every shrink it tried",
           len(st2.get("attempts") or []) == 2, str(st2.get("attempts")))
 
+    _, rec = run_pg(blk4, target_kl=1e-5, record_backtracks=2)
+    check("record-backtrack", "a record can pass a further measured step under the original KL cap",
+          rec["updated"] and len(rec["attempts"]) > 2 and rec["post_kl_per_token"] <= 1e-5)
     # Conditioned and initial-state rows may share an optimizer step, using the
     # original mask and temperature in both gradient and pre/post-step KL.
     initial = lambda prefix: [0, 3]
