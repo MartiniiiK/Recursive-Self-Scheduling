@@ -42,7 +42,18 @@ def check(ledger, instance):
                 m.tolist() == info["failure_end"]["marking"] and clock == info["failure_end"]["clock"]
             )
             assert not any(net.enabled(m)) and not np.array_equal(m, net.goal)
-            assert sum(s["stop"] - s["start"] for s in info["segments"]) == len(actual) - len(prefix)
+            # Sampled segments plus copied draft runs must tile the executed suffix.
+            # Copied firings are not policy samples, so they carry no segment; they are
+            # recorded separately in ``revision.copied``.
+            spans = [(s["start"], s["stop"]) for s in info["segments"]]
+            spans += [(c["start"], c["stop"])
+                      for c in (info.get("revision") or {}).get("copied", ())]
+            assert sum(stop - start for start, stop in spans) == len(actual) - len(prefix)
+            at = len(prefix)
+            for start, stop in sorted(spans):
+                assert start == at, (start, at)
+                at = stop
+            assert at == len(actual)
             if info["failed_segment"]:
                 last = info["failed_segment"]
                 assert (

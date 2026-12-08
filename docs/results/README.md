@@ -811,3 +811,82 @@ Committed-best ranking: `84eeeea` 58 < `9371f8d`/`bc8869a`/`f2b71b4` 59 < `cdeb3
 
 `PROVENANCE.md` in that directory carries the exact command, the two-wave table and the
 full comparison.
+
+---
+
+# Verification run for `1a3c28c`: multi-interval draft revision — 57
+
+`verify_ChenFig5_33_1a3c28c` runs `ChenFig5_33` on
+[`1a3c28c`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/1a3c28c3ad41e4a68743ae35561923896fbb1b33)
+(*Let the scheduling policy revise multiple draft intervals and learn from local timing*),
+with the same warm-up config and online budget as `verify_ChenFig5_33_44aaa28`. Phase 0
+reproduced exactly (`384 proposals, 49 verified orders, 25 targets, 3 epochs, B0 = 70`).
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` | `cdeb393` | `84eeeea` | `8c20ffa` | `44aaa28` | `1a3c28c` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| B0 | - | - | - | - | - | 70 | 70 | **70** |
+| committed best | 59 | 59 | 59 | 60 | 58 | 61 | 61 | **57** |
+| offline observed-graph best | 59 | 54 | 58 | 56 | 57 | 61 | 59 | **57** |
+| offline gap | 0 | 5 | 1 | 4 | 1 | 0 | 2 | 0 |
+| feasible rate | 35.7 % | 52.7 % | 66.9 % | 69.5 % | 53.1 % | 88.0 % | 59.7 % | 68.1 % |
+| deadlocks | 494 | 363 | 254 | 234 | 360 | 98 | 329 | 261 |
+| accepted updates | 33 | 46 | 47 | 47 | 43 | 39 | 37 | **48 / 48** |
+| round 48 | 7/16, 65 | 8/16, 63 | 14/16, 61 | 13/16, 68 | 15/16, 70 | 16/16, 71 | 14/16, 63 | 14/16, **57** |
+| distinct makespans | 28 | 39 | 45 | 47 | 37 | 34 | 43 | **50** |
+| wall clock | 1424 s | 1968 s | 2378 s | 2451 s | 1872 s | 1447 s | 2654 s | 2505 s |
+
+B0 = 70 -> online best 57 in round 16 -> final 57, with 57 also the best round-48
+proposal, so the record is still reachable at the end of the run rather than an early hit
+the policy lost. This is the first result of the series to beat PPO (58) on this row; Opt
+(51), the table's RSS entry (52) and MCTS (53) remain ahead. It is also the first run in
+which all 48 rounds accepted an update.
+
+Revision behaviour recorded in `draw.anchor_json["system"]["revision"]`:
+
+| | |
+|---|---:|
+| proposals that revise a complete draft | **296** |
+| more than one cut chosen | 228 |
+| at least two cuts actually re-sampled | 126 |
+| total cuts chosen | 698 |
+| firings copied from the draft | 2,480 |
+| `system_revision_interval` rows | 472 |
+| revisions that completed exactly and beat their own draft | 4 |
+| local re-ordering credit in accepted updates | 162 proposals / 1,792 transitions |
+
+The stitching rule, from `r04-system-3` (draft `r02-system-7`, cuts 0/16/23):
+
+```
+actual          = [8, 0,1,4,5, 0,1,0,2,4,9,6,5,7,8,10, 11,3,5,10, 9,6,7]
+segments        = [(0,1), (16,19), (19,22), (22,27)]
+revision.copied = [{start: 1, stop: 16, source_cut: 1}]
+```
+
+Firings 1-15 were produced by the new order at cut 0, landed back on a `(marking, clock)`
+the draft also visits, so the run followed the draft to the next chosen cut. Over all 296
+revision draws the segments plus the copied runs tile the executed suffix exactly (0 gaps,
+0 overlaps) and every copied run reproduces the draft verbatim (0 mismatches over 2,480
+copied firings). Copied firings carry no segment, which is what keeps them out of the
+policy loss.
+
+**`tools/check_failure_ledger.py` had to be updated.** Its assertion
+`sum(segments) == len(actual) - len(prefix)` no longer holds once copying exists; it failed
+for 22 deadlock draws here, all of them revision draws. The equality was an outdated
+assumption in the audit tool, not an engine bug, so the check now requires that segments
+plus copied runs tile the suffix contiguously from the prefix. It passes on this run and
+gives identical counts on the three earlier runs it was re-verified against.
+
+```
+{'fresh_deadlocks': 192, 'replay_deadlocks': 69, 'negative': 199, 'positive': 129}
+```
+
+192 + 69 = 261 matches the deadlock count in `draw`. `check_system_training`,
+`check_checkpoint` and `check_coordination` all report OK on this commit.
+
+`record.sqlite.gz`: 7,270,323 B, sha256
+`b9c0254c43ed8b3f6498a99b5dbf793a551c2f85dad201b39d757c9fb705b647`
+(`pragma integrity_check` ok; 817 draws, 556 exact, 472 `system_revision_interval`,
+11,209 `system_free_choice`, 2,225 `system_retained_interval`, 139
+`system_replay_loss`, 18,824 `system_feas_visit`, 261 `system_feas_pair`, 4 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.

@@ -1,0 +1,235 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-12",
+      "source": "system",
+      "old_J": 70.0,
+      "new_J": 65.0
+    },
+    {
+      "round_id": 2,
+      "draw_id": "r02-system-7",
+      "source": "system",
+      "old_J": 65.0,
+      "new_J": 61.0
+    },
+    {
+      "round_id": 15,
+      "draw_id": "r15-system-7",
+      "source": "system",
+      "old_J": 61.0,
+      "new_J": 58.0
+    },
+    {
+      "round_id": 16,
+      "draw_id": "r16-system-0",
+      "source": "system",
+      "old_J": 58.0,
+      "new_J": 57.0
+    }
+  ],
+  "incumbents": [
+    57.0,
+    58.0,
+    61.0,
+    65.0
+  ],
+  "updates_run": 48,
+  "positives_total": 5,
+  "positives_median": 0.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      3,
+      4
+    ],
+    [
+      1,
+      2,
+      3,
+      6
+    ],
+    [
+      1,
+      2,
+      4
+    ],
+    [
+      1,
+      2,
+      4,
+      6
+    ],
+    [
+      1,
+      2,
+      4,
+      8
+    ],
+    [
+      1,
+      2,
+      4,
+      9
+    ],
+    [
+      1,
+      2,
+      5
+    ],
+    [
+      1,
+      2,
+      5,
+      6
+    ],
+    [
+      1,
+      2,
+      7
+    ],
+    [
+      1,
+      2,
+      8
+    ],
+    [
+      1,
+      2,
+      9
+    ],
+    [
+      1,
+      2,
+      10
+    ],
+    [
+      1,
+      3
+    ],
+    [
+      1,
+      3,
+      4
+    ],
+    [
+      1,
+      5
+    ],
+    [
+      1,
+      7
+    ],
+    [
+      1,
+      10
+    ],
+    [
+      1,
+      11
+    ],
+    [
+      2,
+      3,
+      10
+    ],
+    [
+      2,
+      4
+    ],
+    [
+      2,
+      4,
+      6
+    ],
+    [
+      2,
+      4,
+      8
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      2,
+      10
+    ],
+    [
+      2,
+      12
+    ],
+    [
+      2,
+      14
+    ]
+  ],
+  "whole_plan": {
+    "n": 0,
+    "best": null,
+    "median": null
+  },
+  "anchored": {
+    "n": 0,
+    "best": null,
+    "beats_parent": 0
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  },
+  "system": {
+    "n": 507,
+    "best": 57.0,
+    "from_initial_state": 232,
+    "prefix_reuse_max": 30,
+    "openings": 24,
+    "openings_best": 57.0,
+    "openings_worst": 94.0,
+    "comparisons": 52,
+    "comparison_wins": 52,
+    "comparison_losses": 0,
+    "record_cuts": [
+      [
+        65.0,
+        27
+      ],
+      [
+        61.0,
+        0
+      ],
+      [
+        58.0,
+        16
+      ],
+      [
+        57.0,
+        12
+      ]
+    ],
+    "record_cuts_early": 1,
+    "opening_families": 24,
+    "replay_groups": 172,
+    "distinct_branch_groups": 37,
+    "decision_credit_proposals": 162
+  }
+}
