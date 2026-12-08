@@ -392,3 +392,74 @@ Audits shipped with the run:
   `system_feas_visit`, 363 `system_feas_pair`, 3 records).
 
 `PROVENANCE.md` in that directory carries the exact command and the full comparison.
+
+---
+
+# Verification run for `f2b71b4`: voluntary-error revisits and retained timing gains
+
+`verify_ChenFig5_33_f2b71b4` repeats the `ChenFig5_33` experiment on
+[`f2b71b4`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/f2b71b48327718f72e8d05023953f8ed56f39b22)
+(*Revisit voluntary errors and learn retained timing gains from prior completions*).
+Two mechanisms are added on top of `bc8869a`, both inside the existing replay quota and
+rollout budget:
+
+- a risk/known-completable contrast only counts as evidence when both arms were actually
+  offered in the sampled menu; after at least 4 free choices across at least 2 rounds all
+  avoiding the risk arm, revisiting that contrast is paused and the quota goes to states
+  that still disagree downstream;
+- a newly completed trace is aligned with an older slower continuation from the same
+  timed marking, common actions are skipped, and leads that disappear midway are not
+  credited to the interval in which they vanish; the prompt then shows both durations,
+  waits, overlap and the retained lead, and local credit lands only on actions the
+  trajectory sampled itself, capped by the best same-state history.
+
+Same instance, seed 1, 48 rounds x 16 slots, base model, empty archive, no checkpoints,
+no adapter written.
+
+| | `9371f8d` | `bc8869a` | `f2b71b4` (this run) |
+|---|---:|---:|---:|
+| committed best | 59 | 59 | 59 |
+| offline observed-graph best | 59 | **54** | 58 |
+| offline gap | 0 | 5 | **1** |
+| feasible proposals | 274 / 768 (35.7 %) | 405 / 768 (52.7 %) | **514 / 768 (66.9 %)** |
+| deadlocks | 494 | 363 | **254** |
+| accepted updates | 33 | 46 | **47 / 48** |
+| feasible, rounds 1-16 / 17-32 / 33-48 (of 256) | 49 / 98 / 127 | 57 / 160 / 188 | **78 / 201 / 235** |
+| round 48 | 7 / 16 feasible, best 65 | 8 / 16 feasible, best 63 | **14 / 16 feasible, best 61** |
+| same-state comparisons | 42 | 52 | 59 |
+| replays yielding a different exact branch | 66 / 180 | 95 / 186 | **102 / 185** |
+| decision credit (proposals / transitions) | - | 49 / 475 | **106 / 1,010** |
+| wall clock | 1424 s | 1968 s | 2378 s |
+
+Feasibility, terminal quality and the update rate improve monotonically across the three
+commits, and the update loop now fires in 47 of 48 rounds. The best committed makespan
+stays 59 in all three, so the table's 52 is still not reached on this instance and seed,
+and 59 ties DQN, trailing PPO 58, MCTS 53 and Opt 51.
+
+The one number that moves the wrong way is the offline observed-graph ceiling: 54 under
+`bc8869a`, 58 here. More of the budget goes into feasible but ordinary schedules, so the
+graph of observed action edges no longer contains the recombination that produced 54. The
+gap to the committed record narrowed from 5 to 1 because the offline value got worse, not
+because the online run got closer to it.
+
+Audits:
+
+- `tools/check_failure_ledger.py` on the final database gives
+  `{'fresh_deadlocks': 136, 'replay_deadlocks': 118, 'negative': 149, 'positive': 248}`,
+  with 136 + 118 = 254 matching the deadlock count in `draw`.
+- `tools/check_coordination.py` reports `check_coordination OK` against the archived
+  `verify_ChenFig5_33_bc8869a` ledger, including a retained lead of 40 on the interval
+  cut 5 -> 33 for `r47-system-6` versus `r27-system-0`.
+- Replaying the suspension rule over the 12,542 recorded free choices (604 markings, 48
+  contrast pairs) suspends 25 pairs and leaves 23 live; 45 pairs had the risk arm chosen
+  at least once somewhere, which is what re-enables a contrast.
+- In the 2,430 `system_retained_interval` rows, `retained <= lead` holds everywhere,
+  `|credit| <= retained` holds in all 169 credited rows, and no credit falls on an action
+  the trajectory did not sample voluntarily.
+- `record.sqlite.gz`: 6,945,791 B, sha256
+  `aeb74f10900eb34a4ea859fe29bed13237efffe7aadbbe85a38a1fc93c50a33e`
+  (`pragma integrity_check` ok; 48 rounds, 768 draws, 514 exact, 12,542
+  `system_free_choice`, 2,430 `system_retained_interval`, 17,321 `system_feas_visit`,
+  254 `system_feas_pair`, 4 records).
+
+`PROVENANCE.md` in that directory carries the exact command and the full comparison.

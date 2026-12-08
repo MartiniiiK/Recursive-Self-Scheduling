@@ -1,0 +1,149 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-2",
+      "source": "system",
+      "old_J": null,
+      "new_J": 66.0
+    },
+    {
+      "round_id": 8,
+      "draw_id": "r08-system-13",
+      "source": "system",
+      "old_J": 66.0,
+      "new_J": 63.0
+    },
+    {
+      "round_id": 8,
+      "draw_id": "r08-system-14",
+      "source": "system",
+      "old_J": 63.0,
+      "new_J": 61.0
+    },
+    {
+      "round_id": 43,
+      "draw_id": "r43-system-12",
+      "source": "system",
+      "old_J": 61.0,
+      "new_J": 59.0
+    }
+  ],
+  "incumbents": [
+    59.0,
+    61.0,
+    66.0
+  ],
+  "updates_run": 47,
+  "positives_total": 51,
+  "positives_median": 1.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      2,
+      3
+    ],
+    [
+      1,
+      2,
+      4
+    ],
+    [
+      1,
+      2,
+      5
+    ],
+    [
+      1,
+      2,
+      6
+    ],
+    [
+      1,
+      2,
+      7
+    ],
+    [
+      1,
+      2,
+      8
+    ],
+    [
+      1,
+      4
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      1,
+      7
+    ],
+    [
+      2,
+      8
+    ]
+  ],
+  "whole_plan": {
+    "n": 0,
+    "best": null,
+    "median": null
+  },
+  "anchored": {
+    "n": 0,
+    "best": null,
+    "beats_parent": 0
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  },
+  "system": {
+    "n": 514,
+    "best": 59.0,
+    "from_initial_state": 262,
+    "prefix_reuse_max": 28,
+    "openings": 24,
+    "openings_best": 59.0,
+    "openings_worst": 93.0,
+    "comparisons": 59,
+    "comparison_wins": 59,
+    "comparison_losses": 0,
+    "record_cuts": [
+      [
+        66.0,
+        0
+      ],
+      [
+        63.0,
+        13
+      ],
+      [
+        61.0,
+        17
+      ],
+      [
+        59.0,
+        17
+      ]
+    ],
+    "record_cuts_early": 1,
+    "opening_families": 24,
+    "replay_groups": 185,
+    "distinct_branch_groups": 102,
+    "decision_credit_proposals": 106
+  }
+}
