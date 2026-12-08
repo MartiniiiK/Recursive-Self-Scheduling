@@ -7,6 +7,8 @@ from rss.evolve.coordination import EPS, Path, intervals
 
 
 def initialize(con):
+    con.execute("""create table if not exists system_replay_loss (
+        draw_id text, cut integer, loss real, facts text not null, primary key(draw_id,cut))""")
     con.execute(
         """create table if not exists system_retained_interval (
         draw_id text, round_id integer, cut integer, state_key text,
@@ -41,6 +43,43 @@ def _waits(path, start, stop):
     for k in range(start, stop):
         waits[path.actions[k]] += path.clock[k + 1] - path.clock[k]
     return waits
+
+
+def observe_replay_loss(experience, rr, row, paths):
+    """Use only the completed reference frozen when this replay was selected."""
+    info = row["anchor"]["system"]
+    ref, cut = info.get("reference_draw"), info.get("reference_cut")
+    baseline = info.get("baseline")
+    if info["root"] or ref is None or cut is None or baseline is None or row["J"] <= baseline + EPS:
+        return
+    prior = experience.con.execute(
+        "select 1 from system_outcome where draw_id=? and exact=1 and round_id<?", (ref, rr)
+    ).fetchone()
+    if not prior:
+        return
+    if ref not in paths:
+        w, _ = experience._segment_witness(ref)
+        paths[ref] = Path(experience, ref, SimpleNamespace(**w), 0)
+    fast, slow = paths[ref], paths[row["draw_id"]]
+    start = slow.start
+    if not 0 <= cut < len(fast.actions) or start >= len(slow.actions):
+        return
+    ref_remaining = fast.clock[-1] - fast.clock[cut]
+    if fast.keys[cut] != slow.keys[start] or abs(slow.clock[start] + ref_remaining - baseline) > 1e-6:
+        return
+    overrun = row["J"] - baseline
+    for i,j,x,y,lead,saved in preserved_intervals(fast,slow,cut,start,set()):
+        if fast.actions[i] == slow.actions[j] or fast.keys[x] != slow.keys[y]:
+            continue
+        loss = min(saved, overrun)
+        facts = dict(arm=dict(cut=j,stop=y,action=slow.actions[j]),
+                     other=dict(draw=ref,action=fast.actions[i],cut=i,stop=x),
+                     state=slow.keys[j],join_state=slow.keys[y],lead=-lead,
+                     finish=-overrun,retained=-saved,history=ref_remaining,
+                     baseline=baseline,reference_cut=cut,source="replay_loss",
+                     terminal=y==len(slow.actions) or x==len(fast.actions))
+        experience.con.execute("insert or replace into system_replay_loss values (?,?,?,?)",
+                               (slow.draw,j,loss,json.dumps(facts)))
 
 
 def observe(experience, rr, current, paths, best):

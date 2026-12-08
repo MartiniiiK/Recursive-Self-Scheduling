@@ -1158,6 +1158,25 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
             L.append(f"- 可行性对照重访 {sum(h.get('feasibility_selected',0) for h in history)} 组。"
                      f"已接受更新中，完工对照动作获正信用 {sum(c['weight']>0 for c in contrasts)} 次，"
                      f"死锁对照动作获负信用 {sum(c['weight']<0 for c in contrasts)} 次。")
+        if any("fresh_quality" in row for row in history):
+            losses = [c for block in credit for c in block.get("comparisons", [])
+                      if c.get("source") == "replay_loss"]
+            L.extend([f"- 选点参照下的续排退化进入已接受更新 {len(losses)} 次。",
+                      "", "### 自主开局提案质量", "",
+                      "仅含 fresh/open。完工率和达标率均以本轮所有自主开局提案为分母。",
+                      "", "| 轮次 | 训练参照 | 固定评价门槛 | 完工数/提案数 | 完工率 | 达标率 | 完工工期中位数 |",
+                      "|---:|---:|---:|---:|---:|---:|---:|"])
+            def show(value, fmt):
+                return "—" if value is None else format(value, fmt)
+
+            for item, h in zip(rounds, history):
+                q = h.get("fresh_quality")
+                if q is None:
+                    continue
+                L.append(f"| {item['round']} | {show(q['training'],'g')} | {show(q['evaluation'],'g')} "
+                         f"| {q['completed']}/{q['proposals']} | {show(q['completion_rate'],'.1%')} "
+                         f"| {show(q['hit_rate'],'.1%')} | {show(q['median'],'g')} |")
+            L.append("")
         if any("resource_proposals" in row for row in history):
             for label, field in (("Resource decisions proposed", "resource_proposals"),
                                  ("Supported by source contrast", "source_supported"),

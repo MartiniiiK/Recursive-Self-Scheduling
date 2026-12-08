@@ -12,6 +12,7 @@ import numpy as np
 
 from rss.core.full_schedule import State, remaining_bound
 from rss.evolve.decision_feedback import wave_lessons
+from rss.evolve.fresh_quality import fresh_references
 from rss.evolve.plan_experience import (_evidence, describe, matching_rule, past_rules, planning_examples,
                                         proposal_instruction, record_trial, chosen_rule, clause_text,
                                         proposal_menu, select_programs)
@@ -467,6 +468,7 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
     """Fill each slot with a fresh or early-start policy-generated trajectory."""
     if not slots:
         return []
+    references = fresh_references(runner.store.con, r)
     # Preserve whole sibling cohorts, and leave fresh starts in both waves.
     roots = [s for s in slots if s not in targets]
     grouped = defaultdict(list)
@@ -496,6 +498,8 @@ def sample_system_rollouts(runner, r: int, slots, targets, behaviour_version: st
     runner.store.con.executemany("insert or replace into system_lesson values (?,?,?,?,?,?,?)",
                                  [(r, *lesson) for lesson in [*recent, *lessons]])
     for row in rows:
+        if row["system"]["root"]:
+            row["system"]["fresh_references"] = references
         record_trial(runner.store.con, r, row)
     return rows
 

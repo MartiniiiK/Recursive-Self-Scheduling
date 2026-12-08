@@ -319,31 +319,43 @@ def add_system_decision_credit(samples, con):
     details = []
     for draw, parts in by_draw.items():
         candidates = con.execute(
-            "select facts,credit,cut,rival from system_retained_interval where draw_id=? and credit>0 "
+            "select * from (select facts,credit,cut,rival from system_retained_interval where draw_id=? and credit>0 "
             "union all select facts,credit,cut,rival from system_coordination where draw_id=? and credit>0 "
-            "order by credit desc,cut,rival", (draw,draw))
+            "union all select facts,-loss,cut,json_extract(facts,'$.other.draw') from system_replay_loss "
+            "where draw_id=?) order by (credit<0) desc,abs(credit) desc,cut,rival", (draw,draw,draw))
         for raw, credit, _, _ in candidates:
             f = json.loads(raw)
             start, stop = f["arm"]["cut"], f["arm"]["stop"]
-            advantage = min(1.,credit/max(1.,f["history"]))
+            advantage = max(-1., min(1.,credit/max(1.,f["history"])))
             masks = []
+            free_split = False
             for part in parts:
                 plan = part["plan"]
                 base = part["token_mask"] or [1]*len(plan)
                 mask = [float(start <= part["start"]+k < stop and base[k]>0
                               and len(part["allowed"](plan[:k]))>1) for k in range(len(plan))]
+                split = start - part["start"]
+                if credit < 0 and 0 <= split < len(plan) and mask[split]:
+                    free_split = f["other"]["action"] in part["allowed"](plan[:split])
                 if any(mask):
                     masks.append((part,mask))
             if not masks:
                 continue
+            if credit < 0 and (not free_split or (f["terminal"] and sum(sum(m) for _,m in masks)!=1)):
+                continue
             for part,mask in masks:
                 part.update(decision_advantage=advantage, decision_mask=mask)
-            details.append(dict(draw=draw, rival=f["other"]["draw"], state=f["state"],
+            detail = dict(draw=draw, rival=f["other"]["draw"], state=f["state"],
                                 credit_from=start, credit_stop=stop, join_state=f["join_state"],
                                 historical_remaining=f["history"], endpoint_lead=f["lead"],
                                 retained_gain=f.get("retained",f["finish"]), advantage=advantage,
                                 source=f.get("source","coordination"),
-                                credited_tokens=int(sum(sum(mask) for _,mask in masks))))
+                                credited_tokens=int(sum(sum(mask) for _,mask in masks)))
+            if credit < 0:
+                detail.update(selection_reference=f["baseline"], reference_cut=f["reference_cut"],
+                              alternate=f["other"]["action"], credited_cuts=[
+                                  part["start"]+k for part,mask in masks for k,on in enumerate(mask) if on])
+            details.append(detail)
             break
     return {"decision_credit": {"credited_proposals":len(details),
                                 "credited_tokens":sum(d["credited_tokens"] for d in details),

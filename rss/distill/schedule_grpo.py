@@ -295,7 +295,16 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             units.setdefault(blk.rows[i].unit or blk.rows[i].draw_id, []).append(i)
         ukeys = list(units)
         parents = [blk.rows[units[u][0]].parent_J for u in ukeys]
-        if (parents and parents[0] is not None
+        if all("fresh_reference" in samples[units[u][0]] for u in ukeys):
+            ref = samples[units[ukeys[0]][0]]["fresh_reference"]
+            if ref is None:
+                adv = [0.] * len(ukeys)
+            else:
+                margins = np.array([(ref-blk.rows[units[u][0]].J)/max(1.,abs(ref)) for u in ukeys])
+                peers = np.asarray(plan_advantages(margins, variant))
+                adjustment = np.clip(peers, -np.abs(margins), np.abs(margins)) * 0.25
+                adv = np.clip(margins+adjustment, -1., 1.)
+        elif (parents and parents[0] is not None
                 and all(p == parents[0] for p in parents)):
             # Utilities are *relative improvements over the parent*, not ``-J/sigma``.
             # ``J`` is a makespan in the thousands while ``sigma`` is total work, so
@@ -307,6 +316,9 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             scale = max(1.0, abs(anchor))
             us = [(anchor - float(blk.rows[units[u][0]].J)) / scale for u in ukeys]
             adv = improvement_advantages(us, 0.0, variant, fail_scale=fail_scale)
+            if all(samples[i].get("training_protocol") == "system_tokens" for i in idx):
+                # Penalize a replay regression only on its evidenced interval.
+                adv = [max(0., a) for a in adv]
         else:
             us = [utility(blk.rows[units[u][0]].J, sigma) for u in ukeys]
             adv = plan_advantages(us, variant=variant)
@@ -707,8 +719,9 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                         old = tok_i.new_tensor(r.step_logps)
                         mask = tok_i.new_tensor(r.decision_mask)
                         token_ratio = torch.exp(tok_i - old)
-                        focused = torch.minimum(token_ratio, token_ratio.clamp(1-clip,1+clip))
-                        pgs.append(-0.5 * speed_scale * r.decision_advantage * (focused*mask).sum()
+                        value = r.decision_advantage
+                        focused = torch.minimum(token_ratio*value, token_ratio.clamp(1-clip,1+clip)*value)
+                        pgs.append(-0.5 * speed_scale * (focused*mask).sum()
                                    / focus_tokens[r.unit or r.draw_id])
                     clips.append(((ratio - 1).abs() > clip).float())
                 if i in kl_set and kl_coef:

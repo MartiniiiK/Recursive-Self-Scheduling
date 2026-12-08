@@ -89,6 +89,14 @@ def main():
         block = build_plan_block(opening_a + opening_b + anchored, 100.0,
                                  group_key=lambda s: s["update_key"], variant="v2")
         assert block.info["units"] == 3
+        stale = [dict(s, fresh_reference=66, J=j) for group,j in ((opening_a,83),(opening_b,87))
+                 for s in group]
+        bad_batch = build_plan_block(stale,100.,group_key=lambda s:s["update_key"])
+        assert all(row.advantage < 0 for row in bad_batch.rows)
+        for score,sign in ((63,1),(66,0),(83,-1)):
+            single = build_plan_block([dict(stale[0], J=score)],100.,group_key=lambda s:s["update_key"])
+            value = single.rows[0].advantage
+            assert (value>0)-(value<0) == sign
         assert block.rows[4].advantage == block.rows[5].advantage > 0
         stats = plan_block_step(policy, block, {}, 4, kl_coef=0, update_mode="pg")
         assert stats["updated"] and stats["units"] == 3, stats
@@ -139,6 +147,22 @@ def main():
         assert alternative[0]["allowed"]([2]) == [0,1,2]
         phase = anchored + alternative
         assert add_system_decision_credit(phase,db)["decision_credit"]["credited_tokens"] == 0
+        loss = dict(arm=dict(cut=2,stop=4), other=dict(draw="self-parent",action=3),
+                    state="s",join_state="j",history=89.,lead=-7.,finish=-12.,
+                    retained=-6.,source="replay_loss",baseline=90.,reference_cut=1,terminal=False)
+        db.execute("insert into system_replay_loss values ('rival',2,6,?)", (json.dumps(loss),))
+        # The history action T3 was blocked for this sibling at this divergence.
+        assert not add_system_decision_credit(phase,db)["decision_credit"]["comparisons"]
+        loss["other"]["action"] = 1
+        loss["terminal"] = True
+        db.execute("update system_replay_loss set facts=?", (json.dumps(loss),))
+        assert not add_system_decision_credit(phase,db)["decision_credit"]["comparisons"]
+        loss["terminal"] = False
+        db.execute("update system_replay_loss set facts=?", (json.dumps(loss),))
+        penalty = add_system_decision_credit([dict(p) for p in phase],db)["decision_credit"]["comparisons"]
+        assert len(penalty)==1 and penalty[0]["advantage"] == -6./89.
+        assert penalty[0]["credited_cuts"] == [2,3]
+        db.execute("delete from system_replay_loss")
         facts = dict(arm=dict(cut=2,stop=4),other=dict(draw="prior"),state="s",join_state="j",
                      history=89.,lead=7.,finish=20.)
         db.execute("insert into system_coordination values (2,'changed',2,'prior',2,'s',7,20,7,?)",

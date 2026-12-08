@@ -175,6 +175,29 @@ improvement over the pre-round best remaining time. Its mask covers freely
 selected, newly generated firings inside that interval. The update ledger
 identifies these comparisons with `source=historical_interval`.
 
+Fresh completions in `evolve` use a reference frozen before their round. RSS
+takes the lower quartile of verified fresh makespans, requiring that at least
+two distinct prior rounds reached that quality. The training threshold can
+tighten over time. Current peers adjust the magnitude by up to 25%. Faster
+draws receive positive whole-schedule credit, slower draws negative credit,
+and ties zero. Before calibration only the separate record or local signals
+can supply credit. A verified new record retains its existing record reward.
+
+For replay regressions RSS compares the sampled continuation with the exact
+timed-state witness recorded at selection. `system_replay_loss` records
+intervals whose time loss persists to completion. A local penalty requires
+both first actions to have been available at the divergence. It covers only
+freely sampled firings in that interval. A comparison rejoining only at
+completion needs a single discretionary firing to qualify. Accepted updates
+identify the affected token positions under `decision_credit` with source
+`replay_loss`.
+
+The per-round `metrics.system.fresh_quality` and the open-proposal table in
+`report.md` track completion rate, fixed-target hit rate and median completed
+makespan. The evaluation target freezes after two distinct rounds with
+verified open completions. Only autonomous `fresh/open` proposals enter
+this evaluation, including deadlocks in both probability denominators.
+
 Replay uses its productive recall allocation for the first observed resource
 opportunity whose advantage survives to a shared endpoint and completion.
 Local policy credit requires an intermediate rejoin on the same route with a

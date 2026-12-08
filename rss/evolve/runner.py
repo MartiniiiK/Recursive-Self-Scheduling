@@ -66,6 +66,7 @@ from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
 from rss.evolve.system_training import add_system_decision_credit, apply_feasibility_credit, system_samples
+from rss.evolve.fresh_quality import fresh_references, open_quality
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
 from rss.intention.intention import (AnchoredPosterior, Candidate, Posterior, Relation, RelationSet,
@@ -3753,6 +3754,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
             coverage_roots = [row for row in roots if row["system"].get("portfolio") == "coverage"]
             open_roots = [row for row in roots if row["system"].get("portfolio") == "open"]
             metrics["system"] = dict(self._system.observe(r, rows, before),
+                                     fresh_quality=open_quality(open_roots, roots[0]["system"]["fresh_references"]
+                                                                if roots else fresh_references(self.store.con, r)),
                                      experience_through=r - 1,
                                      policy_version=behaviour_version,
                                      root_slots=len(roots), repair_slots=len(repairs),
@@ -4471,12 +4474,23 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 "and old_J is not null and new_J<old_J and replay_ok=1", (lo, r))
         }
         record_credit = {}
+        fresh_thresholds = {}
         policy_version = self.policy.version
         for d in gen:
             if not d.get("exact"):
                 continue
             if d.get("training_protocol") == SYSTEM_TOKENS:
                 segments = system_samples(self, d, policy_version, system_masks)
+                if segments and segments[0]["parent_J"] is None:
+                    rr = int(d["round"])
+                    reference = d["anchor"]["system"].get("fresh_references")
+                    if reference is None:
+                        # A resumed update block can include draws from an older checkpoint.
+                        if rr not in fresh_thresholds:
+                            fresh_thresholds[rr] = fresh_references(self.store.con, rr)
+                        reference = fresh_thresholds[rr]
+                    for segment in segments:
+                        segment["fresh_reference"] = reference["training"]
                 if segments and d["draw_id"] in record_gains:
                     old, new = record_gains[d["draw_id"]]
                     if new == d["J"]:
@@ -4649,6 +4663,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
             return stats
         block = build_plan_block(samples, self.sigma, group_key=lambda s: s["update_key"],
                                  variant="v2", fail_scale=float(self.cfg.fail_scale))
+        focus_stats["fresh_credit"] = [
+            dict(draw=row.unit, J=row.J, reference=s["fresh_reference"], advantage=row.advantage)
+            for s,row in zip(samples,block.rows) if "fresh_reference" in s and s["start"]==0]
         main = str(self.cfg.update_mode) == "pg"
         kl_coef = float(self.cfg.kl_coef or 0.0)
         kl_mode = str(self.cfg.kl_mode)
