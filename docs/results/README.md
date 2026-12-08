@@ -17,6 +17,7 @@ sqlite3 /tmp/record.sqlite "select draw_id, round_id, cut, local_gain, global_ga
 
 | run directory | `record.sqlite.gz` | sha256 |
 |---|---:|---|
+| `huang_4444_role_3c1cc7b` | 26,454,191 B | `932558cec051bf02f70f27d624964a583692af5d8614bb8e083c01b6a31820dd` |
 | `huang_1111_role_3c1cc7b` | 7,515,050 B | `386b19636f035163be7de6862f0e74d1972b07ec4b7bef326e9b739f889fb130` |
 | `huang_1111_resource_f404e65` | 6,523,371 B | `a399d7fcbb772632c74d31a0724a7f487dbd48a36c277c1acd8afb9198a21a2d` |
 | `huang_1111_plan_08a0537` | 6,938,714 B | `7ac5006b8a9c91cd1b9bdd43b0d4a8d1a3c1d4ef0ccee4550f4db7dd412d6d8e` |
@@ -38,6 +39,7 @@ record count stated in the table below. `runs/` stays out of git only for the 64
 
 | run directory | commit | code state | search policy | update |
 |---|---|---|---|---|
+| `huang_4444_role_3c1cc7b` | [`3c1cc7b`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/3c1cc7b) | role-conditioned dispatch from measured rejoins | `evolve` + coordination | every round |
 | `huang_1111_role_3c1cc7b` | [`3c1cc7b`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/3c1cc7b) | role-conditioned dispatch from measured rejoins | `evolve` + coordination | every round |
 | `huang_1111_resource_f404e65` | [`f404e65`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/f404e659c97fccffa7f84d612374971e05abd8fa) | verified resource advice + splice replay | `evolve` + resource trials | every round |
 | `huang_1111_plan_08a0537` | [`a959781`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/a959781) (features [`3a28b2a`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/3a28b2a), [`08a0537`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/08a0537)) | plan experience from self-generated traces | `evolve` + plan trials | every round |
@@ -220,6 +222,25 @@ i.e. a shallow rewrite at the second firing. Earlier versions never rewrote that
 The rejoin measurement is the majority case rather than a rare one — 7,722 of 8,372 pairs
 keep the lead measured at the rejoin exactly to the end, which is the evidence that
 separates "this coordination saved time" from "this trajectory happened to be shorter".
+
+### `3c1cc7b` on Huang 4444 — does not transfer: 1735
+
+`huang_4444_role_3c1cc7b`. Same commit, same seed, same budget, H=96.
+
+| | value |
+|---|---:|
+| final makespan | 1735 |
+| offline observed best | 1728 |
+| records | 15 |
+| exactly executed | 768 / 768 |
+| coordination pairs | 8,864 |
+| rejoin junctions | **164** (vs 435 on 1111) |
+| wall clock | 7047 s (~147 s per round) |
+
+**108 worse than the best RSS result on this instance (`43484c9` = 1627)**, and far from
+PPO (1093-1120). The mechanism that produced the 351 best on 1111 does not carry over: the
+longer schedule yields four times fewer rejoin junctions for the same 768 proposals (164 vs
+435), so the role conditions have much less measured evidence to work with.
 
 ## A/B/C change set (`a508d48`, `2ca8b84`)
 

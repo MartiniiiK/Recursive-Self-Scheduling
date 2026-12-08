@@ -1,0 +1,239 @@
+{
+  "rounds": 48,
+  "records": [
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-0",
+      "source": "system",
+      "old_J": null,
+      "new_J": 2798.0
+    },
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-3",
+      "source": "system",
+      "old_J": 2798.0,
+      "new_J": 2706.0
+    },
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-9",
+      "source": "system",
+      "old_J": 2706.0,
+      "new_J": 2670.0
+    },
+    {
+      "round_id": 1,
+      "draw_id": "r01-system-10",
+      "source": "system",
+      "old_J": 2670.0,
+      "new_J": 2558.0
+    },
+    {
+      "round_id": 2,
+      "draw_id": "r02-system-0",
+      "source": "system",
+      "old_J": 2558.0,
+      "new_J": 2475.0
+    },
+    {
+      "round_id": 4,
+      "draw_id": "r04-system-3",
+      "source": "system",
+      "old_J": 2475.0,
+      "new_J": 2357.0
+    },
+    {
+      "round_id": 4,
+      "draw_id": "r04-system-13",
+      "source": "system",
+      "old_J": 2357.0,
+      "new_J": 2317.0
+    },
+    {
+      "round_id": 8,
+      "draw_id": "r08-system-10",
+      "source": "system",
+      "old_J": 2317.0,
+      "new_J": 2315.0
+    },
+    {
+      "round_id": 8,
+      "draw_id": "r08-system-11",
+      "source": "system",
+      "old_J": 2315.0,
+      "new_J": 2192.0
+    },
+    {
+      "round_id": 9,
+      "draw_id": "r09-system-15",
+      "source": "system",
+      "old_J": 2192.0,
+      "new_J": 2186.0
+    },
+    {
+      "round_id": 10,
+      "draw_id": "r10-system-15",
+      "source": "system",
+      "old_J": 2186.0,
+      "new_J": 2118.0
+    },
+    {
+      "round_id": 11,
+      "draw_id": "r11-system-14",
+      "source": "system",
+      "old_J": 2118.0,
+      "new_J": 2012.0
+    },
+    {
+      "round_id": 11,
+      "draw_id": "r11-system-15",
+      "source": "system",
+      "old_J": 2012.0,
+      "new_J": 2002.0
+    },
+    {
+      "round_id": 18,
+      "draw_id": "r18-system-14",
+      "source": "system",
+      "old_J": 2002.0,
+      "new_J": 1793.0
+    },
+    {
+      "round_id": 19,
+      "draw_id": "r19-system-14",
+      "source": "system",
+      "old_J": 1793.0,
+      "new_J": 1735.0
+    }
+  ],
+  "incumbents": [
+    1735.0,
+    1793.0,
+    2002.0,
+    2118.0,
+    2186.0,
+    2192.0,
+    2317.0,
+    2475.0,
+    2558.0
+  ],
+  "updates_run": 48,
+  "positives_total": 60,
+  "positives_median": 1.0,
+  "singletons": [
+    0
+  ],
+  "group_sizes": [
+    [
+      1,
+      2,
+      8
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      2,
+      10
+    ],
+    [
+      16
+    ]
+  ],
+  "whole_plan": {
+    "n": 0,
+    "best": null,
+    "median": null
+  },
+  "anchored": {
+    "n": 0,
+    "best": null,
+    "beats_parent": 0
+  },
+  "recombine": {
+    "n": 0,
+    "best": null,
+    "beats_sources": 0
+  },
+  "system": {
+    "n": 768,
+    "best": 1735.0,
+    "from_initial_state": 434,
+    "prefix_reuse_max": 100,
+    "openings": 24,
+    "openings_best": 1735.0,
+    "openings_worst": 2329.0,
+    "comparisons": 66,
+    "comparison_wins": 66,
+    "comparison_losses": 0,
+    "record_cuts": [
+      [
+        2798.0,
+        0
+      ],
+      [
+        2706.0,
+        0
+      ],
+      [
+        2670.0,
+        0
+      ],
+      [
+        2558.0,
+        0
+      ],
+      [
+        2475.0,
+        0
+      ],
+      [
+        2357.0,
+        0
+      ],
+      [
+        2317.0,
+        6
+      ],
+      [
+        2315.0,
+        5
+      ],
+      [
+        2192.0,
+        5
+      ],
+      [
+        2186.0,
+        100
+      ],
+      [
+        2118.0,
+        47
+      ],
+      [
+        2012.0,
+        82
+      ],
+      [
+        2002.0,
+        82
+      ],
+      [
+        1793.0,
+        58
+      ],
+      [
+        1735.0,
+        96
+      ]
+    ],
+    "record_cuts_early": 9,
+    "opening_families": 24,
+    "replay_groups": 167,
+    "distinct_branch_groups": 167,
+    "decision_credit_proposals": 67
+  }
+}
