@@ -13,6 +13,7 @@ import numpy as np
 from rss.core.full_schedule import State, remaining_bound
 from rss.evolve.agent_archive import choose_agendas
 from rss.evolve.decision_feedback import wave_lessons
+from rss.evolve.fresh_handoff import audit_handoffs
 from rss.evolve.fresh_opportunity import FreshHistory, opportunity_text
 from rss.evolve.fresh_resources import resource_text
 from rss.evolve.fresh_quality import fresh_references
@@ -99,6 +100,7 @@ class _Episode:
     copied: list = field(default_factory=list)
     edit_starts: list = field(default_factory=list)
     history: FreshHistory | None = None
+    prompt_handoff: dict | None = None
     prompt_opportunity: dict | None = None
     resource_cards: list = field(default_factory=list)
 
@@ -242,17 +244,16 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     direct = episode.history.contrast(key, state.clock, offered) if episode.history else None
     roles = (list(runner._system.resource_memory.matches(runner._system, key, M, R, offered))
              if episode.history else [])
-    if episode.history:
-        if comparison and episode.contrast:
-            direct, roles = None, []
-        elif direct:
-            roles = []
-        elif roles:
-            roles = [max(roles, key=lambda item: item["states"])]
+    handoff = episode.history.handoffs.match(episode.cases, key, budget) if episode.history else None
+    if direct or handoff or (comparison and episode.contrast):
+        roles = []
+    elif roles:
+        roles = [max(roles, key=lambda item: item["states"])]
     episode.prompt_opportunity = direct
+    episode.prompt_handoff = handoff
     episode.resource_cards = roles
     exact = opportunity_text(direct, choice_label)
-    evidence = "\n".join(filter(None, (exact, resource_text(roles))))
+    evidence = "\n".join(filter(None, (exact, handoff["text"] if handoff else "", resource_text(roles))))
     while True:
         content = "\n\n".join(filter(None, [*optional, status, required, choices, evidence, instruction]))
         messages = [{"role": "system", "content": "You construct schedules on a timed Petri net."},
@@ -273,17 +274,19 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                                    f"# Immediate effects of offered choices\nLegal: {menu}. Offered: {now}.\n\n"
                                    + instruction)
         compact_base = messages[-1]["content"].removesuffix(instruction)
-        while exact or roles:
-            evidence = "\n".join(filter(None, (exact, resource_text(roles))))
-            messages[-1]["content"] = compact_base + evidence + "\n" + instruction
+        # Keep a card only if its actual text fits beside the live state and menu.
+        # If the pair is too long, either individual comparison can still fit.
+        compact = compact_base
+        for field, item in (("prompt_opportunity", exact), ("prompt_handoff", handoff["text"] if handoff else ""),
+                            ("resource_cards", resource_text(roles))):
+            if not item:
+                continue
+            messages[-1]["content"] = compact + item + "\n" + instruction
             if len(runner.policy.encode_schedule_prompt(messages)) <= prompt_budget:
-                break
-            if roles:
-                roles.pop()
+                compact += item + "\n"
             else:
-                exact = ""
-                episode.prompt_opportunity = None
-            messages[-1]["content"] = compact_base + instruction
+                setattr(episode, field, [] if field == "resource_cards" else None)
+        messages[-1]["content"] = compact + instruction
         if comparison and not (planning and episode.example):
             compact = messages[-1]["content"]
             messages[-1]["content"] = compact.removesuffix(instruction) + comparison + "\n" + instruction
@@ -328,12 +331,12 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
         old_marking = M
         old_residual = R
         offered = [int(t) for t in np.flatnonzero(enabled) if grammar.permits(actions[:i], t)]
-        if episode.history and len(offered)>1:
+        if episode.history:
             key = dispatch_state_key(M.ravel(), R.ravel())
             fact = episode.history.contrast(key, clock, offered)
             if fact:
                 shown = i == 0 and episode.prompt_opportunity is not None
-                opportunities.append(dict(fact, offset=i, shown=shown))
+                opportunities.append(dict(fact, offset=i, shown=shown, action=int(action)))
         delta, done, success, M, R = roller.step_at(M, R, action)
         runner.cost["sim_firings"] += 1
         if not math.isfinite(delta) or delta < 0:
@@ -382,6 +385,7 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
                "first_actions": (list(grammar.first_actions)
                                  if grammar.first_actions is not None else None)}
     if episode.history:
+        segment["replay_handoff"] = episode.prompt_handoff
         segment["opportunity_card"] = episode.prompt_opportunity
         segment["resource_cards"] = episode.resource_cards
         segment["opportunities"] = [fact for fact in opportunities if fact["offset"] < consumed]
@@ -435,6 +439,8 @@ def _keep_draft(runner, ep):
 
 
 def _finish(runner, episode, r, behaviour_version):
+    if episode.history:
+        audit_handoffs(episode)
     target = episode.target
     branch_length = 0
     if episode.branch is not None and episode.segments:
@@ -520,7 +526,7 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
     if not slots:
         return []
     references = fresh_references(runner.store.con, r)
-    history = FreshHistory(runner.store.con, r)
+    history = FreshHistory(runner, r)
     runner._system.resource_memory.refresh(runner.store.con, r)
     # Split between complete pairs so a shared start is sampled only once.
     split = 2 * ((len(slots) + 3) // 4)
@@ -709,4 +715,7 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
                                              marking=list(initial.marking), residual=list(initial.residual),
                                              clock=initial.clock, first_actions=grammar.first_actions,
                                              branch_blocks=list(exclusions))
+                    if ep.history and start == len(ep.actions):
+                        ep.failed_segment.update(replay_handoff=ep.prompt_handoff,
+                                                 opportunity_card=ep.prompt_opportunity, action=None)
     return [_finish(runner, ep, r, behaviour_version) for ep in episodes]
