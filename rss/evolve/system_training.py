@@ -115,6 +115,7 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
     branch = None
     if not _finite(temp) or temp <= 0:
         return []
+    parent = None
     if start or anchor.get("parent_draw"):
         parent = _own_history(runner, anchor.get("parent_draw"), round_id)
         try:
@@ -182,7 +183,27 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
     group = (round_id, policy_version, float(temp), context)
     samples = []
     masks = {} if mask_cache is None else mask_cache
+    revision = system.get("revision")
+    copies = iter((revision or {}).get("copied", ()))
+    copy = next(copies, None)
+    if revision and (not parent or revision["draft"] != anchor.get("parent_draw")):
+        return []
+    def consume_copy(cursor):
+        nonlocal copy
+        while copy is not None and copy["start"] == cursor:
+            stop, k = copy["stop"], copy["source_cut"]
+            n = stop-cursor
+            if (n <= 0 or k < 0 or stop > len(actual) or k+n > len(parent_actions)
+                    or actual[cursor:stop] != parent_actions[k:k+n]
+                    or _timed_state(runner, witness, cursor)[:2] != _timed_state(runner, parent[2], k)[:2]
+                    or _timed_state(runner, witness, stop)[:2] != _timed_state(runner, parent[2], k+n)[:2]):
+                return -1
+            cursor = stop
+            copy = next(copies, None)
+        return cursor
+
     for i, segment in enumerate(system.get("segments") or []):
+        start = consume_copy(start)
         stop = segment.get("stop")
         logq = segment.get("logq")
         if segment.get("start") != start or not isinstance(stop, int) or not start < stop <= len(actual):
@@ -254,7 +275,7 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
                 "update_key": group,
             })
         start = stop
-    return samples if start == len(actual) else []
+    return samples if consume_copy(start) == len(actual) and copy is None else []
 
 
 def _completion_sample(runner, draw, parts, contrast):
@@ -340,6 +361,41 @@ def apply_feasibility_credit(runner, draws, samples, policy_version, lo, hi):
     return {"feasibility_credit": details}
 
 
+def _revision_credit(con, draw, parts):
+    # Only stochastic, newly sampled actions can explain a changed interval.
+    intervals = list(con.execute(
+        """select * from (
+               select cut,stop,rival,elapsed,previous,credit from system_revision_interval
+               where draw_id=? and credit>0
+               union all
+               select i.rival_cut,i.rival_stop,i.draw_id,i.previous,i.elapsed,
+                      (i.elapsed-i.previous)/max(1.,i.previous)
+               from system_revision_interval i join draw d on d.draw_id=i.rival
+               where i.rival=? and d.round_id=i.round_id
+           ) order by stop-cut,abs(credit),cut,rival""", (draw,draw)))
+    if not intervals:
+        return []
+    tokens = {}
+    for part in parts:
+        for k, active in enumerate(part["token_mask"] or [1]*len(part["plan"])):
+            if active and part.get("step_logps") and len(part["allowed"](part["plan"][:k])) > 1:
+                tokens[part["start"]+k] = (part, k)
+    spans, occupied = [], set()
+    for start,stop,rival,elapsed,previous,adv in intervals:
+        if occupied.intersection(range(start,stop)):
+            continue
+        active = [tokens[k] for k in range(start,stop) if k in tokens]
+        if active:
+            occupied.update(range(start,stop))
+            spans.append((dict(draw=draw, rival=rival, start=start, stop=stop, elapsed=elapsed,
+                               previous=previous, advantage=adv, sampled_choices=len(active)),active))
+    for detail, active in spans:
+        for part,k in active:
+            values = part.setdefault("revision_weights", [0.]*len(part["plan"]))
+            values[k] = detail["advantage"] / (len(active)*len(spans))
+    return [detail for detail,_ in spans]
+
+
 def add_system_decision_credit(samples, con):
     """Bound a verified interval's token bonus by the selection-time historical return."""
 
@@ -347,7 +403,9 @@ def add_system_decision_credit(samples, con):
     for part in samples:
         by_draw[part["unit"]].append(part)
     details = []
+    revisions = []
     for draw, parts in by_draw.items():
+        revisions.extend(_revision_credit(con, draw, parts))
         candidates = con.execute(
             "select * from (select facts,credit,cut,rival from system_retained_interval where draw_id=? and credit>0 "
             "union all select facts,credit,cut,rival from system_coordination where draw_id=? and credit>0 "
@@ -387,7 +445,7 @@ def add_system_decision_credit(samples, con):
                                   part["start"]+k for part,mask in masks for k,on in enumerate(mask) if on])
             details.append(detail)
             break
-    return {"decision_credit": {"credited_proposals":len(details),
+    return {"revision_credit": revisions, "decision_credit": {"credited_proposals":len(details),
                                 "credited_tokens":sum(d["credited_tokens"] for d in details),
                                 "comparisons":details}}
 
@@ -413,7 +471,7 @@ def start_choice_samples(runner, draws, version):
             if not 0 <= idx < len(options) or vocab[idx] != choice["label"] or not math.isfinite(choice["logq"]):
                 raise ValueError("invalid stored start menu")
             prefix = tuple(first["anchor"]["prefix"])
-            expected = f"{system['parent_draw']}@{len(prefix)}" if prefix else "root"
+            expected = f"{system['parent_draw']}@{len(prefix)}" if system.get("parent_draw") else "root"
             if options[idx] != expected or any(tuple(d["anchor"]["prefix"]) != prefix for d in siblings):
                 raise ValueError("executed prefix disagrees with the recorded start")
             if any(not ((d["rss_proposed"] and d["exact"] and d["replay_ok"] and d["J"] is not None)

@@ -43,6 +43,7 @@ def trajectory(path: Path, *, dispatch: bool, evolve: bool = False):
             experience += list(db.execute("select * from system_feas_pair order by failure"))
             experience += list(db.execute("select * from system_free_choice order by draw,cut"))
             experience += list(db.execute("select * from system_retained_interval order by draw_id,cut"))
+            experience += list(db.execute("select * from system_revision_interval order by draw_id,cut,rival,rival_cut"))
             experience += list(db.execute("select * from system_replay_loss order by draw_id,cut"))
             experience += list(db.execute("select json_extract(metrics_json,'$.system.fresh_quality') "
                                           "from round order by round_id"))

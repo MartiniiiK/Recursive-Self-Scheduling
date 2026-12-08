@@ -7,6 +7,12 @@ from rss.evolve.coordination import EPS, Path, intervals
 
 
 def initialize(con):
+    con.execute("""create table if not exists system_revision_interval (
+        round_id integer, draw_id text, cut integer, stop integer, rival text,
+        rival_cut integer, rival_stop integer, origin text, endpoint text,
+        elapsed real, previous real, credit real, primary key(draw_id,cut,rival,rival_cut))""")
+    con.execute("create index if not exists revision_reference on system_revision_interval(rival,round_id)")
+    con.execute("create index if not exists revision_endpoints on system_revision_interval(origin,endpoint,round_id)")
     con.execute("""create table if not exists system_replay_loss (
         draw_id text, cut integer, loss real, facts text not null, primary key(draw_id,cut))""")
     con.execute(
@@ -43,6 +49,47 @@ def _waits(path, start, stop):
     for k in range(start, stop):
         waits[path.actions[k]] += path.clock[k + 1] - path.clock[k]
     return waits
+
+
+def observe_revision(experience, rr, row, paths):
+    """Compare durations between matching endpoints, independently of terminal rank."""
+    a = paths[row["draw_id"]]
+    info = row["anchor"]["system"]
+    con = experience.con
+    refs = list(dict.fromkeys(filter(None, [info.get("parent_draw"), *info.get("archive_cases", ())])))
+    refs = [ref for ref in refs if con.execute(
+        "select 1 from system_outcome where draw_id=? and exact=1 and round_id<?", (ref,rr)).fetchone()]
+    if not refs:
+        prior = con.execute("select draw_id from system_outcome where round_id<? and exact=1 "
+                            "order by J,round_id,draw_id limit 1", (rr,)).fetchone()
+        if prior:
+            refs.append(prior[0])
+    for ref in refs:
+        if ref not in paths:
+            raw, _ = experience._segment_witness(ref)
+            if not raw or raw.get("J") is None:
+                continue
+            paths[ref] = Path(experience, ref, SimpleNamespace(**raw), 0)
+        b = paths[ref]
+        for i,j,x,y in intervals(a,b,0,0):
+            if i < a.start or a.keys[i] != b.keys[j] or a.keys[x] != b.keys[y]:
+                continue
+            elapsed, previous = a.clock[x]-a.clock[i], b.clock[y]-b.clock[j]
+            if previous < elapsed - EPS:
+                # A newly observed comparison can reveal an older donor. Its actions
+                # enter memory without being relabelled as samples of the live policy.
+                con.execute("insert or ignore into system_revision_interval values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (rr,ref,j,y,a.draw,i,x,b.keys[j],b.keys[y],previous,elapsed,0.))
+            if elapsed >= previous - EPS:
+                continue
+            # Local evidence stays retrievable even when a later decision lost the lead.
+            prior_time, = con.execute("select min(elapsed) from system_revision_interval "
+                                      "where origin=? and endpoint=? and round_id<?",
+                                      (a.keys[i],a.keys[x],rr)).fetchone()
+            baseline = previous if prior_time is None else min(previous, prior_time)
+            adv = max(0., baseline-elapsed) / max(1., baseline)
+            con.execute("insert or replace into system_revision_interval values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (rr,a.draw,i,x,ref,j,y,a.keys[i],a.keys[x],elapsed,previous,adv))
 
 
 def observe_replay_loss(experience, rr, row, paths):

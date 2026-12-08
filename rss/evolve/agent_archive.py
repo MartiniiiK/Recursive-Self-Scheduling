@@ -158,6 +158,9 @@ class Agenda:
     card: dict | None
     contrast: str
     lineage: str
+    draft: Case | None = None
+    edit_cuts: tuple = ()
+    contrast_state: str = ""
 
 
 def _measured_pairs(con, rr):
@@ -171,6 +174,12 @@ def _measured_pairs(con, rr):
         for draw, cut, other, other_cut, gain in rows:
             label = f"{draw}[{cut}] vs {other}[{other_cut}], {kind} {gain:+g}"
             pairs[kind].append((label, (draw, other, label)))
+    for draw, cut, stop, rival, j, y, elapsed, previous in con.execute("""
+        select draw_id,cut,stop,rival,rival_cut,rival_stop,elapsed,previous
+        from system_revision_interval where round_id<? order by round_id desc,draw_id,cut""", (rr,)):
+        label = (f"{draw}[{cut}:{stop}] took {elapsed:g}; {rival}[{j}:{y}] took {previous:g} "
+                 "between identical timed endpoints (local duration only)")
+        pairs["locally faster edits"].append((label, (draw, rival, label, (f"{draw}@{cut}", f"{rival}@{j}"))))
     for bad, cut, good, k, action, other in con.execute("""
         select p.failure,p.cut,p.witness,p.witness_cut,p.rejected,p.completed_action
         from system_feas_pair p join draw a on a.draw_id=p.failure join draw b on b.draw_id=p.witness
@@ -210,6 +219,8 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
     cached = {}
     selected = [[] for _ in groups]
     contrasts = [""] * len(groups)
+    measured_cuts = {}
+    contrast_states = {}
     measured = _measured_pairs(runner.store.con, rr)
 
     def load_case(draw):
@@ -256,8 +267,13 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
                           for rnd in rounds]
             for i, pair in enumerate(_browse(runner, pair_menus, questions, audits)):
                 if pair:
-                    left, right, contrasts[i] = pair
+                    left, right, contrasts[i] = pair[:3]
+                    if len(pair) > 3:
+                        measured_cuts[i] = pair[3]
                     selected[i] = [load_case(left), load_case(right)]
+                    if i in measured_cuts:
+                        cut = int(measured_cuts[i][0].rsplit("@", 1)[1])
+                        contrast_states[groups[i][0]] = dispatch_state_key(*selected[i][0].steps[cut][:2])
         menus = []
         for rnd, cases in zip(rounds, selected):
             options = [("Skip this case", None)]
@@ -281,7 +297,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
             wins = sum(j is not None and ref is not None and j < ref for _, j, ref in lineage)
             for cut, (mark, residual, clock, wait) in case.steps.items():
                 legal = np.flatnonzero(runner.net.enabled(np.asarray(mark)))
-                if not cut or len(legal) < 2:
+                if (not cut and case.cost is None) or len(legal) < 2:
                     continue
                 ident = f"{case.draw}@{cut}"
                 if ident not in details:
@@ -325,14 +341,52 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
         fork, saved = forks.get(i, (None, None))
         if fork == "root":
             opts[0] = (f"Start at the initial divergence (observed retained lead {saved:g})", "root")
-        for ident in dict.fromkeys([fork, nominees[i]]):
-            if ident and ident != "root":
-                role = f"Measured divergence (observed retained lead {saved:g})" if ident == fork else "Nominated cut"
+        for ident in dict.fromkeys([fork, nominees[i], *measured_cuts.get(i, ())]):
+            if ident in locations:
+                role = "Compared edit" if ident in measured_cuts.get(i, ()) else "Nominated cut"
+                if ident == fork:
+                    role = f"Measured divergence (observed retained lead {saved:g})"
                 opts.append((role + ": " + details[ident], ident))
         final_menus.append(opts)
         questions.append(summary + f" Slots {groups[i]}. Choose the actual start. " + " ".join(c.describe() for c in cases)
                          + " " + contrasts[i])
     starts = _browse(runner, final_menus, questions, audits, final=True, version=version)
+    # A completed case can serve as an editable draft. The model chooses where
+    # to depart again; the executor only follows an explicitly authorized span.
+    revisions, revision_questions = [], []
+    for i, start in enumerate(starts):
+        case, cut, _ = locations.get(start, (None, 0, None))
+        opts = []
+        if case and case.cost is not None:
+            opts = [("Generate the entire remaining suffix freely", None),
+                    ("Revise here, then keep the rest of this draft on exact rejoin", (cut,))]
+            for later in case.steps:
+                ident = f"{case.draw}@{later}"
+                if later > cut and ident in details:
+                    mark, _, clock, wait = case.steps[later]
+                    legal = ",".join(f"T{t}" for t in np.flatnonzero(runner.net.enabled(np.asarray(mark))))
+                    opts.append((f"Also edit cut {later}: clock {clock:g}, draft T{case.actions[later]} "
+                                 f"wait {wait:g}, legal {legal}",
+                                 (cut, later)))
+        revisions.append(opts)
+        revision_questions.append(f"Choose edits to draft {start}. Replacements may use any legal firing. "
+                                  f"{contrasts[i]} {feedback}")
+    edits = _browse(runner, revisions, revision_questions, audits)
+    # Each additional choice advances the draft cursor; stopping is always available.
+    pending = [i for i,cuts in enumerate(edits) if cuts and len(cuts)>1]
+    while pending:
+        menus = [[] for _ in groups]
+        questions = list(revision_questions)
+        for i in pending:
+            last = edits[i][-1]
+            menus[i] = [("Finish selecting edits and execute", None)]
+            menus[i].extend((label, cuts[-1]) for label,cuts in revisions[i]
+                            if cuts and cuts[-1] > last)
+            questions[i] += f" Selected cuts {edits[i]}. Add a later edit or execute."
+        later = _browse(runner, menus, questions, audits)
+        pending = [i for i in pending if later[i] is not None]
+        for i in pending:
+            edits[i] += (later[i],)
     # A resource hypothesis is optional, and must concern the two named histories.
     cards = defaultdict(list)
     for source, key, raw in runner.store.con.execute(
@@ -346,7 +400,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
         [("Use the selected observations directly", None), *cards.get(frozenset(c.draw for c in cases), ())]
         for cases in selected], ["Choose which measured resource contrast to formulate a policy from."]*len(groups), audits)
     targets, agendas = {}, {}
-    for group, cases, start, audit, card, contrast in zip(groups, selected, starts, audits, requested, contrasts):
+    for group, cases, start, audit, card, contrast, cuts in zip(groups, selected, starts, audits, requested, contrasts, edits):
         target = None
         if start != "root":
             case, cut, lb = locations[start]
@@ -354,7 +408,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
             key = dispatch_state_key(mark, residual)
             # The historical best is a frozen scoring reference, independent of what the agent reads.
             best = min(runner._system._witnesses([key])[key].values(), default=None)
-            remaining, ref, ref_cut = best if best else (None,None,None)
+            remaining, ref, ref_cut = best if best else ((case.cost-clock,case.draw,cut) if case.cost is not None else (None,None,None))
             target = SystemTarget(tuple(case.actions[:cut]), case.draw,
                                   clock+remaining if remaining is not None else None,
                                   case.actions[cut], clock, lb, "", key,
@@ -362,7 +416,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
                                   ref, ref_cut, replay_kind="agent_selected")
         for slot in group:
             agendas[slot] = Agenda(cases, audit, group[0], card, contrast,
-                                 origins[target.parent_draw] if target else "")
+                                 origins[target.parent_draw] if target else "", case if cuts else None, cuts or (), contrast_states.get(group[0], ""))
             if target:
                 targets[slot] = target
     return targets, agendas

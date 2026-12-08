@@ -84,11 +84,18 @@ class _Episode:
     rule_evidence: dict = field(default_factory=dict)
     prompt_rule: dict | None = None
     contrast: str = ""
+    contrast_state: str = ""
     cases: tuple = ()
     archive_choices: tuple = ()
     start_group: int = 0
     lineage: str = ""
     wave: int = 1
+    draft: object = None
+    edit_cuts: tuple = ()
+    draft_cursor: int = 0
+    rejoin: int | None = None
+    copied: list = field(default_factory=list)
+    edit_starts: list = field(default_factory=list)
 
 
 def _resource_topology(net):
@@ -169,9 +176,14 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                 f"Goal: minimize the completion time of all jobs. {intent}\n"
                 f"Offered first choices before sibling exclusions (current wait): {now}\n"
                 f"Decide which resources and alternatives matter here.")
+    if episode.draft:
+        required += (f"\nEditing {episode.draft.draw} (makespan {episode.draft.cost:g}), "
+                     f"chosen draft cuts {episode.edit_cuts}. Current edit starts at draft cut "
+                     f"{episode.draft_cursor}. Propose any legal order. On reaching a later identical "
+                     "timed state the executor keeps the draft up to the next chosen edit or finish.")
     key = dispatch_state_key(state.marking, state.residual)
     comparison = "\n".join(filter(None, [case.at(key) for case in episode.cases]))
-    if planning and episode.contrast:
+    if episode.contrast and (planning or key == episode.contrast_state):
         comparison = episode.contrast + '\n' + comparison
     if planning and episode.cases:
         comparison = "Cases you selected: " + ". ".join(case.describe() for case in episode.cases) + "\n" + comparison
@@ -298,6 +310,14 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
             unlocked = np.logical_and(runner.net.enabled(M), np.logical_not(runner.net.enabled(old_marking)))
             if released and np.any(unlocked):
                 event = f"T{action} released capacity and enabled new operations"
+        if episode.draft and not done:
+            key = dispatch_state_key(M.ravel(), R.ravel())
+            for cut in episode.draft.cuts_by_state.get(key, ()):
+                if cut > episode.draft_cursor:
+                    episode.rejoin = cut
+                    break
+            if episode.rejoin is not None:
+                break
         if event:
             break
     if not consumed:
@@ -323,9 +343,42 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
         window = tuple(actions)
         episode.branch_distinct = window not in episode.branch.plans
         episode.branch.plans.append(window)
+    if episode.draft and (not episode.edit_starts or episode.edit_starts[-1]["source_cut"] != episode.draft_cursor):
+        episode.edit_starts.append(dict(source_cut=episode.draft_cursor, start=start))
     episode.segments.append(segment)
     episode.state = State(tuple(int(x) for x in M.ravel()),
                           tuple(float(x) for x in R.ravel()), clock)
+
+
+def _keep_draft(runner, ep):
+    """Execute exactly the authorized source span, using the live clock throughout."""
+    cut = ep.rejoin
+    ep.rejoin = None
+    end = next((k for k in ep.edit_cuts if k >= cut), len(ep.draft.actions))
+    ep.draft_cursor = end
+    start = len(ep.actions)
+    roller = runner._roll()
+    for k in range(cut, end):
+        m = np.asarray(ep.state.marking, dtype=np.int64)
+        r = np.asarray(ep.state.residual).reshape(roller.R0.shape)
+        expected_m, expected_r, _, expected_delta = ep.draft.steps[k]
+        action = ep.draft.actions[k]
+        if (not np.array_equal(m, expected_m) or not np.array_equal(r.ravel(), expected_r)
+                or not runner.net.enabled(m)[action]):
+            raise ValueError("verified draft and live timed state disagree")
+        delta, done, success, after, timers = roller.step_at(m, r, action)
+        runner.cost["sim_firings"] += 1
+        if not math.isclose(delta, expected_delta, abs_tol=1e-6, rel_tol=0.) or (
+                done != (k+1 == len(ep.draft.actions)) or (done and not success)):
+            raise ValueError("verified draft transition changed")
+        ep.fired_steps.append(dict(marking=m.tolist(), residual=r.ravel().tolist(), clock=ep.state.clock,
+                                   action=action, delta=float(delta), legal=np.flatnonzero(runner.net.enabled(m)).tolist()))
+        ep.executed_suffix.append((action, float(delta)))
+        ep.actions.append(action)
+        ep.state = State(tuple(map(int, after.ravel())), tuple(map(float, timers.ravel())), ep.state.clock+delta)
+        ep.completed = bool(done)
+    if end > cut:
+        ep.copied.append(dict(start=start, stop=len(ep.actions), source_cut=cut))
 
 
 def _finish(runner, episode, r, behaviour_version):
@@ -360,6 +413,9 @@ def _finish(runner, episode, r, behaviour_version):
                                if len(episode.actions) > len(episode.prefix) else None),
               "baseline": getattr(target, "reference_j", None),
               "temperature": float(runner.cfg.temperature)}
+    if episode.draft:
+        system["revision"] = dict(draft=episode.draft.draw, cuts=list(episode.edit_cuts),
+                                  copied=episode.copied, sampled_edits=episode.edit_starts, draft_J=episode.draft.cost)
     system["start_group"] = episode.start_group
     system["lineage"] = episode.lineage or f"r{r:02d}-{SYSTEM_LANE}-{episode.slot}"
     system["archive_contrast"] = episode.contrast
@@ -478,8 +534,10 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
         agenda = agendas[slot]
         episodes.append(_Episode(int(slot), prefix, state, anchor, target, branch,
                                  "replay" if target else "open", actions=list(prefix), wave=wave,
-                                 cases=agenda.cases, archive_choices=agenda.audit,
-                                 start_group=agenda.group, lineage=agenda.lineage, example=agenda.card, contrast=agenda.contrast))
+                                 cases=agenda.cases, archive_choices=agenda.audit, draft=agenda.draft,
+                                 edit_cuts=agenda.edit_cuts, draft_cursor=len(prefix),
+                                 start_group=agenda.group, lineage=agenda.lineage, example=agenda.card, contrast=agenda.contrast,
+                                 contrast_state=agenda.contrast_state))
     leaders = [ep for ep in episodes if ep.branch is None or ep.slot == ep.branch.prompt_slot]
     evidence = _evidence(runner.store.con, r)
     prompts = [_messages(runner, ep, r, 0, None, topology, status_topology,
@@ -522,6 +580,10 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
             break
         specs, grammars, branches_started = {}, {}, set()
         for ep in active:
+            if ep.rejoin is not None:
+                _keep_draft(runner, ep)
+                if ep.completed:
+                    continue
             branch = ep.branch if not ep.segments else None
             if branch is not None:
                 if branch.group_id in branches_started:

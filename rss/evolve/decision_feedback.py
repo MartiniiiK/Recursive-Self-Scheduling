@@ -150,6 +150,7 @@ def wave_lessons(rows, experience, *, record_examples_round=None):
     retained_intervals.observe(experience, rr, current, paths, best)
     for row in rows:
         if row["draw_id"] in fresh:
+            retained_intervals.observe_revision(experience, rr, row, paths)
             retained_intervals.observe_replay_loss(experience, rr, row, paths)
     experience.con.executemany(
         "insert or replace into system_coordination_junction values (?,?,?,?,?,?,?)", junctions.values()

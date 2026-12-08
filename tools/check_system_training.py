@@ -209,6 +209,41 @@ def main():
         invalid_reference["parent_J"] = 91.0
         assert system_samples(runner, invalid_reference, policy.version) == []
 
+        # The two edits surround a kept span. The slow full schedule has one
+        # faster interval; only the sampled choice inside it gets local credit.
+        revised = fixture(runner, "revision", [0,0,1,3,2], 103.,
+                          parent_id="self-parent", reference=90.)
+        info = revised["anchor"]["system"]
+        info["revision"] = dict(draft="self-parent", copied=[dict(start=2,stop=4,source_cut=2)])
+        first = info["segments"][0]
+        first.update(stop=2,label_ids=first["label_ids"][:1])
+        for seg in info["segments"]:
+            ids = runner.store.prompt_ids(seg["prompt_sha"])
+            score = float(policy.score_schedule_tokens([ids],[seg["label_ids"]],requires_grad=False)[0])
+            seg.update(logq=score,step_logps=[score])
+        editable = system_samples(runner,revised,policy.version)
+        assert [p["start"] for p in editable] == [1,4]
+        db.execute("insert into system_revision_interval values "
+                   "(2,'revision',1,2,'self-parent',1,2,'origin','end',4,5,0.2)")
+        local = add_system_decision_credit(editable,db)["revision_credit"]
+        assert len(local)==1 and local[0]["sampled_choices"]==1
+        sample_block = build_plan_block([dict(p,fresh_reference=90.) for p in editable],
+                                        100.,group_key=lambda s:s["update_key"])
+        assert all(r.advantage<0 for r in sample_block.rows)
+        gains = system_pg_weights(sample_block.rows)
+        assert gains[0][0]>0 and gains[1][0]<0
+        for mode in ("pg","ppo"):
+            result = plan_block_step(deepcopy(policy),sample_block,{},4,kl_coef=0,update_mode=mode)
+            assert result["updated"], result
+        db.execute("insert into draw(round_id,slot,draw_id) values(2,1,'revision')")
+        db.execute("insert into system_revision_interval values "
+                   "(2,'older-local-winner',7,8,'revision',4,5,'s','t',3,5,0)")
+        historical = add_system_decision_credit(editable,db)["revision_credit"]
+        assert any(c["rival"]=="older-local-winner" and c["advantage"]<0 for c in historical)
+        assert editable[-1]["revision_weights"][0]<0
+        info["revision"]["copied"][0]["source_cut"] = 1
+        assert not system_samples(runner,revised,policy.version)
+
         tampered = deepcopy(a)
         tampered["anchor"]["system"]["segments"][1]["start"] = 3
         assert system_samples(runner, tampered, policy.version) == []

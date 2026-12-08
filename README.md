@@ -317,3 +317,23 @@ Instances are read from the simulator's `PNfiles` directory, whose path is set i
 `rss/core/sim.py`. The published set is built by `tools/make_lotsize_variants.py`
 and by the vendored nets already in that directory; `tools/count_markings.py` and
 `tools/reachable.py` report how large each one is before you run it.
+
+### Revising a self-generated schedule
+
+In `--search-policy evolve` the agent may start fresh, generate a suffix, or
+choose a completed archive case as a draft. It selects the first edit and
+can nominate additional edits farther along that draft. At each edit it samples from
+the full legal action menu. If execution rejoins a later draft marking with
+identical residual clocks, the authorized intervening portion (or final tail)
+is executed on the live clock. A missed rejoin leaves the policy in control.
+Each revision uses one existing slot. Warm-up and the round budget are unchanged.
+
+`draw.anchor_json.system.revision` records the draft, requested cuts and spans
+actually copied. Sampled actions remain in `system.segments`. The
+`system_revision_interval` table records elapsed times between matching pairs
+of timed states, even when the faster segment belongs to a slower schedule.
+These comparisons are available in the following round's archive menu.
+`block.stats_json.revision_credit` lists the on-policy intervals used for
+training. A faster historical interval can penalize a slower live edit without
+training on stale action probabilities. Check `updated` for acceptance. Copied
+actions have no policy loss.

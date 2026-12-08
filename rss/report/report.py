@@ -1201,6 +1201,20 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         updates = [row.get("update") or {} for row in rounds]
         credit = [u.get("decision_credit") or {} for u in updates if u.get("updated")]
         L.extend(_start_decision_report(draws, rounds, records))
+        revisions = [(d, d["anchor"]["system"]["revision"]) for d in draws
+                     if ((d.get("anchor") or {}).get("system") or {}).get("revision")]
+        if revisions:
+            wins = sum(bool(d.get("exact") and d.get("replay_ok") and d["J"] < rev["draft_J"])
+                       for d,rev in revisions)
+            credited = [c for u in updates if u.get("updated") for c in u.get("revision_credit", ())]
+            L.append(f"- Agent 选择整轨修订 {len(revisions)} 条，指定多处修订 "
+                     f"{sum(len(rev['cuts']) > 1 for _,rev in revisions)} 条，"
+                     f"至少两处实际采样 {sum(len(rev['sampled_edits']) > 1 for _,rev in revisions)} 条，"
+                     f"精确完工且快于各自底稿 {wins} 条。")
+            L.append(f"- 已接受更新中的同态区间对照共 {len(credited)} 段，"
+                     f"其中本轮提案局部更快 {sum(c['advantage'] > 0 for c in credited)} 段，"
+                     f"历史案例局部更快 {sum(c['advantage'] < 0 for c in credited)} 段。")
+
         L.append("- 搜索模式：`evolve`，从基础策略启动，以 Petri 网状态反馈生成自有排程。")
         L.append(f"- 初态提案 {sum(row.get('root_slots', 0) for row in history)} 条，"
                  f"早段重构 {sum(row.get('repair_slots', 0) for row in history)} 条，"

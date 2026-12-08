@@ -4652,7 +4652,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
         if self.cfg.update_mode == "pg":
             active = {s["update_key"] for s in system_rows
                       if s["parent_J"] is None or s["J"] < s["parent_J"]
-                      or s.get("decision_advantage") or s.get("record_advantage") or s.get("feasibility_credit")}
+                      or s.get("revision_weights") or s.get("decision_advantage") or s.get("record_advantage") or s.get("feasibility_credit")}
             trainable_system = [s for s in system_rows if s["update_key"] in active]
         samples.extend(trainable_system)
         samples.extend(self._recombine_samples(gen))
