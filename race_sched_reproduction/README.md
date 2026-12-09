@@ -9,10 +9,13 @@
 ```bash
 python -m pip install -r requirements.txt
 python upstream.py
-python run_pn.py race --instance ChenFig5_22 --model-dir /home/kyle/models/Qwen3-4B-Instruct-2507 --output runs/chen22-race
-python run_pn.py all --instance ChenFig5_22 --model-dir /home/kyle/models/Qwen3-4B-Instruct-2507 --checkpoint-dir runs/chen22-weights --output runs/chen22-all
+python run_pn.py race --race-sync-interval 8 --instance ChenFig5_22 --model-dir /home/kyle/models/Qwen3-4B-Instruct-2507 --output runs/chen22-race
+python run_pn.py all --race-sync-interval 8 --instance ChenFig5_22 --model-dir /home/kyle/models/Qwen3-4B-Instruct-2507 --checkpoint-dir runs/chen22-weights --output runs/chen22-all
 ```
 
+上述命令显式使用作者的强制同步模式，每 8 个决策检查一次，适合在短轨迹中实际调用 Qwen。去掉 `--race-sync-interval 8` 即使用作者发布代码的默认异步触发（间隔 500，且需满足性能条件）；24/32 步的单回合通常只有初始规则参与。两种模式须分开报告。`--interval` 只设置异步步数门限。`--no-performance-trigger` 对应作者公开的关闭性能门控选项。
+
+**旧结果勘误。** 结果提交 `262e18e` 使用的是旧适配 `5eeefc9`。两份 JSON 中的 `[27,72]` 是两份验证实例的 makespan。两次实际派工的初始规则均为程序定义的 PN-SPT。原 JSON 保留为旧协议的执行证据。新版使用作者按样本均值、改善量、效应量和统计门限做出的验收结果；`updates[].rollouts` 给出各实例的命名实测值，`upstream` 保留作者的搜索与决策记录。`generated_rule_decisions` 只计本次新规则实际有多个候选可选的决策，单一可选变迁记为 forced。新旧运行预算和验证协议均不同。
 三个语言模型方法共用一次加载的本地 Transformers 模型。程序走和 RSS 相同的基础模型目录与 chat template，无需 API 服务。无 GPU 时使用 CPU。仅检查代码时可运行 `python smoke_pn.py`，其中模型回复由确定性测试替身提供。RACE 输出中的 `model_calls`、`candidates_evaluated`、`updates` 和逐步的 `rule_version_by_decision` 可用于区分模型调用、候选实测、规则被采纳及实际参与派工。候选全部未通过时会沿用当前规则。
 
 **环境与计分。** 八个方法在同一个 `EpisodeTask` 接口选择变迁；RSS 负责执行。每个方法的 JSON 保存算例文件哈希、从 0 开始的变迁编号、每步时钟增量、终局及独立回放结果。到达目标后的 makespan 等于时钟增量之和。死锁和截断的 makespan 为 `null`。默认使用随分支发布的 RSS 模拟器和 `pn_instances/` 中的 Chen 算例；已有完整 RSS 安装可沿用 `RSS_PN_ROOT`，或用 `--sim-dir` 和 `--pn-files` 指定目录。
@@ -21,7 +24,7 @@ python run_pn.py all --instance ChenFig5_22 --model-dir /home/kyle/models/Qwen3-
 
 | PN 适配 | 实际执行的策略 |
 | --- | --- |
-| RACE-Sched | 复用官方 planner、coder、critic、规则管理和可选规则库，以 PN 数值特征生成优先级函数。第一轮在派工前完成，使 24 步的短算例也有机会使用新规则；之后每隔 `--interval` 次决策可异步提交更新。新旧规则分别在相同验证算例从头执行并回放；候选须全部完工，且修复原规则的失败或降低总 makespan 才能替换。默认验证集为 ChenFig5_11、ChenFig5_33，测试集为 ChenFig5_22。该小样本协议与论文的统计检验不同。使用 `--repository` 可保存和检索已采纳的规则；夹具和真实模型应分开存放。 |
+| RACE-Sched | 直接调用固定版本的 AsyncDualStreamAgent、异步 worker、planner、coder、critic、优先级编译器和 JMS 验收器。PN 层提供候选变迁、时钟、资源、完工吞吐量及独立回放。默认用三个不同的验证例 ChenFig5_11、33、44，目标是 ChenFig5_22。未完工时工期未定义，此次成对比较无法产生可采纳结果。规则库默认位于本次输出目录，可用 --repository 指定。 |
 | GP、DAN | GP 用原有归档表达式对变迁评分；无交期的输入使用中性常数。DAN 用公开权重评分，将每条使能分支投影为当前操作及其剩余关键路径，将所需资源集合视作机器；最终仍由 RSS 决定实际时间和状态。 |
 | IDDQN、PPO-OC、HMPSAC | 复用原适配的训练更新，将网络输入映射到 PN 状态，从 12 个变迁派工规则中选择。HMPSAC 下层使用时间增量、按未完成比例加权的时间增量和所选工序时长。默认在 ChenFig5_11 上每阶段训练一轮，仅用于跑通；可用 `--train-instances`、`--train-episodes` 增加训练，或用 `--train-episodes 0 --checkpoint-dir PATH` 加载已有 PN 权重。 |
 | LLM-Direct、ReflecSched | Direct 让模型在当前候选中选择。ReflecSched 在候选集合变化且有决策分歧时，从当前 RSS 状态分别做长程和短程仿真，对比续排结果后让模型形成建议并选择动作。只有一个可选变迁时直接执行。 |
@@ -88,5 +91,5 @@ python run.py race --fixture --repository runs/fixture-only.json
 - 临时将作者包挂载在 dsbx.Agents 下并改写历史导入名。原仓库没有列出单独的源码许可证，因此这里通过固定提交获取它，保留上游源文件。
 - 作者 JMS 路径的 env.model 为空。实例规模摘要从 JSONL 的 static_info 获取。
 - 作者沙箱的动态样本生成器 toolsj.trainset.jms_like_generation 未随独立仓库提供。--validation 接受独立的公开 JSONL 验证目录，候选与旧规则使用同一批实例。默认用同目录兄弟文件做运行演示，排除当前文件。正式留出评测请显式划分验证集和测试集。该协议与论文的重采样验证协议有差异。
-- 作者后台 worker 的默认验证入口要求 InputModel。适配使同步和异步路径都调用作者的 JMS 成对评估，并按论文所述的“间隔到达或性能下降”条件提交后台任务。运行输出记录规则与候选评价统计。
+- 作者后台 worker 的默认验证入口要求 InputModel。适配使同步和异步路径都调用作者的 JMS 成对评估，并遵循发布代码的间隔与性能触发条件提交后台任务。运行输出记录规则与候选评价统计。
 - 论文表 1 的 RPD 还依赖每个实例的参考解。本项目只输出本次运行的实测信息，测试通过表示接口、训练或回放路径可运行。

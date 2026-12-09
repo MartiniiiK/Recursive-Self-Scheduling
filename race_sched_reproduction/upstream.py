@@ -49,7 +49,7 @@ def activate():
     sys.path.insert(0, str(location("bench") / "src"))
 
 
-def load_race():
+def load_race(package="RacePaper"):
     # The standalone release targets the old package name and lives one level below Agents.
     import dsbx.Agents
     check_revision("race")
@@ -58,13 +58,14 @@ def load_race():
     for source in location("race").glob("*.py"):
         code = source.read_text(encoding="utf-8").replace("DynaSchedBench.", "dsbx.")
         (directory / source.name).write_text(code, encoding="utf-8")
-    name = "dsbx.Agents.RacePaper"
+    name = "dsbx.Agents." + package
     spec = importlib.util.spec_from_file_location(name, directory / "__init__.py",
                                                   submodule_search_locations=[str(directory)])
     module = importlib.util.module_from_spec(spec)
     module._source_directory = scratch
     sys.modules[name] = module
     spec.loader.exec_module(module)
+    return module
 
 
 if __name__ == "__main__":

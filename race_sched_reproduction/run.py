@@ -32,6 +32,7 @@ def benchmark_agent(args, path, client):
         if args.fixture:
             cfg.force_sync_codegen_interval = 4 if args.interval else 0
             cfg.max_steps_between_updates = 4
+            cfg.use_performance_trigger = False  # fixture exercises the worker on a short episode
             cfg.agentic_max_plans = cfg.n_candidates = 1
             cfg.eval_min_episodes = cfg.eval_max_episodes = cfg.eval_pool_size = 2
             cfg.use_meta_advisor = False

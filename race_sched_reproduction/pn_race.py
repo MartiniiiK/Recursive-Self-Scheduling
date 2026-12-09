@@ -1,162 +1,231 @@
-"""Two-stream RACE-Sched port with paired RSS rollouts on separate PN instances."""
-import ast
-from concurrent.futures import ThreadPoolExecutor
+"""RSS backend for the pinned upstream RACE controller and sandbox evaluator."""
 from dataclasses import asdict
-import json
+import importlib
 import math
+from pathlib import Path
+import re
+import sys
+from uuid import uuid4
 
 from pn_env import fire, finished, menu, new_task, observation, report
 from upstream import load_race
 
 
-def check_formula(code):
-    """Accept only a single numeric priority expression over public PN features."""
-    tree = ast.parse(code)
-    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
-        raise ValueError("Expected one function")
-    fn = tree.body[0]
-    if (fn.name != "optimized_priority" or fn.decorator_list or fn.returns or getattr(fn, "type_params", ())
-            or [arg.arg for arg in fn.args.args] != ["obs", "action", "env"]
-            or any(arg.annotation for arg in fn.args.args) or fn.args.defaults or fn.args.kw_defaults
-            or fn.args.vararg or fn.args.kwarg or fn.args.posonlyargs or fn.args.kwonlyargs
-            or len(fn.body) != 1 or not isinstance(fn.body[0], ast.Return)):
-        raise ValueError("Expected optimized_priority(obs, action, env) with a single return")
-    allowed = (ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.UnaryOp, ast.USub, ast.UAdd,
-               ast.Constant, ast.Load, ast.Name, ast.Subscript, ast.Call, ast.IfExp, ast.Compare,
-               ast.Lt, ast.Gt, ast.LtE, ast.GtE, ast.Eq, ast.NotEq)
-    numeric = {"float", "min", "max", "abs"}
-    for node in ast.walk(fn.body[0].value):
-        if not isinstance(node, allowed):
-            raise ValueError("Unsupported priority expression")
-        if isinstance(node, ast.Name) and node.id not in numeric | {"action", "obs"}:
-            raise ValueError("Unknown name in priority expression")
-        if isinstance(node, ast.Call) and not (isinstance(node.func, ast.Name) and node.func.id in numeric
-                                              and not node.keywords):
-            raise ValueError("Unsupported function in priority expression")
+class PNPrompts:
+    """Translate the environment contract; retain upstream role, history and output protocol."""
+    def __init__(self, client):
+        self.client = client
+
+    def generate(self, prompt, **kwargs):
+        start = prompt.find("High-level scheduling objectives:")
+        if start >= 0:
+            end = prompt.find("Provided context samples:", start)
+            if end < 0:
+                end = prompt.index("Your task:", start)
+            prompt = (prompt[:start] +
+                      "RSS timed Petri net. Each candidate is one enabled transition. "
+                      "The sole measured objective is makespan, the sum of RSS clock increments to completion. "
+                      "Validation baseline_value and candidate_value are mean makespans across the same "
+                      "instances. Only makespan is measured. Higher priority fires first. "
+                      "Use obs and action for PN data. obs contains time, marking, remaining token times and ready_ops. "
+                      "action contains transition, job_id, input_places, resources, op_t (processing time), "
+                      "cp (remaining critical path), ops (remaining operations), jobrem (remaining job work), "
+                      "delta (clock increment), slack, newly, kept, conflict, queued and fifo. "
+                      "The action sample shows actual candidates and their baseline scores.\n\n" +
+                      prompt[end:])
+            prompt = re.sub(r"Valid metric keys: [^\n]*", "Valid metric keys: makespan", prompt)
+            prompt = re.sub(r"- STATE_PROFILE is [^\n]*", "- STATE_PROFILE describes the observed PN state.", prompt)
+            prompt = re.sub(r"- 'state_profile':[^\n]*", "- 'state_profile': summary of the observed PN state.", prompt)
+            prompt = re.sub(r"- 'action_sample':[^\n]*", "- 'action_sample': eligible PN transitions and their features.", prompt)
+        return self.client.generate(prompt, **kwargs)
 
 
-def pick(rule, task, rows):
+def json_finite(data):
+    if isinstance(data, dict):
+        return {k: json_finite(v) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [json_finite(v) for v in data]
+    if isinstance(data, float) and not math.isfinite(data):
+        return None
+    return data
+
+
+def pn_observation(task, rows):
     obs = observation(task)
-    scores = [float(rule(obs, a, None)) for a in rows]
-    if not all(math.isfinite(s) for s in scores) or getattr(rule, "_error_count", 0):
-        raise ValueError("Invalid priority on a PN candidate")
-    return rows[max(range(len(rows)), key=scores.__getitem__)]
+    obs["ready_ops"] = [dict(row, process_time=row["op_t"], remaining_work=row["jobrem"],
+                             remaining_ops=row["ops"]) for row in rows]
+    return obs
+
+
+class UnfinishedRollout(Exception):
+    """A PN deadlock or truncated episode has no makespan."""
+
+
+class ValidationPool:
+    def __init__(self, module, names, seed):
+        self.cases = [module.JMSEvalInstance(Path(name), seed+i) for i, name in enumerate(names)]
+
+    def acquire_for_eval(self, max_episodes):
+        return self.cases[:max_episodes]
 
 
 class PNRace:
-    def __init__(self, client, validation, limit, interval, repository):
-        load_race()
-        from dsbx.Agents.RacePaper.agentic import CriticAgent, PlannerAgent
-        from dsbx.Agents.RacePaper.coder import LLMCoder
-        from dsbx.Agents.RacePaper.config import LLMCoderConfig
-        from dsbx.Agents.RacePaper.rules import RuleManager
-        from dsbx.Agents.RacePaper.repository import RuleRepository
-
-        class PetriCoder(LLMCoder):
-            def _build_prompt_for_plan(self, model_summary, obs_example, baseline_name, plan, objective_metric=None):
-                return ("Write a dispatch priority for a timed Petri net to minimize makespan. "
-                        "Higher score fires first. Use only one return expression of numeric features "
-                        "action['delta'] (clock advance), action['op_t'] (new processing time), "
-                        "action['cp'] (remaining critical path), action['conflict'], action['queued'], "
-                        "action['newly'], action['kept']. Arithmetic, min, max, abs are supported. "
-                        "Return only JSON with field code, containing Python function "
-                        "def optimized_priority(obs, action, env): followed by its return statement. "
-                        f"Plan: {plan.description}. Example actions: {json.dumps(obs_example['action_sample'])}")
-
-            def _parse_and_compile(self, raw):
-                try:
-                    obj = json.loads(raw)
-                    check_formula(obj["code"])
-                except (ValueError, TypeError, KeyError, SyntaxError, AttributeError):
-                    return None
-                return super()._parse_and_compile(raw)
-
-        cfg = LLMCoderConfig(n_candidates=1, agentic_max_plans=1)
-        self.manager = RuleManager(lambda obs, a, env: -a["op_t"], "PN-SPT")
-        self.planner, self.coder, self.critic = PlannerAgent(client,cfg), PetriCoder(client,cfg), CriticAgent(client,cfg)
-        self.repo = RuleRepository(str(repository)) if repository else None
-        self.validation, self.limit, self.interval = validation, limit, interval
-        self.pool = ThreadPoolExecutor(max_workers=1)
-        self.future = None
-        self.events, self.applied_versions = [], []
+    def __init__(self, client, validation, limit, interval, repository, *, sync_interval=0,
+                 performance_trigger=True, seed=7):
+        # The upstream evaluator imports its rollout function at module level. Isolate these
+        # bindings per run so the JMS backend and simultaneous PN agents cannot affect each other.
+        self.module = load_race("RacePN_" + uuid4().hex)
+        module = self.module.__name__
+        agent = importlib.import_module(module + ".agent")
+        worker = importlib.import_module(module + ".async_worker")
+        sandbox = importlib.import_module(module + ".sandbox_eval")
+        self.cfg = cfg = agent.LLMCoderConfig(repository_path=str(repository))
+        if interval is not None:
+            cfg.max_steps_between_updates = interval
+        cfg.force_sync_codegen_interval = sync_interval
+        cfg.use_performance_trigger = performance_trigger
+        self.validation = list(validation)
+        if len(set(validation)) != len(validation) or len(validation) < cfg.eval_min_episodes:
+            raise ValueError(f"Provide at least {cfg.eval_min_episodes} distinct PN validation instances")
+        pool = ValidationPool(sandbox, validation, seed)
+        self.evaluations = []
+        self.applied_versions = []
+        self.decision_sources = []
+        self.seed = seed
         self.summary = None
 
-    def evaluate(self, rule):
-        scores = []
-        for name in self.validation:
-            task = new_task(name, self.limit)
-            while not finished(task):
-                fire(task, pick(rule, task, menu(task)))
-            scores.append(report(task)["makespan"])
-        return scores
+        class PNView(agent.DynaSchedEnv):
+            # The author's controller selects its JSONL backend when model is None.
+            def __init__(self):
+                self.model = None
 
-    def improve(self, payload, decision):
-        base = self.manager.get_active_rule()
-        before = self.evaluate(base.rule)
-        accepted = False
-        history = {}
-        attempts = []
-        for _ in range(2):
-            plans = self.planner.plan_strategies(self.summary, payload, base.name, history=history)
-            if not plans:
-                attempts.append({"candidates": [], "reason": "no usable plan"})
-                break
-            candidates = self.coder.build_candidates_from_plans(self.summary, payload, base.name, plans)
-            if not candidates:
-                attempts.append({"candidates": [], "reason": "no usable priority formula"})
-                break
-            summaries = []
-            winner = None
-            for i, cand in enumerate(candidates):
-                try:
-                    after = self.evaluate(cand.rule)
-                    better = (all(v is not None for v in after)
-                              and (any(v is None for v in before) or sum(after) < sum(before)))
-                except (ValueError, ArithmeticError) as err:
-                    after, better = [], False
-                    cand.info["invalid_on_validation"] = str(err)
-                ev = dict(accepted=better, incumbent=before, candidate=after)
-                summaries.append(dict(index=i, name=cand.name, code=cand.info["code"], eval=ev))
-                if better and (winner is None or sum(after) < winner[0]):
-                    winner = (sum(after), cand)
-            critic = self.critic.analyze(base.name, self.summary, summaries)
-            history = {"candidates": summaries, "feedback": [asdict(f) for f in critic.feedbacks]}
-            attempts.append(history)
-            if winner:
-                best = winner[1]
-                best.info["eval"] = summaries[candidates.index(best)]["eval"]
-                self.manager.update_rule(best)
-                if self.repo:
-                    self.repo.add_from_rule(best, self.summary)
-                accepted = True
-            if accepted or not critic.continue_iterations:
-                break
-        return dict(submitted_at_decision=decision, validation=self.validation, accepted=accepted, attempts=attempts)
+        self.view = PNView()
+
+        def rollout(path, rule, max_steps, *, rollout_label, **unused):
+            task = new_task(str(path), min(limit, max_steps))
+            while not finished(task):
+                rows = menu(task)
+                chosen = agent.choose_action_by_rule(rule, pn_observation(task, rows), rows, self.view)
+                fire(task, chosen)
+            result = report(task)
+            entry = {"instance": str(path), "role": rollout_label, "outcome": result["outcome"],
+                     "makespan": result["makespan"]}
+            self.evaluations[-1]["rollouts"].append(entry)
+            if result["makespan"] is None:
+                raise UnfinishedRollout
+            return {"makespan": result["makespan"]}
+
+        sandbox._run_single_rollout_jms = rollout
+
+        def evaluate(*, model=None, **kwargs):
+            candidate = kwargs["candidate_rule"]
+            event = {"metric": "makespan", "code": getattr(candidate, "_pn_code", None),
+                     "minimum_episodes": kwargs["cfg"].eval_min_episodes, "rollouts": [], "accepted": False}
+            self.evaluations.append(event)
+            try:
+                result = sandbox.evaluate_candidate_rule_jms(**kwargs)
+            except UnfinishedRollout:
+                event["reason"] = "undefined makespan"
+                return None
+            if result is not None:
+                event.update(asdict(result))
+                if result.episodes_used < event["minimum_episodes"]:
+                    event["reason"] = "minimum episode count not reached"
+            return result
+
+        agent.evaluate_candidate_rule_jms = evaluate
+        worker.evaluate_candidate_rule = evaluate
+
+        class RecordedCoder(agent.LLMCoder):
+            def _parse_and_compile(self, raw):
+                parsed = super()._parse_and_compile(raw)
+                if parsed is not None:
+                    parsed.rule._pn_code = parsed.info["code"]
+                return parsed
+
+        agent.LLMCoder = worker.LLMCoder = RecordedCoder
+
+        class PNWorker(worker.AsyncCoderWorker):
+            def _loop(self):
+                self.failure = None
+                while True:
+                    item = self._task_q.get()
+                    if item is None:
+                        return
+                    try:
+                        self._n_tasks_processed += 1
+                        self._handle_task(item)
+                    except Exception as error:
+                        self.failure = error
+
+            def finish(self):
+                self._task_q.put(None)
+                self._thread.join()
+                if self.failure:
+                    raise RuntimeError("RACE worker failed") from self.failure
+
+        agent.AsyncCoderWorker = PNWorker
+        outer = self
+
+        class Controller(agent.AsyncDualStreamAgent):
+            def _build_model_summary(self, model):
+                return outer.summary
+
+            def _get_or_create_jms_eval_pool(self, env):
+                return pool
+
+            def _build_state_profile(self, obs, env):
+                profile = super()._build_state_profile(obs, env)
+                profile.update(marking=obs["marking"], remaining=obs["remaining"])
+                return profile
+
+            def _build_action_sample(self, *, obs, legal_actions, env, baseline_rule, top_k):
+                scored = [dict(row, baseline_score=float(baseline_rule(obs, row, env))) for row in legal_actions]
+                scored.sort(key=lambda row: row["baseline_score"], reverse=True)
+                return dict(top_k=top_k, num_legal_actions=len(scored), scored=True, actions=scored[:top_k])
+
+            def _update_performance_signal(self, env, obs):
+                if self._perf_trigger is not None:
+                    self._perf_trigger.update(outer.completed / (obs["time"] or 1.))
+
+        self.controller = Controller(PNPrompts(client), cfg)
+        # A PN transition already includes its route; SPT must use that transition's own duration.
+        self.controller._rules = agent.RuleManager(lambda obs, action, env: -action["op_t"], name="PN-SPT")
+        if self.controller._worker:
+            self.controller._worker._eval_events_pool = pool
+        self.controller.reset({})
 
     def choose(self, task, rows):
-        d = len(task.steps)
-        payload = {"state_profile": observation(task), "action_sample": rows}
+        pn = task.roller.pn
+        sinks = (pn.GoalM > 0) & (pn.StartM == 0)
         if self.summary is None:
-            self.summary = dict(run_name=task.instance, num_jobs=task.roller.pf.n_jobs,
-                                num_machines=int(task.roller.pf.is_res.sum()), domain="RSS timed Petri net")
-            if self.repo:
-                warm = self.repo.find_best_for(self.summary)
-                if warm:
-                    self.manager.update_rule(warm)
-            # Perform one validation before the short target run so a real model can influence dispatch.
-            self.events.append(self.improve(payload, d))
-        if self.future and self.future.done():
-            self.events.append(self.future.result())
-            self.future = None
-        if d and d % self.interval == 0 and self.future is None:
-            self.future = self.pool.submit(self.improve, payload, d)
-        active = self.manager.get_active_rule()
-        self.applied_versions.append(active.version)
-        return pick(active.rule, task, rows)
+            self.summary = dict(run_name=task.instance, num_jobs=int(pn.GoalM[sinks].sum()),
+                                num_machines=int(task.roller.pf.is_res.sum()), seed=self.seed)
+        self.completed = int(task.sim.M[sinks].sum())
+        chosen = self.controller.act(pn_observation(task, rows), rows, self.view)
+        rule = self.controller._rules.get_active_rule()
+        self.applied_versions.append(rule.version)
+        self.decision_sources.append("forced" if len(rows) == 1 else
+                                     "initial" if rule.version == 0 else
+                                     "generated" if self.controller._n_rule_switches or self.controller._n_force_sync_success
+                                     else "repository")
+        return chosen
 
     def close(self):
         try:
-            if self.future:
-                self.events.append(self.future.result())
+            if self.controller._worker:
+                self.controller._worker.finish()
+            self.stats = self.controller.get_stats()
         finally:
-            self.pool.shutdown(wait=True)
+            for name in list(sys.modules):
+                if name == self.module.__name__ or name.startswith(self.module.__name__ + "."):
+                    sys.modules.pop(name)
+            self.module._source_directory.cleanup()
+
+    def diagnostics(self):
+        return json_finite(dict(protocol="upstream-race-pn-v2", validation=self.validation,
+                                config=asdict(self.cfg), upstream=self.stats,
+                                updates=self.evaluations, candidates_evaluated=len(self.evaluations),
+                                rule_version_by_decision=self.applied_versions,
+                                decision_source=self.decision_sources,
+                                generated_rule_decisions=self.decision_sources.count("generated")))

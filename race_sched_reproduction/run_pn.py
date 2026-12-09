@@ -54,9 +54,11 @@ def evaluate(args, method, client, directory):
         metadata.update(train_episodes_per_stage=args.train_episodes, training_instances=args.train_instances)
     else:
         if method == "race":
-            if args.repository:
-                args.repository.parent.mkdir(parents=True, exist_ok=True)
-            actor = PNRace(client, args.validation, args.max_steps, args.interval, args.repository)
+            repository = args.repository or args.output / "pn-rules.json"
+            repository.parent.mkdir(parents=True, exist_ok=True)
+            actor = PNRace(client, args.validation, args.max_steps, args.interval, repository,
+                           sync_interval=args.race_sync_interval, performance_trigger=not args.no_performance_trigger,
+                           seed=args.seed)
         elif method == "gp":
             actor = GP()
         elif method == "dan":
@@ -71,9 +73,7 @@ def evaluate(args, method, client, directory):
             if method == "race":
                 actor.close()
         if method == "race":
-            metadata.update(updates=actor.events, rule_version_by_decision=actor.applied_versions)
-            metadata["candidates_evaluated"] = sum(len(a["candidates"]) for e in actor.events for a in e["attempts"])
-            metadata["generated_rule_decisions"] = sum(v > 0 for v in actor.applied_versions)
+            metadata.update(actor.diagnostics())
         elif method == "reflecsched":
             metadata["reflection_events"] = actor.reflections
     record = report(task)
@@ -92,14 +92,17 @@ def main():
     p.add_argument("--rss-root", type=Path, default=ROOT.parent)
     p.add_argument("--sim-dir", type=Path, help="Optional RSS simulator Python module directory")
     p.add_argument("--pn-files", type=Path, help="Directory of RSS init and incidence matrix pairs")
-    p.add_argument("--validation", nargs="+", default=["ChenFig5_11", "ChenFig5_33"])
+    p.add_argument("--validation", nargs="+", default=["ChenFig5_11", "ChenFig5_33", "ChenFig5_44"])
     p.add_argument("--train-instances", nargs="+", default=["ChenFig5_11"])
     p.add_argument("--train-episodes", type=int, default=1)
     p.add_argument("--checkpoint-dir", type=Path)
     p.add_argument("--model-dir", type=Path, default=Path("/home/kyle/models/Qwen3-4B-Instruct-2507"))
     p.add_argument("--fixture", action="store_true", help="Explicit deterministic stand-in for language model tests")
     p.add_argument("--repository", type=Path, help="Optional PN-specific RACE rule repository")
-    p.add_argument("--interval", type=int, default=8)
+    p.add_argument("--interval", type=int, help="Override upstream asynchronous step interval (default 500)")
+    p.add_argument("--race-sync-interval", type=int, default=0,
+                   help="Use upstream forced synchronous mode every N decisions (0: upstream async)")
+    p.add_argument("--no-performance-trigger", action="store_true", help="Use only the upstream step trigger")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--max-steps", type=int, default=4000)
     p.add_argument("--action-mask", choices=("enabled", "live"), default="live",
@@ -111,7 +114,7 @@ def main():
         p.error("RACE validation must exclude the target instance")
     if args.train_episodes and args.instance in args.train_instances and any(m in MODELS for m in methods):
         p.error("Training instances must exclude the target instance")
-    if min(args.max_steps, args.interval) < 1 or args.train_episodes < 0:
+    if args.max_steps < 1 or (args.interval is not None and args.interval < 1) or args.race_sync_interval < 0 or args.train_episodes < 0:
         p.error("Expected positive interval and step limit and nonnegative training count")
     directory = configure(args.rss_root.resolve(), args.pn_files, args.sim_dir, args.action_mask)
     if any(m in ("gp","race") for m in methods):

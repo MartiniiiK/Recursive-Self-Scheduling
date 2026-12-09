@@ -50,9 +50,9 @@ def race_agent(client, cfg, path, validation, seed, log_dir):
         def _maybe_submit_task(self, env, obs, legal_actions):
             if self._worker is None:
                 return
-            periodic = self._trigger.should_trigger(self._global_step)
-            degraded = self._perf_trigger and self._perf_trigger.should_trigger(self._global_step)
-            if periodic or degraded:
+            if self._trigger.should_trigger(self._global_step) and (
+                    self._perf_trigger is None or not self.cfg.use_performance_trigger
+                    or self._perf_trigger.should_trigger(self._global_step)):
                 rule = self._rules.get_active_rule()
                 payload = self._build_obs_payload(obs=obs, legal_actions=legal_actions,
                                                   env=env, baseline_rule=rule.rule)
