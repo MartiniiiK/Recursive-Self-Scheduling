@@ -12,7 +12,7 @@ import numpy as np
 
 
 STYLES = {
-    "rss": ("RSS", "#0072B2", "o"), "rss-pilot": ("RSS pilot", "#0072B2", "o"),
+    "rss": ("RSS", "#004D90", "o"), "rss-pilot": ("RSS pilot", "#004D90", "o"),
     "fifo": ("FIFO", "#777777", "x"), "spt": ("SPT", "#D55E00", "s"),
     "lpt": ("LPT", "#8656A1", "D"), "dan": ("DAN", "#449DCA", "^"),
     "iddqn": ("IDDQN", "#CC79A7", "v"), "ppo-oc": ("PPO-OC", "#009E73", "P"),
@@ -71,13 +71,17 @@ def draw(runs, window, out, full, interval=5):
         samples.extend(t for t in (info["drop"], info["recovery"], observed) if t is not None)
 
     grid = np.unique(samples)
+    methods = {r["method"] for r in runs}
+    highlight = "rss" if "rss" in methods else "rss-pilot"
+    emphasis = dict(lw=2.45, ms=4.2, markeredgecolor="white", markeredgewidth=.7, zorder=5)
+    secondary = dict(lw=.95, ms=2.8, markerfacecolor="white", markeredgewidth=.65,
+                     alpha=.76, zorder=2)
     for method, observed, x, y in curves:
         name, color, marker = STYLES[method]
         t = grid[grid <= observed]
         rates = y[np.searchsorted(x, t, side="right")-1]
-        ax.plot(t, rates, color=color, marker=marker, lw=1.2, ms=3,
-                markerfacecolor="white", markeredgewidth=.65, label=name,
-                zorder=3 if method in ("rss", "rss-pilot") else 2)
+        ax.plot(t, rates, color=color, marker=marker, label=name,
+                **(emphasis if method == highlight else secondary))
     ax.axvline(event, color="#242424", ls="--", lw=1.15,
                label=rf"$T_{{\rm event}}={event:g}$", zorder=1.8)
     ax.set(xlim=(left,right), xlabel="Simulation time", ylabel="Rolling throughput")
@@ -86,9 +90,12 @@ def draw(runs, window, out, full, interval=5):
     ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
     ax.grid(color="#D2D4D6", linestyle="--", linewidth=.5)
     ax.set_axisbelow(True)
-    ax.legend(loc="lower center", bbox_to_anchor=(.5,1.01), ncol=min(5,len(curves)+1),
+    legend = ax.legend(loc="lower center", bbox_to_anchor=(.5,1.01), ncol=min(5,len(curves)+1),
               frameon=False, fontsize=8, columnspacing=1.25, handlelength=1.7,
               handletextpad=.45, borderaxespad=.25)
+    for label in legend.get_texts():
+        if label.get_text() == STYLES[highlight][0]:
+            label.set(fontweight="bold", color=STYLES[highlight][1])
     for ext in ("pdf","png","svg"):
         fig.savefig(out/f"rolling_throughput.{ext}",dpi=240)
     plt.close(fig)
