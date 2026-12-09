@@ -15,4 +15,5 @@ python-dotenv
 flask
 tenacity
 torch>=2.4,<3
+transformers>=4.51,<5
 tqdm

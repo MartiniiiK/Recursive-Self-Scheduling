@@ -1,6 +1,30 @@
 # RACE-Sched 与七种对照方法
 
-对应 Cao、Yuan、Liu 的 [IJCAI 2026 论文](https://ijcai.org/proceedings/2026/684)，在作者公开的 GEN、MK 和 JMS 动态柔性车间 JSONL 上运行。该目录独立于 RSS 的 Petri 网实验。下载来源和完整提交哈希在 [upstream.py](upstream.py) 中。每个方法有独立的可执行入口。
+对应 Cao、Yuan、Liu 的 [IJCAI 2026 论文](https://ijcai.org/proceedings/2026/684)。`run_pn.py` 在 RSS 的 timed Petri net 上调度，`run.py` 在作者公开的 GEN、MK 和 JMS 动态车间 JSONL 上调度。上游源码与权重的固定版本见 [upstream.py](upstream.py)。
+
+## 用服务器上的 Qwen3-4B 调度 ChenFig5_22
+
+切换到 `repro/race-sched` 分支，进入 `race_sched_reproduction` 目录。在已有 CUDA 版 PyTorch 的 Python 3.12 环境中执行。最后两行分别运行 RACE-Sched 和全部八种方法，输出目录须为新目录。
+
+```bash
+python -m pip install -r requirements.txt
+python upstream.py
+python run_pn.py race --instance ChenFig5_22 --model-dir /home/kyle/models/Qwen3-4B-Instruct-2507 --output runs/chen22-race
+python run_pn.py all --instance ChenFig5_22 --model-dir /home/kyle/models/Qwen3-4B-Instruct-2507 --checkpoint-dir runs/chen22-weights --output runs/chen22-all
+```
+
+三个语言模型方法共用一次加载的本地 Transformers 模型。程序走和 RSS 相同的基础模型目录与 chat template，无需 API 服务。无 GPU 时使用 CPU。仅检查代码时可运行 `python smoke_pn.py`，其中模型回复由确定性测试替身提供。RACE 输出中的 `model_calls`、`candidates_evaluated`、`updates` 和逐步的 `rule_version_by_decision` 可用于区分模型调用、候选实测、规则被采纳及实际参与派工。候选全部未通过时会沿用当前规则。
+
+**环境与计分。** 八个方法在同一个 `EpisodeTask` 接口选择变迁；RSS 负责执行。每个方法的 JSON 保存算例文件哈希、从 0 开始的变迁编号、每步时钟增量、终局及独立回放结果。到达目标后的 makespan 等于时钟增量之和。死锁和截断的 makespan 为 `null`。默认使用随分支发布的 RSS 模拟器和 `pn_instances/` 中的 Chen 算例；已有完整 RSS 安装可沿用 `RSS_PN_ROOT`，或用 `--sim-dir` 和 `--pn-files` 指定目录。
+
+**派工时可见的动作。** 默认 `--action-mask live` 用 RSS 的 `build_live_index` 过滤会进入无法到达目标标识的变迁；它在评估、训练、反思和候选规则验证中一致使用。索引只查询目标可达性，不含最优工期。输出的 `filtered_choices` 为整条轨迹被过滤的候选数之和。比较 RSS 的无索引设置时请显式使用 `--action-mask enabled`；该模式允许方法进入死锁。
+
+| PN 适配 | 实际执行的策略 |
+| --- | --- |
+| RACE-Sched | 复用官方 planner、coder、critic、规则管理和可选规则库，以 PN 数值特征生成优先级函数。第一轮在派工前完成，使 24 步的短算例也有机会使用新规则；之后每隔 `--interval` 次决策可异步提交更新。新旧规则分别在相同验证算例从头执行并回放；候选须全部完工，且修复原规则的失败或降低总 makespan 才能替换。默认验证集为 ChenFig5_11、ChenFig5_33，测试集为 ChenFig5_22。该小样本协议与论文的统计检验不同。使用 `--repository` 可保存和检索已采纳的规则；夹具和真实模型应分开存放。 |
+| GP、DAN | GP 用原有归档表达式对变迁评分；无交期的输入使用中性常数。DAN 用公开权重评分，将每条使能分支投影为当前操作及其剩余关键路径，将所需资源集合视作机器；最终仍由 RSS 决定实际时间和状态。 |
+| IDDQN、PPO-OC、HMPSAC | 复用原适配的训练更新，将网络输入映射到 PN 状态，从 12 个变迁派工规则中选择。HMPSAC 下层使用时间增量、按未完成比例加权的时间增量和所选工序时长。默认在 ChenFig5_11 上每阶段训练一轮，仅用于跑通；可用 `--train-instances`、`--train-episodes` 增加训练，或用 `--train-episodes 0 --checkpoint-dir PATH` 加载已有 PN 权重。 |
+| LLM-Direct、ReflecSched | Direct 让模型在当前候选中选择。ReflecSched 在候选集合变化且有决策分歧时，从当前 RSS 状态分别做长程和短程仿真，对比续排结果后让模型形成建议并选择动作。只有一个可选变迁时直接执行。 |
 
 ## 实现对应关系
 

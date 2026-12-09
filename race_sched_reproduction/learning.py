@@ -197,10 +197,16 @@ class HMPSAC(nn.Module):
 
 def episode(model, path, train=False, expert=None):
     env = load_env(path)
+    return dispatch_episode(model, lambda: env._sim.is_finished(), lambda: choices(env),
+                            lambda actions: state(env, actions), lambda rule, actions: priority(rule, actions),
+                            lambda action: apply(env, action), lambda: makespan(env), train, expert)
+
+
+def dispatch_episode(model, finished, legal, observe, select, step, clock, train=False, expert=None):
     history, previous, steps = [], -1, 0
-    while not env._sim.is_finished():
-        actions = choices(env)
-        s = state(env, actions)
+    while not finished():
+        actions = legal()
+        s = observe(actions)
         with torch.no_grad():
             if isinstance(model, PPOOptions):
                 decision, logp = model.decision(s, previous, train)
@@ -210,9 +216,9 @@ def episode(model, path, train=False, expert=None):
                 rule, _ = model.workers[option].decisions(s, train and expert is not None)
             else:
                 rule = model.rule(s, train)
-        reward = apply(env, priority(rule, actions))
-        ns = state(env, choices(env))
-        done = env._sim.is_finished()
+        reward = step(select(rule, actions))
+        done = finished()
+        ns = observe([] if done else legal())
         if train:
             if isinstance(model, IDDQN):
                 model.learn(s, rule, reward[0], ns, done)
@@ -228,7 +234,7 @@ def episode(model, path, train=False, expert=None):
     if train and history:
         learner = model.workers[expert] if isinstance(model, HMPSAC) else model
         learner.learn_episode(history)
-    return {"makespan": float(makespan(env)), "decisions": steps}
+    return {"makespan": clock(), "decisions": steps}
 
 
 MODELS = {"iddqn": IDDQN, "ppo-oc": PPOOptions, "hmpsac": HMPSAC}

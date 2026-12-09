@@ -28,7 +28,8 @@ class Client:
             elif "Each feedback object" in prompt:
                 value = {"continue_iterations": False, "feedback": []}
             elif "optimized_priority" in prompt:
-                value = {"code": "def optimized_priority(obs, action, env):\n    return -float(action['job_id'])"}
+                field = "delta" if "timed Petri net" in prompt else "job_id"
+                value = {"code": f"def optimized_priority(obs, action, env):\n    return -float(action['{field}'])"}
             elif "Strategic Experience" in prompt:
                 value = {"advice": "Favor short operations when queues are similar."}
             else:

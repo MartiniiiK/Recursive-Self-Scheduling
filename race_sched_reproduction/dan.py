@@ -50,17 +50,22 @@ class DAN:
             lengths.append(len(remaining))
             for op in remaining:
                 times.append([op.proc_time.get(m, 0) for m in machines])
-        residual = self.environment(n_j=len(jobs), n_m=len(machines))
+        indices = [(jobs.index(a.job), machines.index(a.machine)) for a in candidates]
+        return candidates[self.rank_pairs(lengths, times, indices)]
+
+    @torch.no_grad()
+    def rank_pairs(self, lengths, times, indices):
+        n_jobs, n_machines = len(lengths), len(times[0])
+        residual = self.environment(n_j=n_jobs, n_m=n_machines)
         s = residual.set_initial_data([np.asarray(lengths)], [np.asarray(times, dtype=float)])
         # Only currently legal pairs are selectable even if the residual shop is idle in the projection.
         mask = torch.ones_like(s.dynamic_pair_mask_tensor, dtype=torch.bool)
-        indices = [(jobs.index(a.job), machines.index(a.machine)) for a in candidates]
         for j, m in indices:
             mask[0, j, m] = False
         probs, _ = self.policy(fea_j=s.fea_j_tensor, op_mask=s.op_mask_tensor, candidate=s.candidate_tensor,
                                fea_m=s.fea_m_tensor, mch_mask=s.mch_mask_tensor, comp_idx=s.comp_idx_tensor,
                                dynamic_pair_mask=mask, fea_pairs=s.fea_pairs_tensor)
-        scores = probs.reshape(len(jobs), len(machines))
+        scores = probs.reshape(n_jobs, n_machines)
         if not torch.isfinite(scores).all():
             raise ArithmeticError("Non-finite DAN probabilities")
-        return candidates[max(range(len(indices)), key=lambda i: float(scores[indices[i]]))]
+        return max(range(len(indices)), key=lambda i: float(scores[indices[i]]))
