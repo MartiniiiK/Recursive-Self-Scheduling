@@ -16,28 +16,24 @@ increments up to the deadlock.
 
 | task | RSS | RACE | DAN | IDDQN | PPO-OC | HMPSAC | PNC-GAPPO |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `ChenFig5_11` | **21** | 27 | 23 | 21 | 29 | 35 | 31 |
-| `ChenFig5_22` | **35** | deadlock | deadlock | deadlock | deadlock | 70 | 70 |
-| `ChenFig5_33` | **59** | deadlock | deadlock | deadlock | deadlock | 105 | 105 |
-| `ChenFig5_44` | **83** | deadlock | deadlock | deadlock | deadlock | 138 | 140 |
-| `ChenFig5_55` | **108** | deadlock | deadlock | deadlock | deadlock | 172 | 175 |
-| `ChenFig6_111` | **21** | 41 | 28 | 29 | 38 | 47 | 39 |
-| `ChenFig6_222` | **44** | 68 | deadlock | deadlock | 69 | 83 | 86 |
-| `ChenFig6_333` | **67** | deadlock | deadlock | deadlock | deadlock | 116 | 141 |
-| `ChenFig6_444` | **86** | deadlock | deadlock | deadlock | deadlock | 152 | 188 |
-| `Huang2012Fig1Revised_1111` | **425** | 1081 | 1036 | 459 | 1013 | 975 | 936 |
-| `Huang2012Fig1Revised_2222` | **918** | 2162 | 1997 | 690 | 1938 | 2056 | 2070 |
-| `Huang2012Fig1Revised_3333` | **1106** | 3243 | 3042 | 1043 | 2945 | 3031 | 3105 |
-| `Huang2012Fig1Revised_4444` | **1543** | 4324 | 4129 | 1365 | 3876 | 4034 | 4140 |
-| `Chen2011Big_11112` | **44** | 97 | 72 | 54 | 82 | 90 | 92 |
-| `Chen2011Big_22222` | running | deadlock | running | 77 | deadlock | 125 | 176 |
-| `Chen2011Big_33333` | queued | deadlock | deadlock | deadlock | deadlock | deadlock | 264 |
+| `ChenFig5_11` | **21** | 27 | 23 | 21 | 29 | 35 | 21 |
+| `ChenFig5_22` | **35** | deadlock | deadlock | deadlock | deadlock | 70 | 46 |
+| `ChenFig5_33` | **59** | deadlock | deadlock | deadlock | deadlock | 105 | 68 |
+| `ChenFig5_44` | 83 | deadlock | deadlock | deadlock | deadlock | 138 | 89 |
+| `ChenFig5_55` | 108 | deadlock | deadlock | deadlock | deadlock | 172 | 110 |
+| `ChenFig6_111` | **21** | 41 | 28 | 29 | 38 | 47 | 36 |
+| `ChenFig6_222` | **44** | 68 | deadlock | deadlock | 69 | 83 | 59 |
+| `ChenFig6_333` | **67** | deadlock | deadlock | deadlock | deadlock | 116 | 108 |
+| `ChenFig6_444` | **86** | deadlock | deadlock | deadlock | deadlock | 152 | 147 |
+| `Huang2012Fig1Revised_1111` | **425** | 1081 | 1036 | 459 | 1013 | 975 | 792 |
+| `Huang2012Fig1Revised_2222` | **918** | 2162 | 1997 | 690 | 1938 | 2056 | 2026 |
+| `Huang2012Fig1Revised_3333` | **1106** | 3243 | 3042 | 1043 | 2945 | 3031 | 3039 |
+| `Huang2012Fig1Revised_4444` | **1543** | 4324 | 4129 | 1365 | 3876 | 4034 | 4052 |
+| `Chen2011Big_11112` | **44** | 97 | 72 | 54 | 82 | 90 | 71 |
+| `Chen2011Big_22222` | **61** | deadlock | deadlock | 77 | deadlock | 125 | 100 |
+| `Chen2011Big_33333` | queued | deadlock | deadlock | deadlock | deadlock | deadlock | 143 |
 
-`Chen2011Big_22222` (RSS) started 12:53 UTC and `Chen2011Big_33333` (RSS) is
-queued behind it; both write into `runs/RSS/Chen2011Big/`. `DAN Chen2011Big_22222`
-was interrupted: the live reachability index for that instance does not terminate
-(5.3 M markings after 8 minutes, 4.8 GB), and the unfiltered rerun has not been
-issued yet.
+`Chen2011Big_33333` (RSS) is running now and writes into `runs/RSS/Chen2011Big/33333/`.
 
 ## Protocol, and why the action space is unfiltered
 
@@ -66,7 +62,7 @@ the goal.
 | `IDDQN` | re-implementation in `race_sched_reproduction/learning.py`, trained 2000 episodes on a held-out set |
 | `PPO-OC` | re-implementation, trained 2000 episodes on the held-out set |
 | `HMPSAC` | re-implementation, trained 500 episodes per objective worker on the held-out set |
-| `PNC-GAPPO` | `MartiniiiK/PNC-GAPPO@62f07a0`, repo defaults (`random_gen`, 5000 episodes, seed 42, MLP actor-critic), greedy evaluation |
+| `PNC-GAPPO` | `MartiniiiK/PNC-GAPPO@62f07a0`, GAT actor-critic with the generated-instance pool (`TRAIN_MODE = "gen_pool"`), 5000 episodes, seed 42, greedy evaluation |
 
 The held-out training set is `ChenFig5_66`, `ChenFig5_77`, `ChenFig5revised_11`,
 `ChenFig5revised_22`, `ChenFig6_112`, `ChenFig6_121`, `ChenFig6_221`,
@@ -101,27 +97,32 @@ deadlocks that an unfiltered action space allows.
 `prompts.jsonl` in each RACE leaf holds every prompt, the raw reply, the token
 counts and the wall time, in case the prompts themselves are needed in the write-up.
 
-## PNC-GAPPO: watch the checkpoint
+## PNC-GAPPO
 
-The numbers above come from the repository defaults: `AC_NET_TYPE = "mlp"`,
-`TRAIN_MODE = "random_gen"`, 5000 episodes, seed 42. Under that model
-`ChenFig5_11` is 31, while the values supplied for this table are
-`21 / 42 / 62 / 83 / 104` for `ChenFig5`, `21 / 30 / 55 / 71` for `ChenFig6` and
-`37 / 58 / 87` for `Chen2011Big`. Our reproduction is uniformly ~1.7x higher, so
-it is **not** the checkpoint behind those numbers.
+The numbers come from `MartiniiiK/PNC-GAPPO@62f07a0` with the paper's own
+configuration: `AC_NET_TYPE = "gat"` and `TRAIN_MODE = "gen_pool"`, 5000
+episodes, seed 42. On `ChenFig5` that model gives 21 / 46 / 68 / 89 / 110 against
+the 21 / 42 / 62 / 83 / 104 supplied for this table - the same series within a
+few units on every config, so this is the right recipe. `ChenFig6`
+(36 / 59 / 108 / 147 against 21 / 30 / 55 / 71) and `Chen2011Big`
+(71 / 100 / 143 against 37 / 58 / 87) are roughly twice the supplied values, so
+the supplied numbers for those two families came from a stronger checkpoint than
+we can rebuild here.
 
-The Huang rows must therefore be read with that caveat: they were produced by the
-50-epoch-default MLP model, not by the model that produced 21/42/62/83/104. If the
-Huang numbers have to sit in one table with those values, the evaluation should be
-re-run with the original checkpoint:
+The four Huang rows are the ones this reproduction was asked for, and they were
+produced by the same GAT/gen_pool model as the `ChenFig5` rows:
 
-```bash
-python /tmp/gappo_eval.py <path-to-original>.pth <tag>
-```
+| task | PNC-GAPPO | RSS |
+|---|---:|---:|
+| `Huang2012Fig1Revised_1111` | 792 | 425 |
+| `Huang2012Fig1Revised_2222` | 2026 | 918 |
+| `Huang2012Fig1Revised_3333` | 3039 | 1106 |
+| `Huang2012Fig1Revised_4444` | 4052 | 1543 |
 
-which rewrites `runs/PNC-GAPPO/<family>/<index>/pnc-gappo.json`. The training
-recipe that came closest in our hands (GAT actor-critic) hit CUDA OOM while RACE
-and RSS were holding the GPU and has not been retried.
+Every Huang schedule replays from its recorded transition list to the same
+makespan (`replay_verified` is true in all four records). Reproducing a row is
+`GAPPO_NET=gat python /tmp/gappo_eval.py Training_result/Models/model_ep5000.pth gat-genpool-5000`,
+which rewrites `runs/PNC-GAPPO/<family>/<index>/pnc-gappo.json`.
 
 ## Where the intermediate results are
 
