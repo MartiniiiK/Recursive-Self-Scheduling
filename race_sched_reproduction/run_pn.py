@@ -58,18 +58,30 @@ def evaluate(args, method, client, directory):
             repository.parent.mkdir(parents=True, exist_ok=True)
             actor = PNRace(client, args.validation, args.max_steps, args.interval, repository,
                            sync_interval=args.race_sync_interval, performance_trigger=not args.no_performance_trigger,
-                           seed=args.seed)
+                           seed=args.seed, transcript_path=args.output / "prompts.jsonl")
         elif method == "gp":
             actor = GP()
         elif method == "dan":
             actor = PNNetwork(None)
         else:
             actor = PNLanguage(client, method == "reflecsched", args.seed)
+        trace = open(args.output / "decisions.jsonl", "w", encoding="utf-8") if args.trace else None
+        reference = 0
         try:
             while not finished(task):
                 rows = menu(task)
-                fire(task, actor.choose(task, rows))
+                chosen = actor.choose(task, rows)
+                if trace is not None:
+                    trace.write(json.dumps(dict(
+                        decision=reference,
+                        clock=float(task.clock), candidates=rows,
+                        chosen=int(chosen["transition"]), delta=float(chosen["delta"]),
+                        num_candidates=len(rows))) + "\n")
+                    reference += 1
+                fire(task, chosen)
         finally:
+            if trace is not None:
+                trace.close()
             if method == "race":
                 actor.close()
         if method == "race":
@@ -107,6 +119,8 @@ def main():
     p.add_argument("--max-steps", type=int, default=4000)
     p.add_argument("--action-mask", choices=("enabled", "live"), default="live",
                    help="live retains only enabled transitions with a goal-reachable successor marking")
+    p.add_argument("--trace", action="store_true",
+                   help="Write decisions.jsonl with every candidate and the chosen transition")
     p.add_argument("--output", type=Path, required=True, help="New directory for individual verified JSON records")
     args = p.parse_args()
     methods = METHODS if args.method == "all" else (args.method,)

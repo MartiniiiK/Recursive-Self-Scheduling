@@ -1,22 +1,77 @@
 """RSS backend for the pinned upstream RACE controller and sandbox evaluator."""
 from dataclasses import asdict
 import importlib
+import json
 import math
 from pathlib import Path
 import re
 import sys
+import time
 from uuid import uuid4
 
 from pn_env import fire, finished, menu, new_task, observation, report
 from upstream import load_race
 
+# Role markers are the same strings the upstream agents put in their prompts.
+PROMPT_ROLES = (("must propose dispatching strategy plans", "planner"),
+                ("Each feedback object", "critic"),
+                ("optimized_priority", "coder"))
+
+
+def role_of(prompt):
+    for marker, role in PROMPT_ROLES:
+        if marker in prompt:
+            return role
+    return "other"
+
+
+def count_tokens(tokenizer, text):
+    if tokenizer is None:
+        return len(text.split())
+    return len(tokenizer(text, add_special_tokens=False)["input_ids"])
+
+
+def repair_code(code):
+    """Undo the malformed-output patterns the local model emits; report each."""
+    repairs = []
+    fixed = re.sub(r"\\+n", "\n", code)
+    fixed = re.sub(r"\\+t", "\t", fixed)
+    if fixed != code:
+        repairs.append("json-double-escaped-whitespace")
+    code, fixed = fixed, re.sub(r"\)\s*:\s*:", "):", fixed)
+    if fixed != code:
+        repairs.append("duplicated-signature-colon")
+    lines = fixed.split("\n")
+    if lines and lines[0].lstrip().startswith("def ") and not lines[0].rstrip().endswith(":"):
+        lines[0] = lines[0].rstrip() + ":"
+        fixed = "\n".join(lines)
+        repairs.append("missing-signature-colon")
+    return fixed, repairs
+
 
 class PNPrompts:
     """Translate the environment contract; retain upstream role, history and output protocol."""
-    def __init__(self, client):
+    def __init__(self, client, transcript=None):
         self.client = client
+        self.transcript = transcript
 
     def generate(self, prompt, **kwargs):
+        rewritten = self.rewrite(prompt)
+        started = time.time()
+        replies = self.client.generate(rewritten, **kwargs)
+        if self.transcript is not None:
+            tokenizer = getattr(self.client, "tokenizer", None)
+            self.transcript.append(dict(
+                index=len(self.transcript), role=role_of(rewritten),
+                input_tokens=count_tokens(tokenizer, rewritten),
+                output_tokens=[count_tokens(tokenizer, reply) for reply in replies],
+                seconds=round(time.time() - started, 3),
+                prompt=rewritten, replies=list(replies),
+                kwargs={k: v for k, v in kwargs.items() if k != "prompt"}))
+        return replies
+
+    @staticmethod
+    def rewrite(prompt):
         start = prompt.find("High-level scheduling objectives:")
         if start >= 0:
             end = prompt.find("Provided context samples:", start)
@@ -37,7 +92,7 @@ class PNPrompts:
             prompt = re.sub(r"- STATE_PROFILE is [^\n]*", "- STATE_PROFILE describes the observed PN state.", prompt)
             prompt = re.sub(r"- 'state_profile':[^\n]*", "- 'state_profile': summary of the observed PN state.", prompt)
             prompt = re.sub(r"- 'action_sample':[^\n]*", "- 'action_sample': eligible PN transitions and their features.", prompt)
-        return self.client.generate(prompt, **kwargs)
+        return prompt
 
 
 def json_finite(data):
@@ -71,7 +126,7 @@ class ValidationPool:
 
 class PNRace:
     def __init__(self, client, validation, limit, interval, repository, *, sync_interval=0,
-                 performance_trigger=True, seed=7):
+                 performance_trigger=True, seed=7, transcript_path=None):
         # The upstream evaluator imports its rollout function at module level. Isolate these
         # bindings per run so the JMS backend and simultaneous PN agents cannot affect each other.
         self.module = load_race("RacePN_" + uuid4().hex)
@@ -91,6 +146,9 @@ class PNRace:
         self.evaluations = []
         self.applied_versions = []
         self.decision_sources = []
+        self.transcript = []
+        self.repairs = []
+        self.transcript_path = transcript_path
         self.seed = seed
         self.summary = None
 
@@ -136,9 +194,30 @@ class PNRace:
         agent.evaluate_candidate_rule_jms = evaluate
         worker.evaluate_candidate_rule = evaluate
 
+        def repair_raw(raw):
+            """Retry a rejected reply after undoing the model's formatting slips."""
+            try:
+                obj = json.loads(raw)
+            except (json.JSONDecodeError, TypeError):
+                return None
+            code = obj.get("code") or obj.get("python_code")
+            if not isinstance(code, str):
+                return None
+            fixed, repairs = repair_code(code)
+            if not repairs:
+                return None
+            obj.pop("python_code", None)
+            obj["code"] = fixed
+            self.repairs.append(dict(repairs=repairs, before=code, after=fixed))
+            return json.dumps(obj)
+
         class RecordedCoder(agent.LLMCoder):
             def _parse_and_compile(self, raw):
                 parsed = super()._parse_and_compile(raw)
+                if parsed is None:
+                    text = repair_raw(raw)
+                    if text is not None:
+                        parsed = super()._parse_and_compile(text)
                 if parsed is not None:
                     parsed.rule._pn_code = parsed.info["code"]
                 return parsed
@@ -188,7 +267,7 @@ class PNRace:
                 if self._perf_trigger is not None:
                     self._perf_trigger.update(outer.completed / (obs["time"] or 1.))
 
-        self.controller = Controller(PNPrompts(client), cfg)
+        self.controller = Controller(PNPrompts(client, self.transcript), cfg)
         # A PN transition already includes its route; SPT must use that transition's own duration.
         self.controller._rules = agent.RuleManager(lambda obs, action, env: -action["op_t"], name="PN-SPT")
         if self.controller._worker:
@@ -217,15 +296,37 @@ class PNRace:
                 self.controller._worker.finish()
             self.stats = self.controller.get_stats()
         finally:
+            if self.transcript_path is not None:
+                self.transcript_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self.transcript_path, "w", encoding="utf-8") as handle:
+                    for entry in self.transcript:
+                        handle.write(json.dumps(json_finite(entry)) + "\n")
             for name in list(sys.modules):
                 if name == self.module.__name__ or name.startswith(self.module.__name__ + "."):
                     sys.modules.pop(name)
             self.module._source_directory.cleanup()
 
     def diagnostics(self):
-        return json_finite(dict(protocol="upstream-race-pn-v2", validation=self.validation,
-                                config=asdict(self.cfg), upstream=self.stats,
-                                updates=self.evaluations, candidates_evaluated=len(self.evaluations),
-                                rule_version_by_decision=self.applied_versions,
-                                decision_source=self.decision_sources,
-                                generated_rule_decisions=self.decision_sources.count("generated")))
+        entries = self.transcript
+        by_role = {}
+        for entry in entries:
+            counts = by_role.setdefault(entry["role"], dict(calls=0, input_tokens=0, output_tokens=0))
+            counts["calls"] += 1
+            counts["input_tokens"] += entry["input_tokens"]
+            counts["output_tokens"] += sum(entry["output_tokens"])
+        calls = len(entries)
+        return json_finite(dict(
+            protocol="upstream-race-pn-v3", validation=self.validation,
+            config=asdict(self.cfg), upstream=self.stats,
+            updates=self.evaluations, candidates_evaluated=len(self.evaluations),
+            rule_version_by_decision=self.applied_versions,
+            decision_source=self.decision_sources,
+            generated_rule_decisions=self.decision_sources.count("generated"),
+            model_calls_by_role=by_role if by_role else {},
+            total_input_tokens=sum(e["input_tokens"] for e in entries),
+            total_output_tokens=sum(sum(e["output_tokens"]) for e in entries),
+            mean_input_tokens=(sum(e["input_tokens"] for e in entries) / calls) if calls else 0.,
+            mean_output_tokens=(sum(sum(e["output_tokens"]) for e in entries) / calls) if calls else 0.,
+            mean_seconds_per_call=(sum(e["seconds"] for e in entries) / calls) if calls else 0.,
+            code_repairs=self.repairs,
+            transcript=str(self.transcript_path) if self.transcript_path else None))
