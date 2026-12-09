@@ -1,5 +1,7 @@
 # Toy example · RSS 调度与扰动
 
+按车间仿真时刻插单、改道并比较各方法滚动吞吐量，见[连续生产扰动实验](THROUGHPUT.md)。
+
 在远程服务器运行 **run_shift.py**，在绘图机上运行 **figure1.py**。两者通过一个文件 `figure1_data.json` 交接。该目录包含两套 timed Petri net、经模拟器复核的 OPT 证书和此例使用的 I2E 实现。建议从本仓库根目录执行以下命令。
 
 ## 1. 在服务器上生成结果

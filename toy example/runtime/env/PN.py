@@ -26,6 +26,16 @@ class PN:
             self.init_file = os.path.join(Config.PN_FILES_DIR, f"{file_prefix}_init.txt")
             self.matrix_file = os.path.join(Config.PN_FILES_DIR, f"{file_prefix}_matrix.txt")
             self._load_data()
+            # Optional execution checkpoint. Keep StartM as the structural marking
+            # used by feature extraction to identify resources and product families.
+            self.execution_start = None
+            checkpoint = os.path.join(Config.PN_FILES_DIR, f"{file_prefix}_state.npz")
+            if os.path.isfile(checkpoint):
+                with np.load(checkpoint, allow_pickle=False) as state:
+                    m, r = state["marking"], state["remaining"]
+                if m.shape != self.StartM.shape or r.shape != (self.N_P, self.MAX_TOK_PA):
+                    raise ValueError(f"Incompatible timed marking: {checkpoint}")
+                self.execution_start = (m, r)
 
     def save_to_files(self, output_dir: str, file_prefix: str):
         """
@@ -142,6 +152,9 @@ class PN:
                     self.LMINUS[p, t] = 0
 
     def get_initial_state(self):
+        if getattr(self, "execution_start", None) is not None:
+            m, r = self.execution_start
+            return m.copy(), r.copy()
         # StartR 所有元素初始化为 0
         StartR = np.zeros((self.N_P, self.MAX_TOK_PA), dtype=np.float32)
         return self.StartM.copy(), StartR.copy()
