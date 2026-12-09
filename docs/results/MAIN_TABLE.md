@@ -31,9 +31,9 @@ increments up to the deadlock.
 | `Huang2012Fig1Revised_4444` | **1543** | 4324 | 4129 | 1365 | 3876 | 4034 | 4052 |
 | `Chen2011Big_11112` | **44** | 97 | 72 | 54 | 82 | 90 | 71 |
 | `Chen2011Big_22222` | **61** | deadlock | deadlock | 77 | deadlock | 125 | 100 |
-| `Chen2011Big_33333` | queued | deadlock | deadlock | deadlock | deadlock | deadlock | 143 |
+| `Chen2011Big_33333` | **99** | deadlock | deadlock | deadlock | deadlock | deadlock | 143 |
 
-`Chen2011Big_33333` (RSS) is running now and writes into `runs/RSS/Chen2011Big/33333/`.
+All sixteen RSS cells are complete; `Chen2011Big_33333` finished at 99.
 
 ## Protocol, and why the action space is unfiltered
 
