@@ -1114,3 +1114,64 @@ Archive checksums (each gunzipped and re-checked with `pragma integrity_check` o
 
 The four runs were chained by `/tmp/chain_31b0561.sh`; per-instance logs are also kept as
 `terminal.log` inside each directory.
+
+---
+
+# RACE-Sched on `ChenFig5_22` and `ChenFig6_222`
+
+Two single-episode RACE-Sched runs on the RSS timed Petri net, executed by
+`race_sched_reproduction/run_pn.py` from branch `repro/race-sched` at commit
+[`5eeefc9`](https://github.com/MartiniiiK/Recursive-Self-Scheduling/commit/5eeefc93a992617370873e6e0a689d94e84f7b17),
+driving the local Qwen3-4B-Instruct-2507. Artifacts live in
+`docs/results/race_sched/<instance>/race.json`, with the full environment and
+provenance record in `docs/results/race_sched/PROVENANCE.md`.
+
+| | `ChenFig5_22` | `ChenFig6_222` |
+|---|---:|---:|
+| outcome | completed | completed |
+| **makespan** | **48.0** | **68.0** |
+| decisions / increments | 24 | 32 |
+| sum of increments equals makespan | yes | yes |
+| replay verified | **True** | **True** |
+| action mask / filtered choices | `live` / 4 | `live` / 1 |
+| seed | 7 | 7 |
+| model calls / candidates evaluated | 6 / 2 | 6 / 2 |
+| rule versions used | `[0]` | `[0]` |
+
+Both runs proposed two candidate rules and rejected both, so
+`rule_version_by_decision` stays `0` for every decision and the schedules come from
+the initial zero-shot priority function:
+
+| instance | decision | incumbent (makespan / flow) | candidate | verdict |
+|---|---:|---|---:|---|
+| `ChenFig5_22` | 0 | 27.0 / 72.0 | 37.0 / 98.0 | reject (+37 %) |
+| `ChenFig5_22` | 8 | 27.0 / 72.0 | 35.0 / 92.0 | reject (+30 %) |
+| `ChenFig6_222` | 0 | 27.0 / 72.0 | 35.0 / 92.0 | reject (+30 %) |
+| `ChenFig6_222` | 8 | 27.0 / 72.0 | 35.0 / 81.0 | reject (+12 % flow) |
+
+Acceptance is decided by re-running both rules on the validation instances
+`ChenFig5_11` and `ChenFig5_33` with independent replay, which is why the incumbent
+column reads 27.0 / 72.0 in both runs.
+
+For reference on the same two rows, RSS on `31b0561` reached **35** on `ChenFig5_22`
+and **44** on `ChenFig6_222` (see `main_table_31b0561/`).
+
+## Provenance notes
+
+- `pn_instances/` on the branch only ships `ChenFig5_11/22/33`; `ChenFig6_222` was run
+  with `--pn-files /home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles`, and the executed files
+  are pinned by the `pn_sha256` recorded inside each JSON.
+- Upstream sources are pinned by `upstream.py`; only `bench`
+  (`08975bf4a0473c5dff9177393bc6743db9ddc946`) and `race`
+  (`e44c3aa92f29d93208c3942d6d704216c1d06e62`) were fetched, because those are the only
+  two the `race` path loads.
+- **Disclosure:** the host's egress measured 18-45 KiB/s (confirmed against a non-GitHub
+  endpoint at 43 KiB/s), so the two checkouts were fetched through the `ghfast.top`
+  GitHub mirror at 360-884 KiB/s. Because that is third-party transit, the pinned
+  revisions were re-verified with `git rev-parse HEAD` after the fetch; both match
+  `upstream.py`.
+- Stack: Python 3.14.4, numpy 2.5.2, torch 2.13.0+cu130, transformers 5.23.0.
+  `requirements.txt` pins `numpy<2` and two older scipy/matplotlib versions that have no
+  wheels for Python 3.14, so the remaining requirements were installed without touching
+  numpy or torch. `pymoo` is absent, so both logs carry the MOO and hybrid calibrator
+  warnings; these runs did not use them.
