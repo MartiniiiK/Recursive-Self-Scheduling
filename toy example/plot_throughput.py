@@ -12,10 +12,11 @@ import numpy as np
 
 
 STYLES = {
-    "rss": ("RSS", "#183F58"), "rss-pilot": ("RSS pilot", "#59636C"),
-    "fifo": ("FIFO", "#72926A"), "spt": ("SPT", "#A76522"), "lpt": ("LPT", "#8477A6"),
-    "dan": ("DAN", "#4D94B4"), "iddqn": ("IDDQN", "#C46C85"), "ppo-oc": ("PPO-OC", "#797137"),
-    "hmpsac": ("HMPSAC", "#258979"), "race": ("RACE-Sched", "#C34737"),
+    "rss": ("RSS", "#0072B2", "o"), "rss-pilot": ("RSS pilot", "#0072B2", "o"),
+    "fifo": ("FIFO", "#777777", "x"), "spt": ("SPT", "#D55E00", "s"),
+    "lpt": ("LPT", "#8656A1", "D"), "dan": ("DAN", "#449DCA", "^"),
+    "iddqn": ("IDDQN", "#CC79A7", "v"), "ppo-oc": ("PPO-OC", "#009E73", "P"),
+    "hmpsac": ("HMPSAC", "#D89100", "h"), "race": ("RACE-Sched", "#324768", "<"),
 }
 
 
@@ -50,58 +51,44 @@ def first_dip(x, y, event, left, right):
                 view_start=left, observed_until=right, status=status)
 
 
-def draw(runs, window, out, full):
+def draw(runs, window, out, full, interval=5):
     event = runs[0]["event"]["time"]
     end = max(r["last_time"] for r in runs)
     left = 0 if full else max(0, event-window)
     right = end if full else min(end, event+3*window)
-    columns = min(2, len(runs))
-    rows = (len(runs)+columns-1)//columns
-    fig, axes = plt.subplots(rows, columns, squeeze=False, sharex=True, sharey=True,
-                             figsize=(3.6*columns, .83*rows+.42), layout="constrained")
+    fig, ax = plt.subplots(figsize=(6.4, 3.15), layout="constrained")
     summaries = []
-    ymax = 0.
-    for ax, run in zip(axes.flat, sorted(runs, key=lambda r:list(STYLES).index(r["method"]))):
-        name, color = STYLES[run["method"]]
+    curves = []
+    # Evaluate on one common grid, including short dips that a coarse grid can miss.
+    samples = [left, right, event, *np.arange(left, right, interval)]
+    for run in sorted(runs, key=lambda r: list(STYLES).index(r["method"])):
         times = [job["time"] for job in run["completions"]]
         observed = min(right, run["last_time"])
         x, y = rolling(times, run["last_time"], window)
         info = first_dip(x, y, event, left, observed)
         summaries.append(dict(method=run["method"], event=event, window=window, **info))
+        curves.append((run["method"], observed, x, y))
+        samples.extend(t for t in (info["drop"], info["recovery"], observed) if t is not None)
 
-        ticks = np.unique(np.r_[left, x[(x >= left) & (x <= observed)], observed])
-        rates = y[np.searchsorted(x, ticks, side="right")-1]
-        ymax = max(ymax, rates.max())
-        ax.hlines(info["reference"], left, observed, color="#A2ACB3", lw=.8, ls=(0,(2,2)))
-        ax.axvline(event, color="#454D55", ls=(0,(4,3)), lw=.85)
-        ax.step(ticks, rates, where="post", color=color, lw=1.2)
-        drop, recovery = info["drop"], info["recovery"]
-        if drop is not None:
-            ax.axvspan(drop, observed if recovery is None else recovery,
-                       facecolor="#F8DDCB", linewidth=0, zorder=0)
-            for moment, symbol in [(drop,"v"),(recovery,"^")]:
-                if moment is not None:
-                    value = y[np.searchsorted(x, moment, side="right")-1]
-                    ax.plot(moment, value, marker=symbol, color="#934626", ms=3.8)
-        ax.set_title(name, loc="left", fontsize=8, fontweight="bold", color=color, pad=3)
-        ax.set_title(info["status"], loc="right", fontsize=7, color="#5B5754", pad=3)
-        ax.spines[["top","right"]].set_visible(False)
-        ax.spines[["bottom","left"]].set(color="#B8BEC2", linewidth=.55)
-        ax.tick_params(length=2, width=.55, labelsize=6.5, pad=2)
-    for ax in list(axes.flat)[len(runs):]:
-        ax.set_visible(False)
-    for i, ax in enumerate(list(axes.flat)[:len(runs)]):
-        if i+columns >= len(runs):
-            ax.tick_params(labelbottom=True)
-    axes[0,0].set(xlim=(left,right), ylim=(-.07*max(ymax,1/window),1.10*max(ymax,1/window)))
-    axes[0,0].yaxis.set_major_locator(MaxNLocator(nbins=3, min_n_ticks=2))
-    axes[0,0].xaxis.set_major_locator(MaxNLocator(nbins=7, integer=True))
-    # Always print the event time on the shared simulation-time axis.
-    xticks = axes[0,0].get_xticks()
-    xticks = xticks[(xticks>=left) & (xticks<=right) & (abs(xticks-event)>(right-left)*.055)]
-    axes[0,0].set_xticks(sorted([*xticks,event]))
-    fig.supxlabel("Simulation time", fontsize=8)
-    fig.supylabel("Rolling throughput (jobs / time unit)", fontsize=8)
+    grid = np.unique(samples)
+    for method, observed, x, y in curves:
+        name, color, marker = STYLES[method]
+        t = grid[grid <= observed]
+        rates = y[np.searchsorted(x, t, side="right")-1]
+        ax.plot(t, rates, color=color, marker=marker, lw=1.2, ms=3,
+                markerfacecolor="white", markeredgewidth=.65, label=name,
+                zorder=3 if method in ("rss", "rss-pilot") else 2)
+    ax.axvline(event, color="#242424", ls="--", lw=1.15,
+               label=rf"$T_{{\rm event}}={event:g}$", zorder=1.8)
+    ax.set(xlim=(left,right), xlabel="Simulation time", ylabel="Rolling throughput")
+    ax.margins(y=.08)
+    ax.xaxis.set_major_locator(MaxNLocator(nbins=8, integer=True))
+    ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
+    ax.grid(color="#D2D4D6", linestyle="--", linewidth=.5)
+    ax.set_axisbelow(True)
+    ax.legend(loc="lower center", bbox_to_anchor=(.5,1.01), ncol=min(5,len(curves)+1),
+              frameon=False, fontsize=8, columnspacing=1.25, handlelength=1.7,
+              handletextpad=.45, borderaxespad=.25)
     for ext in ("pdf","png","svg"):
         fig.savefig(out/f"rolling_throughput.{ext}",dpi=240)
     plt.close(fig)
@@ -118,9 +105,10 @@ def main():
     p.add_argument("--window", type=int, default=30)
     p.add_argument("--out", type=Path, default=Path("throughput-figure"))
     p.add_argument("--full", action="store_true", help="Show the full production timeline")
+    p.add_argument("--interval", type=int, default=5, help="Spacing of the common display grid")
     args = p.parse_args()
-    if args.window < 1:
-        p.error("Window must be positive")
+    if min(args.window, args.interval) < 1:
+        p.error("Window and sampling interval must be positive")
     runs = [json.loads(f.read_text(encoding="utf-8")) for f in args.records]
     if len({(r["protocol"],r["copies"],r["seed"],r["event"]["time"]) for r in runs}) != 1:
         p.error("Use a common protocol, batch size, seed and event time")
@@ -131,7 +119,7 @@ def main():
         p.error("Supply one trace per method")
     args.out.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"pdf.fonttype":42, "svg.fonttype":"none", "font.size":8})
-    draw(runs, args.window, args.out, args.full)
+    draw(runs, args.window, args.out, args.full, args.interval)
 
 
 if __name__ == "__main__":
