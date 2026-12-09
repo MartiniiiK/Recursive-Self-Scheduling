@@ -24,7 +24,7 @@ def rss_plan(args, net, index, policy, event):
     class Replanner(I2ERunner):
         def _instance_line(self):
             return super()._instance_line() + (
-                f"\nAt simulation time {event['time']} two valve bodies arrived. "
+                f"\nAt simulation time {event['time']} {len(event['inserted'])} valve bodies arrived. "
                 "Future valve fine boring uses the five-axis mill for 11 units. "
                 "Continue from the current marking and remaining times."
                 if event else "")
@@ -155,7 +155,8 @@ def main():
     p.add_argument("--method", choices=METHODS, required=True)
     p.add_argument("--out", type=Path, required=True, help="New directory for this method")
     p.add_argument("--event-time", type=int, default=50)
-    p.add_argument("--copies", type=int, default=1, help="Initial batches of 3H, 3V, 2P")
+    p.add_argument("--scenario", choices=("fixture","reentrant"), default="fixture")
+    p.add_argument("--copies", type=int, default=1, help="Number of initial batches")
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--rounds", type=int, default=24, help="RSS search rounds per planning call")
     p.add_argument("--slots", type=int, default=16)
@@ -180,7 +181,7 @@ def main():
     folder = (args.out/"nets").resolve()
     folder.mkdir()
     Config.PN_FILES_DIR = str(folder)
-    cell = Cell.build(False,args.copies)
+    cell = Cell.build(False,args.copies,scenario=args.scenario)
     cell.write(folder)
     execution = Execution(cell, PN(cell.name))
     baseline = None
@@ -194,11 +195,11 @@ def main():
     finally:
         if args.method == "race" and baseline:
             baseline.actor.close()
-    expected = 8*args.copies+2
+    expected = sum(cell.lots.values()) + len(event["inserted"])
     done = execution.completions
     if len({d["job"] for d in done}) != len(done) or (post=="completed" and len(done)!=expected):
         raise RuntimeError("Inconsistent finished-job ledger")
-    record = dict(protocol="fixture-throughput-v1", method=args.method, seed=args.seed,
+    record = dict(protocol="fixture-throughput-v1", scenario=args.scenario, method=args.method, seed=args.seed,
                   copies=args.copies, expected_jobs=expected, event=event, pre_status=pre,
                   outcome=post, last_time=execution.now, completions=done, firings=execution.log,
                   parameters={k:str(v) if isinstance(v,Path) else v for k,v in vars(args).items()})

@@ -14,28 +14,28 @@ class Cell:
     holds: dict
     edges: list
     lots: dict
+    scenario: str
 
     @classmethod
-    def build(cls, shifted, copies, legacy=False):
+    def build(cls, shifted, copies, legacy=False, scenario="fixture"):
         phase = PHASES[int(shifted)]
-        lots, places, holds, _, edges, _ = instance(phase)
-        lots = {f: n * copies for f, n in instance(PHASES[0])[0].items()}
-        if shifted:
-            lots["V"] += 2
+        target, places, holds, _, edges, _ = instance(phase, scenario)
+        base = instance(PHASES[0], scenario)[0]
+        lots = {f: n * copies + target[f] - n for f, n in base.items()}
         if legacy:
             # A valve already fine-boring holds F and K until entering inspection.
             # Only this in-flight valve can take this tail in the actual marking.
             lots["V"] -= 1
             lots["L"] = 1
             for p, res, dwell in [("L_in", "", 0), ("L_bore", "FK", 7),
-                                  ("L_inspect", "I", 9), ("L_out", "", 0)]:
+                                  ("L_inspect", "I", places["V4_0"][1]), ("L_out", "", 0)]:
                 places[p] = (0, dwell, 0)
                 holds[p] = res
             edges.extend([("L_in", "L_bore"), ("L_bore", "L_inspect"), ("L_inspect", "L_out")])
         for family, n in lots.items():
             places[family+"_in"] = (n, 0, 0)
             places[family+"_out"] = (0, 0, n)
-        return cls(phase, places, holds, edges, lots)
+        return cls(phase, places, holds, edges, lots, scenario)
 
     def write(self, folder):
         names = list(self.places)
@@ -105,10 +105,12 @@ class Execution:
         remaining = np.maximum(self.r - elapsed, 0)
         old = self.cell
         legacy = bool(self.jobs["V3_0"])
-        new = Cell.build(True, copies, legacy)
+        new = Cell.build(True, copies, legacy, old.scenario)
         if legacy:
             self.jobs["L_bore"] = self.jobs.pop("V3_0")
-        self.add("V", old.lots["V"] + 1, 2)
+        arrivals = new.lots["V"] + new.lots.get("L", 0) - old.lots["V"]
+        first = old.lots["V"] + 1
+        self.add("V", first, arrivals)
         new.write(folder)
         pn = load_pn(new.name)
         _, r = pn.get_initial_state()
@@ -121,6 +123,6 @@ class Execution:
         np.savez(folder / (new.name+"_state.npz"), marking=m, remaining=r)
         self.cell, self.pn = new, load_pn(new.name)
         self.m, self.r = self.pn.get_initial_state()
-        return dict(time=when, inserted=[f"V{i:03d}" for i in (old.lots["V"]+1,old.lots["V"]+2)],
+        return dict(time=when, inserted=[f"V{i:03d}" for i in range(first, first+arrivals)],
                     legacy_job=list(self.jobs["L_bore"]), jobs_at_event={p:list(q) for p,q in self.jobs.items() if q},
                     remaining_by_place={p:float(self.r[i].max()) for i,p in enumerate(new.places) if self.r[i].any()})

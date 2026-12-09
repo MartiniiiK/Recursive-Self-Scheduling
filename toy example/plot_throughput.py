@@ -51,7 +51,7 @@ def first_dip(x, y, event, left, right):
                 view_start=left, observed_until=right, status=status)
 
 
-def draw(runs, window, out, full, interval=5):
+def draw(runs, window, out, full, interval=5, deadline=None):
     event = runs[0]["event"]["time"]
     end = max(r["last_time"] for r in runs)
     left = 0 if full else max(0, event-window)
@@ -103,6 +103,47 @@ def draw(runs, window, out, full, interval=5):
         writer = csv.DictWriter(stream,fieldnames=list(summaries[0]))
         writer.writeheader()
         writer.writerows(summaries)
+    if deadline is not None:
+        production_results(runs, out, event, deadline)
+
+
+def production_results(runs, out, event, deadline):
+    """Show schedule length and output at the same predeclared time for all methods."""
+    rows = []
+    for run in runs:
+        complete = run["outcome"] == "completed"
+        times = [entry["time"] for entry in run["completions"]]
+        observed = complete or deadline <= run["last_time"]
+        rows.append(dict(method=run["method"], outcome=run["outcome"],
+                         makespan=run["last_time"] if complete else None,
+                         deadline=deadline, jobs_by_deadline=sum(t <= deadline for t in times) if observed else None,
+                         jobs_after_event_by_deadline=sum(event <= t <= deadline for t in times) if observed else None,
+                         jobs_at_stop=len(times), last_time=run["last_time"]))
+    rows.sort(key=lambda row: list(STYLES).index(row["method"]))
+    with (out/"production.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    fig, axes = plt.subplots(1, 2, sharey=True, figsize=(6.4, .28*len(rows)+.85), layout="constrained")
+    for ax, key, title in zip(axes, ("makespan","jobs_by_deadline"),
+                              ("Makespan", f"Jobs completed by t = {deadline:g}")):
+        for i, row in enumerate(rows):
+            val = row[key]
+            color = "#004D90" if row["method"] in ("rss","rss-pilot") else "#879DAA"
+            if val is None:
+                ax.text(0,i,"No complete schedule" if key=="makespan" else "Observation ended",va="center",fontsize=7)
+            else:
+                ax.barh(i,val,height=.48,color=color)
+                ax.annotate(f"{val:g}", (val,i), xytext=(3,0),textcoords="offset points",va="center",fontsize=7)
+        ax.set_title(title,fontsize=9)
+        ax.margins(x=.2)
+        ax.spines[["top","right"]].set_visible(False)
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=5,integer=True))
+    axes[0].set_yticks(range(len(rows)),[STYLES[row["method"]][0] for row in rows])
+    axes[0].invert_yaxis()
+    for ext in ("pdf","png","svg"):
+        fig.savefig(out/f"production.{ext}",dpi=240)
+    plt.close(fig)
 
 
 
@@ -113,12 +154,15 @@ def main():
     p.add_argument("--out", type=Path, default=Path("throughput-figure"))
     p.add_argument("--full", action="store_true", help="Show the full production timeline")
     p.add_argument("--interval", type=int, default=5, help="Spacing of the common display grid")
+    p.add_argument("--deadline", type=int, help="Also compare makespan and completed jobs at this simulation time")
     args = p.parse_args()
     if min(args.window, args.interval) < 1:
         p.error("Window and sampling interval must be positive")
     runs = [json.loads(f.read_text(encoding="utf-8")) for f in args.records]
-    if len({(r["protocol"],r["copies"],r["seed"],r["event"]["time"]) for r in runs}) != 1:
-        p.error("Use a common protocol, batch size, seed and event time")
+    if len({(r["protocol"],r.get("scenario","fixture"),r["copies"],r["seed"],r["event"]["time"]) for r in runs}) != 1:
+        p.error("Use a common protocol, scenario, batch size, seed and event time")
+    if args.deadline is not None and args.deadline < runs[0]["event"]["time"]:
+        p.error("Use a deadline at or after the intervention")
     if any(r["protocol"] != "fixture-throughput-v1" for r in runs):
         p.error("Unsupported protocol")
     methods = [r["method"] for r in runs]
@@ -126,7 +170,7 @@ def main():
         p.error("Supply one trace per method")
     args.out.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"pdf.fonttype":42, "svg.fonttype":"none", "font.size":8})
-    draw(runs, args.window, args.out, args.full, args.interval)
+    draw(runs, args.window, args.out, args.full, args.interval, args.deadline)
 
 
 if __name__ == "__main__":

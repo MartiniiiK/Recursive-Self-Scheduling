@@ -1,5 +1,29 @@
 # 连续生产中的插单、改道与滚动吞吐量
 
+## 服务器一键运行：回流加工场景
+
+从 RSS-V2 仓库根目录执行。使用 Python 3.12、与 GPU 匹配的 CUDA PyTorch，并确保服务器能访问依赖仓库。默认正式运行 RSS、FIFO、SPT、LPT、DAN、IDDQN、PPO-OC、HMPSAC、RACE-Sched。
+
+```bash
+git pull --ff-only origin RSS-V2
+python -u "toy example/run_reentrant_suite.py" --install-deps \
+  --model /home/kyle/models/Qwen3-4B-Instruct-2507 --out runs/reentrant-seed17
+```
+
+如有已训练的 PN 权重，追加 `--checkpoint-dir /path/to/pn-checkpoints`；RSS 的 LoRA 可通过 `--init-ckpt /path/to/adapter.pt` 指定。默认程序取固定提交的 baseline 适配，准备上游依赖，复用已有权重，并仅为缺失的三个可训练模型在独立 Chen 算例上训练（每阶段默认 100 回合）。已有适配目录可通过 `--baseline-dir /path/to/race_sched_reproduction` 指定。已配置环境可省略 `--install-deps`。程序先写入 `suite.json`；相同参数重启会复用各方法已完成写入的 `throughput.json`。单独跑一个方法可用 `run_throughput.py --scenario reentrant`。
+
+**生产系统。** 初始订单为 4 件壳体、4 件阀体、3 件载板。铣床 M、柔性中心 F、磨床 G、清洗站 W、检验站 I、缓冲 B 各有一个工位，两套共享夹具 K。相邻工序交接时，下游被占会阻塞上游。括号内是加工时长。
+
+- 壳体持夹具上 M(5)，选 F(11) 或 M(15) 镗削，再上 G(6)。进入 B 时释放夹具，返回 M(4)，最后经 I(4) 出站。
+- 阀体持夹具经过 F(6)、W(4)、F(7)，进入 I(6) 时释放夹具。
+- 载板经过 M(4)、W(5)，选 G(8) 或 F(11)，进入 B，返回 G(4)，最后经 I(4) 出站。
+
+**扰动与决策。** 在 t=50 追加 4 件阀体，并把尚未开工的阀体精镗改为 M(11)。正在精镗的阀体按原工时占用 F 和夹具直至交接。此后 M 同时服务新阀体和从缓冲区回流的壳体。载板如果占着 B 等磨床，会影响上游工件释放设备和夹具。局部加工时间更短的分支可能让后续回流等待更久。所有方法使用同一事件、机器容量与阶段内可达性筛选。
+
+**输出。** `figure/rolling_throughput.pdf` 叠加各方法的滚动吞吐量；`figure/production.pdf` 并列给出完成全部 15 件的 makespan 和预先固定的 t=150 累计完工数。两图同时输出 PNG 和 SVG。`production.csv` 另记事件后至截止时刻的完工件数（含边界）、最终状态及观测截止时间。若扰动后的标识无法排完整批，执行器记录 `unrecoverable` 并终止，该方法保留在输出中；makespan 和超过观测时段的截止产量留空。搜索计算耗时不计入车间时钟。正式曲线来自本次服务器执行的逐件完工日志。
+
+## 原始共享夹具场景
+
 在 RSS-V2 仓库根目录运行。每个方法写入独立的新目录，可分别提交到服务器队列，拿回每个方法的 `throughput.json` 即可绘图。
 
 ## 准备环境

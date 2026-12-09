@@ -11,7 +11,7 @@ EVENT = ("Two valve bodies added (3 to 5). Valve fine boring now requires the fi
          "instead of the flexible center (11 instead of 7 time units). "
          "Reconsider which fixture commitment and inspection order to test.")
 
-def instance(phase):
+def instance(phase, scenario="fixture"):
     assert phase in PHASES
     after = phase == PHASES[1]
     lots = dict(H=3, V=5 if after else 3, P=2)
@@ -21,6 +21,18 @@ def instance(phase):
         "H": [[("MK",5)], [("FK",8),("MK",12)], [("GK",9)], [("B",0)], [("I",12)]],
         "V": [[("FK",6)], [("WK",4)], [("MK",11) if after else ("FK",7)], [("I",9)]],
         "P": [[("M",4)], [("W",6)], [("G",5)], [("B",0)], [("I",10)]]}
+    if scenario == "reentrant":
+        lots = dict(H=4, V=8 if after else 4, P=3)
+        # Both streams occupy the shared one-place buffer until their return
+        # machine is available. Releasing a fixture and clearing a buffer
+        # therefore depend on different downstream decisions.
+        stages["H"] = [[("MK",5)], [("FK",11),("MK",15)], [("GK",6)],
+                       [("B",0)], [("M",4)], [("I",4)]]
+        stages["V"][-1] = [("I",6)]
+        stages["P"] = [[("M",4)], [("W",5)], [("G",8),("F",11)],
+                       [("B",0)], [("G",4)], [("I",4)]]
+    elif scenario != "fixture":
+        raise ValueError(f"Unknown scenario {scenario}")
     places = {r:(c,0,c) for r,c in CAP.items()}
     stages_by_family, edges = {}, []
     occupancy = {}
