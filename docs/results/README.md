@@ -1,3 +1,10 @@
+
+## Sixteen-task table (all methods)
+
+`docs/results/MAIN_TABLE.md` is the single table for the sixteen main tasks and
+all seven methods (RSS, RACE, DAN, IDDQN, PPO-OC, HMPSAC, PNC-GAPPO), including
+the action-space protocol, the RACE token and acceptance statistics, and the
+PNC-GAPPO checkpoint caveat.  The runs themselves live under `runs/<METHOD>/<family>/<index>/`.
 # Runs on Huang 2012 Fig 1 (4444), 48 rounds x 16 slots
 
 Every number here is derived from the run's `record.sqlite` by `tools/export_run.py`; the
