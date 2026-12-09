@@ -1175,3 +1175,35 @@ and **44** on `ChenFig6_222` (see `main_table_31b0561/`).
   wheels for Python 3.14, so the remaining requirements were installed without touching
   numpy or torch. `pymoo` is absent, so both logs carry the MOO and hybrid calibrator
   warnings; these runs did not use them.
+
+### Four additional baselines on the same two instances
+
+`dan`, `iddqn`, `ppo-oc` and `hmpsac` were run on the same two instances with the branch
+defaults (`--seed 7`, `--interval 8`, `--action-mask live`, `--train-episodes 1`,
+`--train-instances ChenFig5_11`). All ten records (these four plus `race` per instance)
+are in `docs/results/race_sched/<instance>/<method>.json`, and
+`docs/results/race_sched/PROVENANCE.md` records their environment, provenance and the
+per-file checksums.
+
+| instance | method | makespan | decisions | Σ increments | verified |
+|---|---|---:|---:|---:|---|
+| `ChenFig5_22` | **iddqn** | **35.0** | 24 | 35.0 | True |
+| `ChenFig5_22` | **ppo-oc** | 37.0 | 24 | 37.0 | True |
+| `ChenFig5_22` | **hmpsac** | 38.0 | 24 | 38.0 | True |
+| `ChenFig5_22` | **dan** | 43.0 | 24 | 43.0 | True |
+| `ChenFig5_22` | race | 48.0 | 24 | 48.0 | True |
+| `ChenFig6_222` | **dan** | **42.0** | 32 | 42.0 | True |
+| `ChenFig6_222` | **iddqn** | 50.0 | 32 | 50.0 | True |
+| `ChenFig6_222` | **ppo-oc** | 51.0 | 32 | 51.0 | True |
+| `ChenFig6_222` | **hmpsac** | 51.0 | 32 | 51.0 | True |
+| `ChenFig6_222` | race | 68.0 | 32 | 68.0 | True |
+
+`dan` imports the released FJSP-DRL environment and the published SD2 10x5 PPO weights
+(`dan.py` inserts the pinned checkout on `sys.path`), so it is a genuine reference
+implementation; `iddqn`, `ppo-oc` and `hmpsac` are re-implementations inside
+`learning.py` and were trained for one episode per stage on `ChenFig5_11`, which makes
+these a smoke-level comparison rather than a tuned baseline.
+
+Against RSS on the same rows (`main_table_31b0561/`): RSS reaches **35** on `ChenFig5_22`
+and **44** on `ChenFig6_222`. So `iddqn` ties RSS on the first and `dan` is 2 better on
+the second.
