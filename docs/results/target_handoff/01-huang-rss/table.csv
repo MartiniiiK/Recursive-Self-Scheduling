@@ -1,0 +1,5 @@
+instance,FIFO,SPT,LPT,best_pdr,rss_best,result
+Huang2012Fig1RevisedBlocking_1111,401.0,deadlock,401.0,401.0,447.0,loss
+Huang2012Fig1RevisedBlocking_2222,793.0,deadlock,838.0,793.0,864.0,loss
+Huang2012Fig1RevisedBlocking_3333,1339.0,deadlock,deadlock,1339.0,1458.0,loss
+Huang2012Fig1RevisedBlocking_4444,1770.0,deadlock,deadlock,1770.0,1766.0,win
