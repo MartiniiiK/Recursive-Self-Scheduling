@@ -194,61 +194,113 @@ SERIES = {"RSS": ("online best makespan", "o", "#1f77b4"),
           "PDR": ("classical rules", None, None)}
 
 
+def curve(method, data):
+    """Best-so-far makespan against progress, empty when the cell kept no log."""
+    leaf = Path(data["source"]["path"])
+    if method == "RSS":
+        log = leaf / "rounds.jsonl"
+        if log.is_file():
+            best, out = None, []
+            for line in log.open(encoding="utf-8"):
+                row = json.loads(line)
+                if row.get("incumbent_after") is not None:
+                    best = row["incumbent_after"]
+                if best is not None:
+                    out.append((row["round"], best))
+            return out, "round"
+        return [], "round"
+    if method in ("DAN", "IDDQN", "PPO-OC", "HMPSAC", "P3O"):
+        log = leaf / "training.jsonl"
+        if log.is_file():
+            best, out = None, []
+            for line in log.open(encoding="utf-8"):
+                row = json.loads(line)
+                value = row.get("makespan")
+                if value is not None and (best is None or value < best):
+                    best = value
+                if best is not None:
+                    out.append((row["episode"], best))
+            return out, "episode"
+        return [], "episode"
+    return [], ""
+
+
 def draw(root, method, family, cells):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    opt_dir = root / "Opt" / family
     reference = {}
-    for leaf in sorted(opt_dir.glob("*/result.json")):
+    for leaf in sorted((root / "Opt" / family).glob("*/result.json")):
         data = read(leaf)
         if data.get("makespan") is not None:
             reference[data["index"]] = data["makespan"]
-    order = [idx for _, idx, _ in cells]
-    labels = order
-    fig, ax = plt.subplots(figsize=(5.4, 3.3), dpi=160)
-    gaps = [data.get("makespan") is None for _, _, data in cells]
-    if method == "PDR":
-        styles = (("FIFO", "#1f77b4", "o"), ("SPT", "#ff7f0e", "s"), ("LPT", "#2ca02c", "^"),
-                  ("best", "#111111", "D"))
-        for rule, colour, marker in styles:
-            ys = []
-            for _, _, data in cells:
-                if rule == "best":
-                    values = [v["makespan"] for v in data["rules"].values()
-                              if v["makespan"] is not None]
-                    ys.append(min(values) if values else float("nan"))
-                else:
-                    value = data["rules"][rule]["makespan"]
-                    ys.append(float("nan") if value is None else value)
-            ax.plot(range(len(cells)), ys, marker=marker, ms=4, lw=1.3, color=colour, label=rule)
+    curves, unit = {}, ""
+    for _, idx, data in cells:
+        points, unit = curve(method, data)
+        if points:
+            curves[idx] = points
+    fig, ax = plt.subplots(figsize=(5.6, 3.4), dpi=160)
+    if curves:
+        palette = ("#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#8c564b", "#17becf")
+        for position, (_, idx, data) in enumerate(cells):
+            colour = palette[position % len(palette)]
+            if idx in curves:
+                xs, ys = zip(*curves[idx])
+                ax.plot(xs, ys, lw=1.4, color=colour, label=idx)
+            elif data.get("makespan") is not None:
+                ax.scatter([0], [data["makespan"]], marker="x", s=30, color=colour,
+                           label=f"{idx} (final only)")
+        for idx in curves:
+            if idx in reference:
+                ax.axhline(reference[idx], ls=":", lw=1.0, color="#999999")
+        if reference:
+            ax.plot([], [], ls=":", lw=1.0, color="#999999", label="Opt (600 s)")
+        ax.set_xlabel(unit)
+        ax.set_ylabel("best makespan so far (lower is better)")
     else:
-        label, marker, colour = SERIES.get(method, (f"{method} makespan", "o", "#1f77b4"))
-        ys = [float("nan") if data.get("makespan") is None else data["makespan"]
-              for _, _, data in cells]
-        ax.plot(range(len(cells)), ys, marker=marker, ms=6, lw=1.5, color=colour, label=label)
-    if reference:
-        ys = [reference.get(idx, float("nan")) for _, idx, _ in cells]
-        ax.plot(range(len(cells)), ys, ls="--", lw=1.1, color="#999999", marker="*", ms=6,
-                label="Opt (600 s)")
-    ax.set_xticks(range(len(cells)), labels)
-    ax.set_xlabel("lotsize index")
-    ax.set_ylabel("makespan (lower is better)")
+        order = [idx for _, idx, _ in cells]
+        gaps = [data.get("makespan") is None for _, _, data in cells]
+        if method == "PDR":
+            styles = (("FIFO", "#1f77b4", "o"), ("SPT", "#ff7f0e", "s"), ("LPT", "#2ca02c", "^"),
+                      ("best", "#111111", "D"))
+            for rule, colour, marker in styles:
+                ys = []
+                for _, _, data in cells:
+                    if rule == "best":
+                        values = [v["makespan"] for v in data["rules"].values()
+                                  if v["makespan"] is not None]
+                        ys.append(min(values) if values else float("nan"))
+                    else:
+                        value = data["rules"][rule]["makespan"]
+                        ys.append(float("nan") if value is None else value)
+                ax.plot(range(len(cells)), ys, marker=marker, ms=4, lw=1.3, color=colour, label=rule)
+        else:
+            label, marker, colour = SERIES.get(method, (f"{method} makespan", "o", "#1f77b4"))
+            ys = [float("nan") if data.get("makespan") is None else data["makespan"]
+                  for _, _, data in cells]
+            ax.plot(range(len(cells)), ys, marker=marker, ms=6, lw=1.5, color=colour, label=label)
+        if reference:
+            ax.plot(range(len(cells)), [reference.get(idx, float("nan")) for _, idx, _ in cells],
+                    ls="--", lw=1.1, color="#999999", marker="*", ms=6, label="Opt (600 s)")
+        ax.set_xticks(range(len(cells)), order)
+        ax.set_xlabel("lotsize index")
+        ax.set_ylabel("makespan (lower is better)")
+        values = [y for line in ax.lines for y in line.get_ydata() if y == y]
+        low, high = (min(values), max(values)) if values else (0.0, 1.0)
+        span = (high - low) or max(abs(high), 1.0)
+        marks = [i for i, gap in enumerate(gaps) if gap]
+        bottom = low - (0.12 * span if marks else 0.06 * span)
+        ax.set_ylim(bottom, high + 0.08 * span)
+        if marks:
+            ax.scatter(marks, [bottom + 0.03 * (high + 0.08 * span - bottom)] * len(marks),
+                       marker="x", s=26, color="#aaaaaa", label="unsolved (deadlock)")
     ax.set_title(f"{method} · {family}", fontsize=11)
     ax.grid(True, ls=":", lw=0.6, color="#bbbbbb")
-    values = [y for line in ax.lines for y in line.get_ydata() if y == y]
-    low, high = (min(values), max(values)) if values else (0.0, 1.0)
-    span = (high - low) or max(abs(high), 1.0)
-    marks = [i for i, gap in enumerate(gaps) if gap]
-    bottom = low - (0.12 * span if marks else 0.06 * span)
-    ax.set_ylim(bottom, high + 0.08 * span)
-    if marks:
-        ax.scatter(marks, [bottom + 0.03 * (high + 0.08 * span - bottom)] * len(marks),
-                   marker="x", s=26,
-                   color="#aaaaaa", label="unsolved (deadlock)")
     ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
-    out = root / method / family / "makespan_vs_lotsize.png"
+    out = root / method / family / "makespan.png"
+    stale = root / method / family / "makespan_vs_lotsize.png"
+    stale.unlink(missing_ok=True)
     tmp = out.with_suffix(".png.tmp")
     fig.savefig(tmp, format="png")
     plt.close(fig)
