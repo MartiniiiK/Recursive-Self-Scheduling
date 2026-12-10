@@ -13,8 +13,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.target_baseline import digest, store
+from tools.main_table_classical import BLOCKING_HUANG as HUANG, INSTANCES
 
-HUANG = [f"Huang2012Fig1RevisedBlocking_{str(i)*4}" for i in range(1, 5)]
 PILOT = "ChenFig6_111"
 ARMS = {"full": "Full RSS", "no_distillation": "w/o Self-Distillation",
         "no_trajectory_reuse": "w/o Trajectory Reuse", "no_online_update": "w/o Policy Update"}
@@ -220,7 +220,6 @@ def main():
     parser.add_argument("--huang-run", type=Path, required=True, help="existing four-case RSS batch directory")
     parser.add_argument("--work", type=Path, default=ROOT / "runs/target_handoff")
     args = parser.parse_args()
-    from tools.main_table_classical import INSTANCES
     work = args.work.resolve()
     if args.huang_run.resolve() in (work, *work.parents):
         parser.error("the work directory must be outside the existing Huang run")
@@ -246,8 +245,9 @@ def main():
         progress(work, "Pilot ready: chenfig6_111.tex; ablation scope closed pending author decision.")
         huang_report(work)
         summary = work / "baseline_results.json"
-        results = {(r["instance"],r["method"]):r for r in json.loads(summary.read_text())} if summary.exists() else {}
-        for name in [*HUANG, *INSTANCES]:
+        results = {(r["instance"],r["method"]):r for r in json.loads(summary.read_text())
+                   if r["instance"] in INSTANCES} if summary.exists() else {}
+        for name in sorted(INSTANCES, key=lambda name: name not in HUANG):
             methods = ("dan","iddqn","ppo-oc","hmpsac","p3o","race") if name in HUANG else ("dan","iddqn","ppo-oc")
             for method in methods:
                 row, source = race(name,work) if method == "race" else learned(name,method,work)

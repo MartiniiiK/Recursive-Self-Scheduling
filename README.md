@@ -246,7 +246,8 @@ diff <(jq -S . /tmp/det_a/proposals.jsonl) <(jq -S . /tmp/det_b/proposals.jsonl)
 
 ## Rerun Opt, FIFO, SPT and LPT for the main table
 
-With `RSS_PN_ROOT` set as above, run all 16 main-table instances on CPU:
+With `RSS_PN_ROOT` set as above, the default CPU run covers the 12 Chen and four
+`Huang2012Fig1RevisedBlocking` instances in the current main table:
 
 ```bash
 python tools/main_table_classical.py --seconds 600

@@ -1,4 +1,4 @@
-"""Run the four classical columns of docs/results/MAIN_TABLE.md (CPU only)."""
+"""Run the four classical columns of the current main table (CPU only)."""
 import argparse
 import csv
 import hashlib
@@ -12,23 +12,21 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from rss.baselines.classical import dispatch, shortest_schedule, verify
-from rss.core.sim import Config, PN
-
-
+BLOCKING_HUANG = [f"Huang2012Fig1RevisedBlocking_{str(lot) * 4}" for lot in range(1, 5)]
 INSTANCES = [
     "ChenFig5_11", "ChenFig5_22", "ChenFig5_33", "ChenFig5_44", "ChenFig5_55",
     "ChenFig6_111", "ChenFig6_222", "ChenFig6_333", "ChenFig6_444",
-    "Huang2012Fig1Revised_1111", "Huang2012Fig1Revised_2222",
-    "Huang2012Fig1Revised_3333", "Huang2012Fig1Revised_4444",
+    *BLOCKING_HUANG,
     "Chen2011Big_11112", "Chen2011Big_22222", "Chen2011Big_33333",
 ]
 RULES = ("FIFO", "SPT", "LPT")
 
 
 def main():
+    from rss.core.sim import Config, PN
     parser = argparse.ArgumentParser(description=__doc__)
-    blocking = [f"Huang2012Fig1RevisedBlocking_{str(lot) * 4}" for lot in range(1, 5)]
-    parser.add_argument("--instances", nargs="+", choices=INSTANCES + blocking, default=INSTANCES)
+    archived_huang = [f"Huang2012Fig1Revised_{str(lot) * 4}" for lot in range(1, 5)]
+    parser.add_argument("--instances", nargs="+", choices=INSTANCES + archived_huang, default=INSTANCES)
     parser.add_argument("--seconds", type=float, default=600, help="Opt search seconds per instance")
     parser.add_argument("--pn-files", type=Path, default=Path(Config.PN_FILES_DIR))
     parser.add_argument("--out", type=Path, help="new output directory (default: a new runs/classical-* folder)")

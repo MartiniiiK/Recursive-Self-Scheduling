@@ -1,6 +1,6 @@
 # 远程实验交接清单
 
-当前交付物是四个阻塞版 Huang 的完整对照、原主表三种学习方法的协议修订，以及一张 ChenFig6_111 消融表。三项都在独立的新工作目录中执行。已经启动的 Huang RSS 是这批实验的数据来源，保持它原有的进程、检出目录、随机种子和输出目录。
+当前主表共 16 个实例，包含 12 个 Chen 实例和 4 个阻塞版 Huang 实例。四个阻塞版 Huang 已替换原 Huang 的四行。当前交付物是新版 Huang 的完整对照、12 个 Chen 实例上三种学习方法的结果，以及一张 ChenFig6_111 消融表。三项都在独立的新工作目录中执行。已经启动的阻塞版 Huang RSS 是这批实验的数据来源，保持它原有的进程、检出目录、随机种子和输出目录。
 
 ## 启动和监控
 
@@ -46,13 +46,13 @@ cat "$PAPER_WORK/chenfig6_111.tex"
 
 四个目标为 `Huang2012Fig1RevisedBlocking_{1111,2222,3333,4444}`。输出 `huang_results.md`，先标记 pending，随后逐格写入结果。
 
-## 任务 2 · 修订原主表的训练协议
+## 任务 2 · 补齐 12 个 Chen 实例的三种学习方法
 
-原 16 个实例取自 `tools/main_table_classical.py::INSTANCES`。每个实例重新训练 DAN、IDDQN、PPO-OC，共 48 格。全程使用本实例的 init/matrix；不加载公开调度权重、其他实例的 checkpoint 或训练中途较好的权重。DAN 沿用固定 DAN 网络和 PN 残余车间投影，以 clipped PPO 在选定的目标上训练；IDDQN、PPO-OC 和新 Huang 上的 HMPSAC 使用固定复现代码的学习规则。旧 P3O 列按作者指定保留，旧 HMPSAC 列也保留原协议；原主表之外不追加旧方法的训练。
+本项只对 ChenFig5 的 5 个实例、ChenFig6 的 4 个实例和 Chen2011Big 的 3 个实例分别训练 DAN、IDDQN、PPO-OC，共 36 格。三种方法在新版 Huang 上的 12 格已归入任务 1。全程使用本实例的 init/matrix 和末轮权重。DAN 沿用固定 DAN 网络和 PN 残余车间投影，以 clipped PPO 在选定的目标上训练；IDDQN、PPO-OC 和新 Huang 上的 HMPSAC 使用固定复现代码的学习规则。Chen 的 P3O 和 HMPSAC 沿用原协议。
 
 每个目标单元保留 `training.jsonl`、`model_ep5000.pth`、`greedy.json` 和独立回放的 `result.json`。P3O 使用外部共享 checkpoint，记录其摘要；RACE 保留模型调用和规则轨迹。完整轨迹达到目标才计 makespan，未达标且无启用变迁计 deadlock，到步数上限仍可继续计 truncated。一次失败仅描述该次固定策略评估；不能从训练中的完工轨迹替换正式评估。论文上的协议名称应区分目标内训练、固定生成池 P3O 和实例内搜索的 RSS。
 
-两个数据集的学习型与 RACE 结果索引为 `baseline_results.json`，共 72 格（新 Huang 24 格 + 旧表 48 格），另有四个 Opt 证书或超时记录。
+学习型与 RACE 结果索引为 `baseline_results.json`，共 60 格（新版 Huang 24 格 + Chen 36 格），另有四个新版 Huang 的 Opt 证书或超时记录。
 
 ## 任务 3 · 单实例消融，到此停止扩展
 
