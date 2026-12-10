@@ -27,7 +27,8 @@ RULES = ("FIFO", "SPT", "LPT")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--instances", nargs="+", choices=INSTANCES, default=INSTANCES)
+    blocking = [f"Huang2012Fig1RevisedBlocking_{str(lot) * 4}" for lot in range(1, 5)]
+    parser.add_argument("--instances", nargs="+", choices=INSTANCES + blocking, default=INSTANCES)
     parser.add_argument("--seconds", type=float, default=600, help="Opt search seconds per instance")
     parser.add_argument("--pn-files", type=Path, default=Path(Config.PN_FILES_DIR))
     parser.add_argument("--out", type=Path, help="new output directory (default: a new runs/classical-* folder)")
