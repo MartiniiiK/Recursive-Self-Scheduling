@@ -38,6 +38,31 @@ tail -n 20 "$PAPER_WORK/launcher.log" "$PAPER_WORK/publication.log"
 
 学习基线只复用元数据与目标实例、init/matrix SHA-256、方法、5,000 episodes、seed 42、随机初始化、单实例训练及 enabled 掩码全部一致的权重。旧的通用权重或 live-mask 权重无法满足此协议时，在当前实例从头训练。P3O 沿用指定的原归档。RACE 使用本地 Qwen 模型和逐实例规则库。缺少必需的本地源码时，日志列出对应变量和查找路径；补好本地路径后用同一工作目录、同一代码重启队列。
 
+## 阶段 02 期间并行重跑 Chen 36 格
+
+使用原 CUDA 环境的 Python，在单独的代码检出中运行 `tools/chen_cpu.py`。`locate` 从正在运行的队列读取真实工作目录。`install` 核对活动进程、工作目录锁、阶段和提交，并从原进程继承本地模拟器及复现代码等路径。在原来的 `5c57d41` 检出中，它只原子更新 `tools/target_baseline.py` 这一子进程入口。原主队列已经加载到内存；它在后续阶段按路径启动新子进程，因此这个入口可以让旧队列参与逐格互斥。保留两份检出及这个入口，直到阶段 04 发布回执生成。
+
+```bash
+# CPU_CODE 为本次新增脚本的独立检出；LIVE 为正在跑消融的原检出。
+LIVE="${LIVE:-$HOME/RSS-paper-offline}"
+CPU_CODE="${CPU_CODE:-$HOME/RSS-chen-cpu}"
+ENTRY="$CPU_CODE/tools/chen_cpu.py"
+PAPER_WORK=$(python "$ENTRY" locate --queue-code "$LIVE")
+python "$ENTRY" install --queue-code "$LIVE" --work "$PAPER_WORK"
+nohup python -u "$ENTRY" run --work "$PAPER_WORK" --pilot-only \
+  >>"$PAPER_WORK/chen_cpu/pilot.log" 2>&1 </dev/null &
+```
+
+首格是正式的 `DAN × ChenFig6_111`。等首格进程退出、`$PAPER_WORK/chen_cpu/ChenFig6_111.dan.json` 存在，并确认 GPU 消融仍在推进、CPU 和内存有余量后执行第二段。每个 worker 只负责一个方法，隐藏 GPU，数值库使用一个 CPU 线程。根据负载将并发设为 1、2 或 3。
+
+```bash
+nohup python -u "$ENTRY" run --work "$PAPER_WORK" --workers 3 \
+  >>"$PAPER_WORK/chen_cpu/parallel.log" 2>&1 </dev/null &
+python "$ENTRY" status --work "$PAPER_WORK"
+```
+
+两个调用方共享 `baselines/<实例>/<方法>/.chen-cpu.lock`。训练、评估和回放子进程继承该锁，直至对应进程退出。可复用的文件位于原有 `attempt-*` 目录；若旧队列已经创建另一 attempt，则在同一文件系统内硬链接完整产物，最后交付 `result.json`。阶段 02 快照出现后，辅助队列停止领取新格，在途单元继续。主队列独占汇总与发布职责；旧队列日志里的 `Starting ... train` 表示请求子进程，若文件已经齐全或同格正在运行，交接入口直接复用或等待。`chen_cpu/*.json` 是逐格本地回执，阶段 04 的正式结果以原发布器的提交为准。
+
 ## 每个阶段完成后推送并汇报
 
 每个阶段完成后，将核验过的结果表、实际运行配置和对应的实例名推到 **RSS-V2**。向发起人汇报阶段、完成格数、主要结果、完整 commit SHA 和表格路径。四次交付依次为：

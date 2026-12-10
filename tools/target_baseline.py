@@ -110,6 +110,20 @@ def main():
     parser.add_argument("--episodes", type=int, default=5000)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    # A running 5c57d41 queue launches this file afresh at each missing stage.
+    # Only its registered workspace delegates Chen cells to the shared CPU worker.
+    out = args.out.resolve()
+    if (args.method in ("dan", "iddqn", "ppo-oc") and args.instance.startswith("Chen")
+            and out.name.startswith("attempt-") and out.parent.name == args.method
+            and out.parent.parent.name == args.instance and out.parents[2].name == "baselines"
+            and args.episodes == 5000 and args.seed == 42):
+        work = out.parents[3]
+        registry = work / "chen_cpu" / "coordinator.json"
+        if registry.is_file():
+            registered = json.loads(registry.read_text())
+            if Path(registered["queue_code"]) == ROOT:
+                os.execv(sys.executable, [sys.executable, "-u", registered["entry"], "join",
+                         "--work", str(work), "--attempt", str(out)])
     if args.episodes < 1 or (args.method == "hmpsac" and args.episodes % 4):
         parser.error("positive episode budget required; HMPSAC uses four equal stages")
     random.seed(args.seed)

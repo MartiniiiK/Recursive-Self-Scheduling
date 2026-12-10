@@ -11,7 +11,6 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from rss.baselines.classical import dispatch, shortest_schedule, verify
 BLOCKING_HUANG = [f"Huang2012Fig1RevisedBlocking_{str(lot) * 4}" for lot in range(1, 5)]
 INSTANCES = [
     "ChenFig5_11", "ChenFig5_22", "ChenFig5_33", "ChenFig5_44", "ChenFig5_55",
@@ -23,6 +22,7 @@ RULES = ("FIFO", "SPT", "LPT")
 
 
 def main():
+    from rss.baselines.classical import dispatch, shortest_schedule, verify
     from rss.core.sim import Config, PN
     parser = argparse.ArgumentParser(description=__doc__)
     archived_huang = [f"Huang2012Fig1Revised_{str(lot) * 4}" for lot in range(1, 5)]

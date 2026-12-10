@@ -65,11 +65,11 @@ def tail(path):
     return lines[-1][-220:] if lines else "waiting for output"
 
 
-def job(cmd, work, directory, label):
+def job(cmd, work, directory, label, *, pass_fds=()):
     directory.mkdir(parents=True, exist_ok=True)
     progress(work, f"Starting {label} in {directory}")
     with (directory / "process.log").open("ab") as log:
-        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, pass_fds=pass_fds)
         while True:
             try:
                 code = proc.wait(timeout=60)
@@ -137,7 +137,7 @@ def wait_existing(loc, work):
         time.sleep(60)
 
 
-def learned(name, method, work):
+def learned(name, method, work, *, pass_fds=()):
     archives = configure(method, work)
     cell = work / "baselines" / name / method
     cell.mkdir(parents=True, exist_ok=True)
@@ -154,7 +154,9 @@ def learned(name, method, work):
             raise ValueError("The archived P3O checkpoint changed during the queue")
         run = next((p for p in attempts if (p / "greedy.json").is_file()), None)
     else:
-        run = next((p for p in attempts if (p / "model_ep5000.pth").is_file()), None)
+        checkpoints = [p for p in attempts if (p / "model_ep5000.pth").is_file()]
+        run = next((p for p in checkpoints if (p / "result.json").is_file()),
+                   next(iter(checkpoints), None))
     if run is None:
         run = Path(tempfile.mkdtemp(prefix="attempt-", dir=cell))
     if method != "p3o":
@@ -178,7 +180,7 @@ def learned(name, method, work):
         if method == "p3o" and stage == "train":
             continue
         if not (run / file).exists():
-            job(cmd+[stage]+args, work, run, f"{name} {method} {stage}")
+            job(cmd+[stage]+args, work, run, f"{name} {method} {stage}", pass_fds=pass_fds)
     row = json.loads((run / "result.json").read_text())
     pn_files = Path(os.environ["RSS_PN_ROOT"]) / "PNfiles"
     hashes = {k: digest(pn_files / f"{name}_{k}.txt") for k in ("init", "matrix")}
