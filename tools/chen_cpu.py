@@ -87,10 +87,11 @@ def install(work, code):
     state = work/"chen_cpu"
     state.mkdir(exist_ok=True)
     with lock(state/"install.lock"):
-        if code == ROOT or read(work/"protocol.json")["rss_revision"] != BASE:
-            raise ValueError("Expected a separate side checkout and the live 5c57d41 workspace")
-        if git(code,"rev-parse","HEAD").decode().strip() != BASE:
-            raise ValueError("Queue checkout does not match the running protocol")
+        live = read(work/"protocol.json")["rss_revision"]
+        if code == ROOT:
+            raise ValueError("Expected a separate side checkout for the CPU helper")
+        if git(code,"rev-parse","HEAD").decode().strip() != live:
+            raise ValueError(f"Queue checkout is not at the running revision {live}")
         if not pilot_open(work):
             raise ValueError("Stage 02 has ended or stage 01 is incomplete; leave the queue in control")
         # Verify the actual active queue owns this workspace before changing an entry point.
@@ -115,14 +116,14 @@ def install(work, code):
         registry = state/"coordinator.json"
         if registry.exists() and read(registry) != cfg:
             raise ValueError("Workspace already registered to a different coordinator")
-        if dst.read_bytes() not in (src, git(code,"show",BASE+":"+rel)):
+        if dst.read_bytes() not in (src, git(code,"show",live+":"+rel)):
             raise ValueError(f"Refusing to replace local changes in {dst}")
         if (ROOT/rel).read_bytes() != src:
             raise ValueError("Side checkout has a modified baseline entry")
         if dst.read_bytes() != src:
             atomic(dst, src, dst.stat().st_mode & 0o777)
         atomic(registry, json.dumps(cfg,indent=2).encode())
-        print(f"Registered {ENTRY} for {work}; live revision remains {BASE}", flush=True)
+        print(f"Registered {ENTRY} for {work}; live revision remains {live}", flush=True)
 
 
 def cpu_environment():
