@@ -178,6 +178,9 @@ def main() -> int:
     ap.add_argument("--max-choices", type=int, default=32)
     ap.add_argument("--bootstrap-pool", type=int, default=-1,
                     help="plans sampled at round zero (default 384 for real-model evolve/legacy, 0 otherwise)")
+    ap.add_argument("--trajectory-reuse", choices=("on", "off"), default="on",
+                    help="evolve: off generates every online proposal from the initial state "
+                         "without historical cases, drafts or dispatch hints")
     ap.add_argument("--bootstrap-keep", type=int, default=48)
     ap.add_argument("--bootstrap-fraction", type=float, default=0.5,
                     help="fraction of distinct admissible orders kept by the "
@@ -324,6 +327,7 @@ def main() -> int:
     cfg = AgentProposalV2Config(
         instance=args.instance, rounds=int(args.rounds), slots=int(args.slots),
         search_policy=args.search_policy,
+        trajectory_reuse=args.trajectory_reuse == "on",
         plans_per_round=int(args.slots), publish_every=int(args.publish_every),
         update_every=int(args.update_every), report_every=int(args.report_every),
         temperature=float(args.temperature),
@@ -384,7 +388,9 @@ def main() -> int:
     with open(out / "record_config.json", "w", encoding="utf-8") as f:
         json.dump(cfg.__dict__, f, indent=1, default=str)
     print(f"[rss] search policy: {cfg.search_policy}", flush=True)
-    if cfg.search_policy == "evolve":
+    if cfg.search_policy == "evolve" and not cfg.trajectory_reuse:
+        print("[rss] trajectory reuse off: independent initial-state proposals", flush=True)
+    elif cfg.search_policy == "evolve":
         print("[rss] replay: own verified prefixes, same-state continuations and "
               "resource decision evidence in each round", flush=True)
     else:

@@ -526,8 +526,10 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
     if not slots:
         return []
     references = fresh_references(runner.store.con, r)
-    history = FreshHistory(runner, r)
-    runner._system.resource_memory.refresh(runner.store.con, r)
+    reuse = runner.cfg.trajectory_reuse
+    history = FreshHistory(runner, r) if reuse else None
+    if reuse:
+        runner._system.resource_memory.refresh(runner.store.con, r)
     # Split between complete pairs so a shared start is sampled only once.
     split = 2 * ((len(slots) + 3) // 4)
     rows = []
@@ -535,6 +537,10 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
     feedback = ""
     for wave, assigned in enumerate((slots[:split], slots[split:]), 1):
         if not assigned:
+            continue
+        if not reuse:
+            rows.extend(_sample_wave(runner, r, assigned, {}, behaviour_version, wave,
+                                     None, [], None))
             continue
         if rows:
             notes = []
@@ -564,7 +570,8 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
     for row in rows:
         if row["system"]["root"]:
             row["system"]["fresh_references"] = references
-            row["system"]["opportunity_target"] = history.target
+            if history is not None:
+                row["system"]["opportunity_target"] = history.target
         record_trial(runner.store.con, r, row)
     return rows
 
@@ -572,13 +579,14 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
 def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, earlier, history):
     topology = _resource_topology(runner.net)
     status_topology = system_status_topology(runner.net)
-    feedback = _round_feedback(runner, r)
+    feedback = _round_feedback(runner, r) if agendas is not None else ""
     scores = [row["J"] for row in earlier if row.get("exact") and row.get("replay_ok") and row["J"] is not None]
     if scores:
         feedback += f" First wave this round: best verified {min(scores):g} across {len(scores)} completions."
     episodes = []
     cohorts = {}
-    for slot in sorted(slots):
+    ordered_slots = sorted(slots)
+    for index, slot in enumerate(ordered_slots):
         target = targets.get(slot)
         prefix = tuple(target.prefix) if target is not None else ()
         address = f"system:{getattr(target, 'state_key', 'initial')}"
@@ -595,6 +603,11 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
             if key not in cohorts:
                 cohorts[key] = _BranchCohort(f"r{r:02d}-system-branch-{slot}", int(slot))
             branch = cohorts[key]
+        if agendas is None:
+            # Preserve the sibling groups used for online credit assignment.
+            episodes.append(_Episode(int(slot), prefix, state, anchor, target=None,
+                                     start_group=int(ordered_slots[index - index % 2]), wave=wave))
+            continue
         agenda = agendas[slot]
         episodes.append(_Episode(int(slot), prefix, state, anchor, target, branch,
                                  "replay" if target else "open", actions=list(prefix), wave=wave,
@@ -606,7 +619,7 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
     # executed once, under the same behaviour law used for the LoRA update.
     leaders = [ep for ep in episodes if ep.target is not None and
                (ep.branch is None or ep.slot == ep.branch.prompt_slot)]
-    evidence = _evidence(runner.store.con, r)
+    evidence = _evidence(runner.store.con, r) if leaders else {}
     prompts = [_messages(runner, ep, r, 0, None, topology, status_topology,
                          feedback, ep.branch, planning=True) for ep in leaders]
     mode = getattr(runner.policy, "base_text_mode", None)

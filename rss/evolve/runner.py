@@ -991,6 +991,7 @@ INTERVALS = ("left_forward", "left_backward", "right_forward")
 class AgentProposalV2Config(RecordConfig):
     slots: int = 16
     search_policy: str = "legacy"
+    trajectory_reuse: bool = True
     segment_cap: int = 8            # cards per menu screen
     max_segments: int = 24          # pieces one composition may name
     max_choices: int = 32           # model choices per composition, navigation included
@@ -1128,6 +1129,8 @@ class AgentProposalV2Config(RecordConfig):
         self.mask_mode = str(getattr(self, "mask_mode", "physical"))
         if self.search_policy not in ("legacy", "dispatch", "evolve"):
             raise ValueError("search_policy must be 'legacy', 'dispatch' or 'evolve'")
+        if not self.trajectory_reuse and self.search_policy != "evolve":
+            raise ValueError("disabling trajectory reuse requires the evolve policy")
         if self.search_policy != "legacy":
             if (self.prefix_rollouts or self.own_fork_slots or self.replay_distill
                     or self.replay_distill_from or self.register_traces

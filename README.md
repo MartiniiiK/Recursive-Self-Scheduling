@@ -272,6 +272,31 @@ the firing in ascending and descending order, respectively. An instantaneous
 transfer has duration zero. Ties use the smallest transition index. Each
 rule runs once; a deadlocked trajectory is recorded as `deadlock`.
 
+## ChenFig component ablations
+
+With the same GPU environment, `RSS_PN_ROOT` and `RSS_MODEL` as the main
+table, run the five ChenFig5 and four ChenFig6 instances:
+
+```bash
+python -u tools/run_chenfig_ablations.py
+```
+
+Each instance and seed (1, 2, 3) gets four independent base-model runs.
+All use 384 bootstrap proposals and 48 rounds of 16 online proposals.
+The three comparisons with Full RSS change one setting each:
+
+| Arm | Setting | Effect |
+| --- | --- | --- |
+| `no_distillation` | `--bootstrap-epochs 0` | Register the same startup pool and initial record; skip startup SFT. |
+| `no_trajectory_reuse` | `--trajectory-reuse off` | Start every online slot at the initial state with current-state prompts; omit archived cases, prefixes, draft edits and historical hints. Keep online scoring and updates. |
+| `no_online_update` | `--update-every 0` | Freeze the distilled policy while continuing to generate schedules and use the growing archive. |
+
+`runs/chenfig_ablations/comparison.csv` records the initial best, online best
+verified makespan, and verified completions out of all 768 online slots for
+each run. Repeating the command skips completed runs and starts interrupted
+ones in fresh attempt directories. Use `--seeds 1` for one paired pass or
+`--instances ChenFig5_44 ChenFig6_333` for a subset.
+
 ## Reference numbers
 
 For `Huang2012Fig1Revised_1111`, the final `report.md` compares the delivered
