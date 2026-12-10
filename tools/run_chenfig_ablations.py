@@ -70,7 +70,7 @@ def write_summary(out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--instances", nargs="+", choices=INSTANCES, default=INSTANCES)
+    parser.add_argument("--instances", nargs="+", choices=INSTANCES, default=["ChenFig6_111"])
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--arms", nargs="+", choices=ARMS, default=ARMS)
     parser.add_argument("--out", type=Path, default=ROOT / "runs/chenfig_ablations")

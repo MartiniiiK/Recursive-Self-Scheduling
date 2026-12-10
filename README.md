@@ -274,8 +274,11 @@ rule runs once; a deadlocked trajectory is recorded as `deadlock`.
 
 ## ChenFig component ablations
 
+The [remote experiment checklist](docs/REMOTE_EXPERIMENTS.md) covers the current
+Huang blocking run, the target-trained baselines and the single-instance pilot.
+
 With the same GPU environment, `RSS_PN_ROOT` and `RSS_MODEL` as the main
-table, run the five ChenFig5 and four ChenFig6 instances:
+table, run the ChenFig6_111 pilot:
 
 ```bash
 python -u tools/run_chenfig_ablations.py
@@ -294,8 +297,7 @@ The three comparisons with Full RSS change one setting each:
 `runs/chenfig_ablations/comparison.csv` records the initial best, online best
 verified makespan, and verified completions out of all 768 online slots for
 each run. Repeating the command skips completed runs and starts interrupted
-ones in fresh attempt directories. Use `--seeds 1` for one paired pass or
-`--instances ChenFig5_44 ChenFig6_333` for a subset.
+ones in fresh attempt directories. Use `--seeds 1` for one paired pass.
 
 ## Reference numbers
 
