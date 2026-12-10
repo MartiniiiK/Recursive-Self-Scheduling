@@ -13,14 +13,14 @@ import numpy as np
 from throughput_cell import Cell, Execution
 # Use the bundled executor with checkpoint support even on hosts with other PN installs.
 os.environ["RSS_ENV"] = str(Path(__file__).resolve().parent/"runtime/env")
-from run_shift import HERE, I2EConfig, I2ERunner, Net, build_index, build_policy
+from run_shift import HERE, I2EConfig, I2ERunner, Net, build_policy
 from core import Config, PN
 import torch
 
 METHODS = ("rss", "rss-pilot", "fifo", "spt", "lpt", "dan", "iddqn", "ppo-oc", "hmpsac", "race")
 
 
-def rss_plan(args, net, index, policy, event):
+def rss_plan(args, net, execution, policy, event):
     class Replanner(I2ERunner):
         def _instance_line(self):
             return super()._instance_line() + (
@@ -34,16 +34,33 @@ def rss_plan(args, net, index, policy, event):
                     bootstrap_pool=args.bootstrap_pool, bootstrap_epochs=0 if event or args.no_model else 3,
                     token_budget=args.token_budget, micro_batch=args.micro_batch, model=args.model,
                     init_ckpt=args.init_ckpt, out_dir=str(args.out/net.name), save_adapters="never")
-    runner = Replanner(policy, net, index, cfg)
+    runner = Replanner(policy, net, None, cfg)
     try:
         runner.run()
         runner.write_reports()
         best = runner.store.con.execute(
-            "select actual_json from draw where terminal='completed' and replay_ok=1 and J is not null "
+            "select draw_id, J, actual_json from draw where terminal='completed' and replay_ok=1 and J is not null "
             "order by J, round_id, slot limit 1").fetchone()
         if best is None:
-            raise RuntimeError("RSS produced no verified schedule")
-        return iter(json.loads(best[0]))
+            if runner.ledger.best_J is not None:
+                raise RuntimeError("RSS incumbent exists but no verified draw can be retrieved")
+            return None
+        draw, expected, raw = best
+        actions = json.loads(raw)
+        m, r = execution.m.copy(), execution.r.copy()
+        clock = 0
+        for step, action in enumerate(actions):
+            if not execution.pn.get_enabled_transitions(m)[action]:
+                raise RuntimeError(f"{draw}: replay diverged at step {step}, T{action}, clock {clock}")
+            m, r, dt = execution.pn.step(m, r, action)
+            clock += int(dt)
+        if (not execution.pn.is_goal(m,r) or clock != expected or len(actions) != net.H
+                or expected != runner.ledger.best_J):
+            raise RuntimeError(f"{draw}: plan length {len(actions)}/{net.H}, replay {clock}, "
+                               f"stored J {expected}, incumbent {runner.ledger.best_J}")
+        (args.out/net.name/"dispatch_plan.json").write_text(json.dumps(dict(
+            draw_id=draw, phase_start=execution.now, J=expected, actions=actions)), encoding="utf-8")
+        return iter(actions)
     finally:
         runner.store.con.close()
 
@@ -88,7 +105,9 @@ class Baseline:
 
     def choose(self, allowed):
         from pn_env import menu, state, rule_action
-        rows = [a for a in menu(self.task) if a["transition"] in allowed]
+        rows = menu(self.task)
+        if sorted(a["transition"] for a in rows) != allowed:
+            raise RuntimeError("Baseline menu differs from physically enabled actions")
         if self.actor is not None:
             return self.actor.choose(self.task, rows)["transition"]
         s = state(self.task, rows)
@@ -116,21 +135,19 @@ def dispatch(args, execution, event, policy, baseline):
     net.start = execution.m.copy()
     net.H = net.phi(net.goal) - net.phi(net.start)
     net.fingerprint = hashlib.sha256(net.fingerprint.encode()+net.start.tobytes()+execution.r.tobytes()).hexdigest()[:24]
-    try:
-        index = build_index(net)
-    except RuntimeError as exc:
-        if "goal marking not reachable from the start" in str(exc):
-            return "unrecoverable"
-        raise
-    if index.truncated:
-        raise RuntimeError("Incomplete marking index")
-    plan = rss_plan(args, net, index, policy, event) if policy is not None else None
+    plan = rss_plan(args, net, execution, policy, event) if policy is not None else None
+    if policy is not None and plan is None:
+        return "no_verified_proposal"
     if baseline:
         baseline.start(cell.name, execution.now)
     while not execution.pn.is_goal(execution.m, execution.r):
-        allowed = [a for a, m in index.succ[tuple(execution.m)] if m in index.live]
+        allowed = np.flatnonzero(execution.pn.get_enabled_transitions(execution.m)).tolist()
+        if not allowed:
+            return "deadlock"
         if plan is not None:
-            action = next(plan)
+            action = next(plan, None)
+            if action is None:
+                raise RuntimeError("Verified dispatch sequence ended before the goal marking")
         elif baseline:
             action = baseline.choose(allowed)
         else:
@@ -145,6 +162,8 @@ def dispatch(args, execution, event, policy, baseline):
             raise RuntimeError("Selected action outside the common feasibility mask")
         if not execution.advance(action, None if event else args.event_time):
             return "interrupted"
+        execution.log[-1]["feasible"] = allowed
+        execution.log[-1]["offered"] = allowed.copy()
         if baseline:
             baseline.commit(action, execution)
     return "completed"
@@ -155,7 +174,7 @@ def main():
     p.add_argument("--method", choices=METHODS, required=True)
     p.add_argument("--out", type=Path, required=True, help="New directory for this method")
     p.add_argument("--event-time", type=int, default=50)
-    p.add_argument("--scenario", choices=("fixture","reentrant"), default="fixture")
+    p.add_argument("--scenario", choices=("fixture","reentrant","reentrant-buffered"), default="fixture")
     p.add_argument("--copies", type=int, default=1, help="Number of initial batches")
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--rounds", type=int, default=24, help="RSS search rounds per planning call")
@@ -199,7 +218,7 @@ def main():
     done = execution.completions
     if len({d["job"] for d in done}) != len(done) or (post=="completed" and len(done)!=expected):
         raise RuntimeError("Inconsistent finished-job ledger")
-    record = dict(protocol="fixture-throughput-v1", scenario=args.scenario, method=args.method, seed=args.seed,
+    record = dict(protocol="fixture-throughput-v1", action_mask="enabled", scenario=args.scenario, method=args.method, seed=args.seed,
                   copies=args.copies, expected_jobs=expected, event=event, pre_status=pre,
                   outcome=post, last_time=execution.now, completions=done, firings=execution.log,
                   parameters={k:str(v) if isinstance(v,Path) else v for k,v in vars(args).items()})

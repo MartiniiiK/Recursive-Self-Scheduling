@@ -113,7 +113,7 @@ def production_results(runs, out, event, deadline):
     for run in runs:
         complete = run["outcome"] == "completed"
         times = [entry["time"] for entry in run["completions"]]
-        observed = complete or deadline <= run["last_time"]
+        observed = complete or run["outcome"] == "deadlock" or deadline <= run["last_time"]
         rows.append(dict(method=run["method"], outcome=run["outcome"],
                          makespan=run["last_time"] if complete else None,
                          deadline=deadline, jobs_by_deadline=sum(t <= deadline for t in times) if observed else None,
@@ -159,7 +159,7 @@ def main():
     if min(args.window, args.interval) < 1:
         p.error("Window and sampling interval must be positive")
     runs = [json.loads(f.read_text(encoding="utf-8")) for f in args.records]
-    if len({(r["protocol"],r.get("scenario","fixture"),r["copies"],r["seed"],r["event"]["time"]) for r in runs}) != 1:
+    if len({(r["protocol"],r.get("action_mask","live"),r.get("scenario","fixture"),r["copies"],r["seed"],r["event"]["time"]) for r in runs}) != 1:
         p.error("Use a common protocol, scenario, batch size, seed and event time")
     if args.deadline is not None and args.deadline < runs[0]["event"]["time"]:
         p.error("Use a deadline at or after the intervention")

@@ -51,6 +51,7 @@ def prepare_adapters(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--scenario", choices=("reentrant","reentrant-buffered"), default="reentrant-buffered")
     p.add_argument("--model", default=os.environ.get("RSS_MODEL", "/home/kyle/models/Qwen3-4B-Instruct-2507"))
     p.add_argument("--init-ckpt", default="")
     p.add_argument("--baseline-dir", type=Path)
@@ -71,7 +72,7 @@ def main():
     args.out.mkdir(exist_ok=True, parents=True)
     args.checkpoint_dir = (args.checkpoint_dir or args.out/"baseline-weights").resolve()
     # Freeze the suite before launching any training or reading evaluation outcomes.
-    protocol = dict(scenario="reentrant", event=50, deadline=150, window=30,
+    protocol = dict(action_mask="enabled", event=50, deadline=150, window=30,
                     **{k:str(v) if isinstance(v,Path) else v for k,v in vars(args).items() if k!="install_deps"})
     manifest = args.out/"suite.json"
     if manifest.exists():
@@ -94,7 +95,7 @@ def main():
             records.append(completed[0])
             continue
         attempt = Path(tempfile.mkdtemp(prefix="attempt-",dir=method_dir))/"run"
-        python(HERE/"run_throughput.py", "--scenario", "reentrant", "--method", method,
+        python(HERE/"run_throughput.py", "--scenario", args.scenario, "--method", method,
                "--out", attempt, "--event-time", protocol["event"], "--seed", args.seed,
                "--rounds", args.rounds, "--slots", args.slots, "--bootstrap-pool",args.bootstrap_pool,
                "--micro-batch",args.micro_batch, "--model",args.model, "--init-ckpt",args.init_ckpt,

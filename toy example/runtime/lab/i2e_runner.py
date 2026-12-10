@@ -50,7 +50,7 @@ class I2ERunner(AgentProposalV2Runner):
         if (cfg.update_every < 1 or cfg.policy_epochs < 1 or cfg.delta_min <= 0 or
                 cfg.token_budget < 1):
             raise ValueError("invalid update interval, policy epochs, or utility floor")
-        if index.stats.get("truncated"):
+        if index is not None and index.stats.get("truncated"):
             raise ValueError("I2E requires a complete goal-reachable marking index")
         super().__init__(policy, net, index, cfg)
         self.protocol, self.profile = cfg.protocol, cfg.profile

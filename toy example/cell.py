@@ -21,7 +21,7 @@ def instance(phase, scenario="fixture"):
         "H": [[("MK",5)], [("FK",8),("MK",12)], [("GK",9)], [("B",0)], [("I",12)]],
         "V": [[("FK",6)], [("WK",4)], [("MK",11) if after else ("FK",7)], [("I",9)]],
         "P": [[("M",4)], [("W",6)], [("G",5)], [("B",0)], [("I",10)]]}
-    if scenario == "reentrant":
+    if scenario in ("reentrant", "reentrant-buffered"):
         lots = dict(H=4, V=8 if after else 4, P=3)
         # Both streams occupy the shared one-place buffer until their return
         # machine is available. Releasing a fixture and clearing a buffer
@@ -50,6 +50,21 @@ def instance(phase, scenario="fixture"):
                 layer.append(name)
             layers.append(layer)
         layers.append([dst])
+        if scenario == "reentrant-buffered":
+            # Unload completed intermediate operations to a family-specific
+            # staging rack before taking the next machine. Keep K on the job.
+            # Keep the original named work places for timed event migration.
+            expanded = [layers[0]]
+            for layer in layers[1:-1]:
+                expanded.append(layer)
+                held = occupancy[layer[0]]
+                if held in ("B", "I") or layer == ["V3_0"]:
+                    continue
+                rack = layer[0] + "_rack"
+                places[rack] = (0, 0, 0)
+                occupancy[rack] = "K" if "K" in held else ""
+                expanded.append([rack])
+            layers = expanded + [layers[-1]]
         stages_by_family[family] = layers
         for left,right in zip(layers,layers[1:]):
             edges.extend(product(left,right))

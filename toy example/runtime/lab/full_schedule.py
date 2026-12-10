@@ -335,20 +335,14 @@ class Decoded:
     g: List[float] = field(default_factory=list)
 
 
-def decode(net: Net, plan: Sequence[int], index: Index,
+def decode(net: Net, plan: Sequence[int], index: Optional[Index],
            roller=None, max_steps: Optional[int] = None) -> Decoded:
-    """Interpret ``plan`` on the simulator, firing only into the live set.
+    """Execute the earliest offered transition in the priority sequence.
 
-    The rule is fixed and contains no model call, no reference makespan and no
-    optimisation: among the legal transitions whose successor stays inside the live set,
-    take the one whose next pending position in the plan is smallest.  When no legal
-    transition appears in the remaining plan, fire the smallest transition id among the
-    legal live ones and record an insertion.
-
-    This is the deliberate trade-off: a plan that disagrees with the physical state still
-    yields a complete, verifiable candidate, but each repair weakens how much the plan
-    controls the final schedule.  The counts are returned so the report can say how often
-    that happened.
+    With index=None all physically enabled transitions are offered, including
+    those leading to deadlock. A supplied index additionally filters successors
+    by goal reachability. If the remaining plan names no offered transition,
+    insert the lowest offered id and record the repair.
     """
     from rsi.rollout import Roller                # local: keeps the module importable
 
@@ -382,7 +376,7 @@ def decode(net: Net, plan: Sequence[int], index: Index,
         for t in enabled:
             t = int(t)
             M2 = net.fire(M, t)
-            if M2 in index.live:
+            if index is None or M2 in index.live:
                 head = pending[t][0] if pending.get(t) else None
                 cand.append((float("inf") if head is None else float(head), t, M2))
         if not cand:
