@@ -1,0 +1,5 @@
+instance,seed,arm,B0,online_best,completed,online_proposals,feasible_rate
+ChenFig6_111,1,full,26.0,21.0,768,768,1.0
+ChenFig6_111,1,no_distillation,26.0,23.0,768,768,1.0
+ChenFig6_111,1,no_online_update,26.0,22.0,768,768,1.0
+ChenFig6_111,1,no_trajectory_reuse,26.0,21.0,768,768,1.0

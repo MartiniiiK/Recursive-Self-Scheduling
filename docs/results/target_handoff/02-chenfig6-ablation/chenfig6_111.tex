@@ -1,0 +1,15 @@
+\begin{table}[t]
+  \centering\small
+  \caption{Ablations on ChenFig6 (1, 1, 1) with seed 1. Best online makespan of the run; a dash indicates an unsolved run. Feasible proposals are pooled over 768 online attempts.}
+  \label{tab:chenfig6_111_ablation}
+  \begin{tabular}{lrr}
+    \toprule
+    Variant & Makespan $\downarrow$ & Feasible (\%) $\uparrow$ \\
+    \midrule
+    Full RSS & 21.0 & 100.0 \\
+    w/o Self-Distillation & 23.0 & 100.0 \\
+    w/o Trajectory Reuse & 21.0 & 100.0 \\
+    w/o Policy Update & 22.0 & 100.0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
