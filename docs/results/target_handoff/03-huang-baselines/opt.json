@@ -1,0 +1,70 @@
+{
+  "Huang2012Fig1RevisedBlocking_1111": {
+    "budget_seconds": 600,
+    "edges": 354340,
+    "exact": true,
+    "expanded": 128476,
+    "optimal_actions": [
+      22,
+      32,
+      23,
+      24,
+      12,
+      33,
+      34,
+      25,
+      26,
+      0,
+      13,
+      14,
+      35,
+      27,
+      36,
+      1,
+      4,
+      15,
+      20,
+      5,
+      37,
+      6,
+      21,
+      7
+    ],
+    "optimum": 394.0,
+    "seconds": 12.489789258688688,
+    "status": "optimal"
+  },
+  "Huang2012Fig1RevisedBlocking_2222": {
+    "budget_seconds": 600,
+    "edges": 19179766,
+    "exact": false,
+    "expanded": 5357911,
+    "lower_bound": 383.0,
+    "optimum": null,
+    "reason": "time limit reached",
+    "seconds": 600.0000195279717,
+    "status": "timeout"
+  },
+  "Huang2012Fig1RevisedBlocking_3333": {
+    "budget_seconds": 600,
+    "edges": 19237873,
+    "exact": false,
+    "expanded": 5216958,
+    "lower_bound": 360.0,
+    "optimum": null,
+    "reason": "time limit reached",
+    "seconds": 600.0000132024288,
+    "status": "timeout"
+  },
+  "Huang2012Fig1RevisedBlocking_4444": {
+    "budget_seconds": 600,
+    "edges": 19161498,
+    "exact": false,
+    "expanded": 5171520,
+    "lower_bound": 356.0,
+    "optimum": null,
+    "reason": "time limit reached",
+    "seconds": 600.0000039506704,
+    "status": "timeout"
+  }
+}

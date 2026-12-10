@@ -1,0 +1,5 @@
+instance,dan,iddqn,ppo-oc,hmpsac,p3o,race
+Huang2012Fig1RevisedBlocking_1111,539.0,528.0,401.0,401.0,1013.0,1081.0
+Huang2012Fig1RevisedBlocking_2222,1179.0,762.0,901.0,722.0,2026.0,deadlock
+Huang2012Fig1RevisedBlocking_3333,deadlock,1156.0,997.0,2985.0,3039.0,deadlock
+Huang2012Fig1RevisedBlocking_4444,deadlock,1664.0,1336.0,3980.0,4052.0,deadlock
