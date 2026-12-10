@@ -183,6 +183,98 @@ def write(root, method, family, index, result, record, cmd):
     return leaf
 
 
+SERIES = {"RSS": ("online best makespan", "o", "#1f77b4"),
+          "RACE": ("native-agent makespan", "s", "#d62728"),
+          "DAN": ("target-trained makespan", "^", "#2ca02c"),
+          "IDDQN": ("target-trained makespan", "v", "#9467bd"),
+          "PPO-OC": ("target-trained makespan", "D", "#8c564b"),
+          "HMPSAC": ("target-trained makespan", "P", "#e377c2"),
+          "P3O": ("archived-pool makespan", "X", "#7f7f7f"),
+          "Opt": ("certified optimum", "*", "#000000"),
+          "PDR": ("classical rules", None, None)}
+
+
+def draw(root, method, family, cells):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    opt_dir = root / "Opt" / family
+    reference = {}
+    for leaf in sorted(opt_dir.glob("*/result.json")):
+        data = read(leaf)
+        if data.get("makespan") is not None:
+            reference[data["index"]] = data["makespan"]
+    order = [idx for _, idx, _ in cells]
+    labels = order
+    fig, ax = plt.subplots(figsize=(5.4, 3.3), dpi=160)
+    gaps = [data.get("makespan") is None for _, _, data in cells]
+    if method == "PDR":
+        styles = (("FIFO", "#1f77b4", "o"), ("SPT", "#ff7f0e", "s"), ("LPT", "#2ca02c", "^"),
+                  ("best", "#111111", "D"))
+        for rule, colour, marker in styles:
+            ys = []
+            for _, _, data in cells:
+                if rule == "best":
+                    values = [v["makespan"] for v in data["rules"].values()
+                              if v["makespan"] is not None]
+                    ys.append(min(values) if values else float("nan"))
+                else:
+                    value = data["rules"][rule]["makespan"]
+                    ys.append(float("nan") if value is None else value)
+            ax.plot(range(len(cells)), ys, marker=marker, ms=4, lw=1.3, color=colour, label=rule)
+    else:
+        label, marker, colour = SERIES.get(method, (f"{method} makespan", "o", "#1f77b4"))
+        ys = [float("nan") if data.get("makespan") is None else data["makespan"]
+              for _, _, data in cells]
+        ax.plot(range(len(cells)), ys, marker=marker, ms=6, lw=1.5, color=colour, label=label)
+    if reference:
+        ys = [reference.get(idx, float("nan")) for _, idx, _ in cells]
+        ax.plot(range(len(cells)), ys, ls="--", lw=1.1, color="#999999", marker="*", ms=6,
+                label="Opt (600 s)")
+    ax.set_xticks(range(len(cells)), labels)
+    ax.set_xlabel("lotsize index")
+    ax.set_ylabel("makespan (lower is better)")
+    ax.set_title(f"{method} · {family}", fontsize=11)
+    ax.grid(True, ls=":", lw=0.6, color="#bbbbbb")
+    values = [y for line in ax.lines for y in line.get_ydata() if y == y]
+    low, high = (min(values), max(values)) if values else (0.0, 1.0)
+    span = (high - low) or max(abs(high), 1.0)
+    marks = [i for i, gap in enumerate(gaps) if gap]
+    bottom = low - (0.12 * span if marks else 0.06 * span)
+    ax.set_ylim(bottom, high + 0.08 * span)
+    if marks:
+        ax.scatter(marks, [bottom + 0.03 * (high + 0.08 * span - bottom)] * len(marks),
+                   marker="x", s=26,
+                   color="#aaaaaa", label="unsolved (deadlock)")
+    ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    out = root / method / family / "makespan_vs_lotsize.png"
+    tmp = out.with_suffix(".png.tmp")
+    fig.savefig(tmp, format="png")
+    plt.close(fig)
+    tmp.replace(out)
+
+
+def plots(root):
+    drawn = 0
+    for method_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+        if method_dir.name == "ablation":
+            continue
+        for family_dir in sorted(p for p in method_dir.iterdir() if p.is_dir()):
+            cells = []
+            for leaf in family_dir.iterdir():
+                record = leaf / "result.json"
+                if leaf.is_dir() and record.is_file():
+                    data = read(record)
+                    cells.append((data.get("makespan"), data["index"], data))
+            if not cells:
+                continue
+            cells.sort(key=lambda c: int(c[1]))
+            draw(root, method_dir.name, family_dir.name, cells)
+            drawn += 1
+    return drawn
+
+
 def summary(root):
     rows = []
     for path in sorted(root.glob("*/*/*/result.json")):
@@ -267,7 +359,8 @@ def main():
             written += 1
     rows = summary(root)
     arms = ablation(root, work)
-    print(f"cells written: {written}, summary rows: {len(rows)}, ablation arms: {arms}")
+    charts = plots(root)
+    print(f"cells written: {written}, summary rows: {len(rows)}, ablation arms: {arms}, charts: {charts}")
     for line in pending:
         print("pending:", line)
 
