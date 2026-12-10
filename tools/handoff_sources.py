@@ -1,6 +1,5 @@
 """Locate installed research code and final checkpoints without network access."""
 import io
-from functools import lru_cache
 import os
 from pathlib import Path
 import pickle
@@ -67,9 +66,9 @@ def configure(method, work):
     return list(dict.fromkeys(dirs))
 
 
-@lru_cache(maxsize=4096)
-def checkpoint_metadata(path, size, mtime_ns):
-    # Cache metadata only. The stat fields invalidate it if an archive is replaced.
+def checkpoint_metadata(path):
+    # Read metadata on every call. Stat-keyed caching returned stale metadata when
+    # an archive was replaced within the same timestamp tick.
     import torch
     try:
         data = torch.load(path, map_location="cpu", weights_only=True)
@@ -87,8 +86,7 @@ def archived_checkpoint(dirs, expected):
     for directory in dirs:
         for pattern in ("*.pt", "*.pth"):
             for file in sorted(directory.rglob(pattern)):
-                stat = file.stat()
-                meta = checkpoint_metadata(file, stat.st_size, stat.st_mtime_ns)
+                meta = checkpoint_metadata(file)
                 if all(meta.get(k) == v for k, v in expected.items()):
                     matches.append(file)
     if len(matches) > 1 and len({digest(path) for path in matches}) != 1:
