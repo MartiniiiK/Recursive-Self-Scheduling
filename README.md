@@ -244,6 +244,34 @@ for d in a b; do python -m rss --instance ChenFig5_11 --index-mode none \
 diff <(jq -S . /tmp/det_a/proposals.jsonl) <(jq -S . /tmp/det_b/proposals.jsonl)
 ```
 
+## Rerun Opt, FIFO, SPT and LPT for the main table
+
+With `RSS_PN_ROOT` set as above, run all 16 main-table instances on CPU:
+
+```bash
+python tools/main_table_classical.py --seconds 600
+```
+
+`--seconds` is the Opt search budget **per instance** (default 600).
+Use `--instances ChenFig5_11 ChenFig6_111` for a subset or `--pn-files DIR`
+for a separate benchmark input directory. Each run writes a fresh
+`runs/classical-*/table.csv` and one JSON per instance with input hashes,
+statuses and firing sequences for replay.
+
+Opt minimizes makespan over all simulator-enabled firings using Dijkstra's
+algorithm on the full timed state. A numeric Opt requires a goal removed from
+the minimum-cost queue and a successful replay. An expired budget gives
+`timeout`; exhausting the reachable states without a goal gives `infeasible`.
+Historical Opt rows produced with the earlier first-goal stopping rule require
+a fresh run for certification.
+
+The three dispatch rules act at the earliest possible firing time. FIFO ranks
+jobs by when they became ready for their next operation, including jobs ready
+at time zero. SPT and LPT rank the processing time of the operation started by
+the firing in ascending and descending order, respectively. An instantaneous
+transfer has duration zero. Ties use the smallest transition index. Each
+rule runs once; a deadlocked trajectory is recorded as `deadlock`.
+
 ## Reference numbers
 
 For `Huang2012Fig1Revised_1111`, the final `report.md` compares the delivered

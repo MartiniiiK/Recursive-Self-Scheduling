@@ -6,10 +6,8 @@ clock, so a state reached later can never yield a better schedule.  Keeping the 
 arrival per (M, R) and expanding in arrival order is therefore an exact shortest-path
 computation in the number of simulated transitions.
 
-If this is cheap -- and it is, see the printed timings -- then the recorded makespans of
-learned dispatch policies can be compared against the truth rather than against each
-other, and no search heuristic can be credited with "improvement" that is really just
-exhaustiveness.
+The goal must be removed from the minimum-cost queue before its makespan can
+be reported. A search that reaches its time or expansion limit has no optimum value.
 
     python tools/optimum.py                 # the 16 instances that have checkpoints
     python tools/optimum.py --all           # every instance in PNfiles
@@ -19,19 +17,16 @@ from __future__ import annotations
 
 import argparse
 import glob
-import heapq
 import json
 import os
 import re
 import sys
-import time
-from typing import Dict, List, Optional, Tuple
-
-import numpy as np
+from typing import Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rss.core.rollout import INF, Roller  # noqa: E402
+from rss.baselines.classical import shortest_schedule  # noqa: E402
+from rss.core.sim import Config, PN  # noqa: E402
 
 CHECKPOINTED = [
     "ChenFig5_11", "ChenFig5_22", "ChenFig5_33", "ChenFig5_44", "ChenFig5_55",
@@ -42,7 +37,7 @@ CHECKPOINTED = [
 
 
 def all_instances() -> List[str]:
-    root = "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles"
+    root = Config.PN_FILES_DIR
     names = set()
     for f in glob.glob(os.path.join(root, "*_init.txt")):
         base = os.path.basename(f)[: -len("_init.txt")]
@@ -52,94 +47,12 @@ def all_instances() -> List[str]:
     return sorted(names)
 
 
-def optimum(name: str, cap: int = 3_000_000, need_path: bool = False,
+def optimum(name: str, cap: Optional[int] = 3_000_000, need_path: bool = False,
             max_seconds: Optional[float] = None) -> Dict[str, object]:
-    """Dijkstra over timed states.  Returns the exact optimal makespan.
-
-    Dijkstra pops states in non-decreasing arrival clock, so when the expansion
-    cap or the wall-clock limit stops the search, the smallest clock still in the
-    queue is a **valid lower bound** on the optimum.  Reporting that bound is what
-    lets the table say "not proven within ten minutes, but at least L" instead of
-    leaving the cell empty or filling it with a guess.
-    """
-    r = Roller(name)
-    key0 = Roller.state_key(r.M0, r.R0)
-    best: Dict[Tuple[int, ...], float] = {key0: 0.0}
-    parent: Dict[Tuple[int, ...], Tuple[Tuple[int, ...], int]] = {}
-    heap: List[Tuple[float, int, Tuple[int, ...], np.ndarray, np.ndarray]] = [
-        (0.0, 0, key0, np.array(r.M0, copy=True), np.array(r.R0, copy=True))]
-    counter = 1
-    expanded = 0
-    edges = 0
-    t0 = time.time()
-
-    while heap:
-        clock, _, key, M, R = heapq.heappop(heap)
-        if clock > best.get(key, INF) + 1e-9:
-            continue
-        sim = r.reset(M, R)
-        mask = r.enabled(sim)
-        acts = [int(a) for a in np.where(mask[: r.pf.n_t] > 0)[0]]
-        if not acts:
-            if bool(sim.pn.is_goal(sim.M, sim.R)):
-                out = {"instance": name, "optimum": round(clock, 3),
-                       "expanded": expanded, "edges": edges,
-                       "seconds": round(time.time() - t0, 2), "exact": True}
-                if need_path:
-                    path, cur = [], key
-                    while cur in parent:
-                        cur, a = parent[cur]
-                        path.append(a)
-                    out["optimal_actions"] = list(reversed(path))
-                return out
-            continue
-        expanded += 1
-        if expanded > cap:
-            return {"instance": name, "optimum": None, "expanded": expanded,
-                    "edges": edges, "seconds": round(time.time() - t0, 2),
-                    "exact": False, "lower_bound": _lower_bound(heap),
-                    "reason": f"cap {cap} reached"}
-        if max_seconds is not None and (time.time() - t0) > max_seconds:
-            return {"instance": name, "optimum": None, "expanded": expanded,
-                    "edges": edges, "seconds": round(time.time() - t0, 2),
-                    "exact": False, "lower_bound": _lower_bound(heap),
-                    "reason": f"time limit {max_seconds:.0f}s reached"}
-        for a in acts:
-            edges += 1
-            d, done, ok, M2, R2 = r.step_at(M, R, a)
-            c2 = clock + d
-            if done:
-                if ok:
-                    out = {"instance": name, "optimum": round(c2, 3),
-                           "expanded": expanded, "edges": edges,
-                           "seconds": round(time.time() - t0, 2), "exact": True}
-                    if need_path:
-                        path, cur = [a], key
-                        while cur in parent:
-                            cur, a2 = parent[cur]
-                            path.append(a2)
-                        out["optimal_actions"] = list(reversed(path))
-                    return out
-                continue
-            k2 = Roller.state_key(M2, R2)
-            if c2 < best.get(k2, INF) - 1e-9:
-                best[k2] = c2
-                if need_path:
-                    parent[k2] = (key, a)
-                heapq.heappush(heap, (c2, counter, k2, M2, R2))
-                counter += 1
-    return {"instance": name, "optimum": None, "expanded": expanded, "edges": edges,
-            "seconds": round(time.time() - t0, 2), "exact": True, "reason": "no goal"}
-
-
-def _lower_bound(heap) -> Optional[float]:
-    """Smallest arrival clock left in the queue: a valid bound on the optimum."""
-    best = None
-    for entry in heap:
-        c = float(entry[0])
-        if best is None or c < best:
-            best = c
-    return None if best is None else round(best, 3)
+    """Return a proven optimum, or a distinct time/cap/infeasibility status."""
+    result = shortest_schedule(PN(name), cap=cap, need_path=need_path,
+                               max_seconds=max_seconds)
+    return {"instance": name, **result}
 
 
 def main() -> None:
@@ -171,7 +84,7 @@ def main() -> None:
             print(f"{n:22s}  failed: {type(exc).__name__}: {exc}")
             continue
         rows.append(row)
-        os.makedirs(os.path.dirname(args.out), exist_ok=True)
+        os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
         with open(args.out, "w") as fh:          # incremental: never lose finished rows
             json.dump(rows, fh, indent=2)
         opt = row["optimum"]
@@ -179,7 +92,7 @@ def main() -> None:
         print(f"{n:22s}{(opt if opt is not None else float('nan')):9.1f}"
               f"{row['expanded']:10d}{row['edges']:10d}{row['seconds']:8.2f}"
               f"{str(row['exact']):>7s}{extra}", flush=True)
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w") as fh:
         json.dump(rows, fh, indent=2)
     ok = [r for r in rows if r["optimum"] is not None]

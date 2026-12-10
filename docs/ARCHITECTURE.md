@@ -86,6 +86,7 @@ SQLite store, so every number in `report.md` traces back to a committed row.
 - `check_live_index` reports one extra co-reachable marking on `ChenFig5_11`
   (49 vs 48). It is unreachable from the start, so the decoder never visits it;
   the check asserts containment for that reason.
-- `Huang2012Fig1Revised_1111` still reports a 417 optimum while MCTS reaches 372
-  and PPO 350, so the exact-optimum figure for that instance is not yet valid and
-  must not be published.
+- The archived Opt value of 417 for `Huang2012Fig1Revised_1111` is invalid:
+  MCTS reached 372 and PPO reached 350. The historical search could stop when
+  it generated a goal. Rerun `tools/main_table_classical.py` to obtain a
+  certified value or a timeout for the current simulator and input files.
