@@ -4,6 +4,7 @@ import csv
 import json
 import os
 from pathlib import Path
+import shutil
 import statistics
 import subprocess
 import sys
@@ -13,6 +14,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.target_baseline import digest, store
+from tools.handoff_sources import archived_checkpoint, configure
+from tools.handoff_tables import STAGES, snapshot
 from tools.main_table_classical import BLOCKING_HUANG as HUANG, INSTANCES
 
 PILOT = "ChenFig6_111"
@@ -108,7 +111,9 @@ def wait_existing(loc, work):
             live = json.loads((loc / r["instance"] / "live.json").read_text())
             best = min(v["makespan"] for v in reference[r["instance"]].values() if v["makespan"] is not None)
             rss = float(r["rss_best"]) if r["rss_best"] else None
-            if live["rounds"] != 48 or live["rss_best"] != rss or float(r["best_pdr"]) != best:
+            verdict = "no_feasible_rss" if rss is None else "win" if rss < best else "tie" if rss == best else "loss"
+            if (live["rounds"] != 48 or live["rss_best"] != rss or float(r["best_pdr"]) != best
+                    or r["result"] != verdict):
                 raise ValueError(f"Inconsistent final RSS/PDR record for {r['instance']}")
         status = []
         for n in HUANG:
@@ -133,6 +138,7 @@ def wait_existing(loc, work):
 
 
 def learned(name, method, work):
+    archives = configure(method, work)
     cell = work / "baselines" / name / method
     cell.mkdir(parents=True, exist_ok=True)
     # Resume from a published final checkpoint or complete greedy trace. A partial
@@ -140,7 +146,11 @@ def learned(name, method, work):
     attempts = sorted(cell.glob("attempt-*"), key=lambda p:p.stat().st_mtime, reverse=True)
     if method == "p3o":
         checkpoint = Path(os.environ["P3O_CHECKPOINT"]).resolve()
-        if digest(checkpoint) != json.loads((work/"protocol.json").read_text())["p3o_sha256"]:
+        pin = work / "p3o_checkpoint.json"
+        sha = digest(checkpoint)
+        if not pin.exists():
+            store(pin, {"sha256": sha})
+        if sha != json.loads(pin.read_text())["sha256"]:
             raise ValueError("The archived P3O checkpoint changed during the queue")
         run = next((p for p in attempts if (p / "greedy.json").is_file()), None)
     else:
@@ -149,6 +159,19 @@ def learned(name, method, work):
         run = Path(tempfile.mkdtemp(prefix="attempt-", dir=cell))
     if method != "p3o":
         checkpoint = run / "model_ep5000.pth"
+        if not checkpoint.exists() and archives:
+            inputs = Path(os.environ["RSS_PN_ROOT"])/"PNfiles"
+            expected = dict(method=method, instance=name, episodes=5000, seed=42,
+                            initialization="random", train_mode="single_instance", action_mask="enabled",
+                            pn_sha256={k:digest(inputs/f"{name}_{k}.txt") for k in ("init","matrix")})
+            src = archived_checkpoint(archives, expected)
+            if src:
+                tmp = checkpoint.with_suffix(".tmp")
+                shutil.copyfile(src, tmp)
+                store(run/"checkpoint_source.json", {"file":str(src), "sha256":digest(tmp)})
+                tmp.replace(checkpoint)
+            else:
+                progress(work, f"{name} {method}: no matching target checkpoint in {archives}; training from scratch")
     cmd = [sys.executable, "-u", str(ROOT / "tools/target_baseline.py")]
     args = [method, name, str(run), "--episodes", "5000", "--seed", "42"]
     for stage, file in [("train", "model_ep5000.pth"), ("eval", "greedy.json"), ("verify", "result.json")]:
@@ -167,6 +190,7 @@ def learned(name, method, work):
 
 
 def race(name, work):
+    configure("race", work)
     cell = work / "baselines" / name / "race"
     cell.mkdir(parents=True, exist_ok=True)
     result = next(cell.glob("attempt-*/output/race.json"), None)
@@ -180,7 +204,10 @@ def race(name, work):
             work, run, f"{name} RACE")
         result = run / "output/race.json"
     row = json.loads(result.read_text())
-    if not row["replay_verified"] or row["instance"] != name or row["action_mask"] != "enabled":
+    inputs = Path(os.environ["RSS_PN_ROOT"])/"PNfiles"
+    if (not row["replay_verified"] or row["instance"] != name or row["action_mask"] != "enabled"
+            or row["method"] != "race" or row["seed"] != 7 or row["backend"] != "transformers"
+            or row["pn_sha256"] != {k:digest(inputs/f"{name}_{k}.txt") for k in ("init","matrix")}):
         raise ValueError(f"Invalid RACE record: {result}")
     return row, result.parent
 
@@ -228,20 +255,22 @@ def main():
     lock = (work / "queue.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     try:
-        checkpoint = Path(os.environ["P3O_CHECKPOINT"]).resolve()
-        signature = dict(huang_run=str(args.huang_run.resolve()), p3o_sha256=digest(checkpoint),
+        signature = dict(huang_run=str(args.huang_run.resolve()),
                          rss_revision=subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip())
         manifest = work / "protocol.json"
         if manifest.exists() and json.loads(manifest.read_text()) != signature:
-            raise ValueError("Working directory belongs to another protocol, checkpoint or Huang run")
+            raise ValueError("Working directory belongs to another code revision or Huang run")
         store(manifest, signature)
         wait_existing(args.huang_run.resolve(), work)
+        snapshot(work, STAGES[0], HUANG, args.huang_run)
+        progress(work, f"Verified stage ready for publication: {STAGES[0]}")
         pilot = work / "pilot"
         job([sys.executable, "-u", str(ROOT / "tools/run_chenfig_ablations.py"),
              "--instances", PILOT, "--seeds", "1", "2", "3", "--out", str(pilot)],
             work, pilot, "ChenFig6_111 ablations")
         with (pilot / "comparison.csv").open() as f:
             pilot_table(csv.DictReader(f), work / "chenfig6_111.tex")
+        snapshot(work, STAGES[1], [PILOT], args.huang_run)
         progress(work, "Pilot ready: chenfig6_111.tex; ablation scope closed pending author decision.")
         huang_report(work)
         summary = work / "baseline_results.json"
@@ -257,6 +286,10 @@ def main():
                 if name in HUANG:
                     huang_report(work)
                 progress(work, f"{name} {method}: {row['outcome']} {row['makespan']}")
+            if name == HUANG[-1]:
+                snapshot(work, STAGES[2], HUANG, args.huang_run)
+                progress(work, f"Verified stage ready for publication: {STAGES[2]}")
+        snapshot(work, STAGES[3], [n for n in INSTANCES if n not in HUANG], args.huang_run)
         progress(work, f"Completed {len(results)} baseline cells. See huang_results.md, baseline_results.json and chenfig6_111.tex.")
     except Exception as err:
         progress(work, f"BLOCKED: {err}")

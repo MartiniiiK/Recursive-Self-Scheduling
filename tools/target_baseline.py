@@ -128,7 +128,7 @@ def main():
         checkpoint = Path(os.environ["P3O_CHECKPOINT"]).resolve()
         meta.update(train_mode="gen_pool", architecture="gat", checkpoint_path=str(checkpoint))
     else:
-        meta.update(train_mode="single_instance", initialization="random")
+        meta.update(train_mode="single_instance", initialization="random", action_mask="enabled")
     if args.stage == "verify":
         greedy = json.loads((out / "greedy.json").read_text(encoding="utf-8"))
         if any(greedy.get(k) != v for k,v in meta.items()) or greedy["checkpoint_sha256"] != digest(checkpoint):
@@ -154,7 +154,9 @@ def main():
         if args.method == "p3o":
             net.load_state_dict(data)
         else:
-            if data["meta"] != meta:
+            # Earlier checkpoints written in this attempt used the same fixed enabled mask.
+            saved = {"action_mask": "enabled", **data["meta"]}
+            if any(saved.get(k) != v for k, v in meta.items()):
                 raise ValueError("Checkpoint does not match target protocol")
             net.load_state_dict(data["weights"])
         net.eval()

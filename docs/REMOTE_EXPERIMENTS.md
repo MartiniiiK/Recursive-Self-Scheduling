@@ -2,36 +2,54 @@
 
 当前主表共 16 个实例，包含 12 个 Chen 实例和 4 个阻塞版 Huang 实例。四个阻塞版 Huang 已替换原 Huang 的四行。当前交付物是新版 Huang 的完整对照、12 个 Chen 实例上三种学习方法的结果，以及一张 ChenFig6_111 消融表。三项都在独立的新工作目录中执行。已经启动的阻塞版 Huang RSS 是这批实验的数据来源，保持它原有的进程、检出目录、随机种子和输出目录。
 
-## 启动和监控
+## 离线启动和监控
 
-1. 在远程机上从正在运行的 Huang 作业日志找到启动时打印的 `Writing to .../runs/huang-blocking-...`。它是包含 `comparison.csv` 的**该次批处理根目录**。多个运行同时存在时用启动日志确认，不能简单取最新目录。四行完成后仍可使用同一入口。
-2. 使用新的 RSS-V2 检出目录，激活已有 CUDA 版 RSS/复现环境。需要 Python 3.12、RSS 的依赖和固定复现代码中的 `race_sched_reproduction/requirements.txt`。在独立环境中补缺少的依赖，避免修改正在运行的训练环境。保留旧作业的终端或会话。
-3. 在新检出中，设置实际路径并启动一次队列。工作目录应稳定，供中断恢复和交班使用。
+从原 Huang 启动日志中找到 `Writing to .../runs/huang-blocking-...`。以同一目录的 `comparison.csv`、四个实例的 `live.json` 和原进程为准。保留这个检出、进程和输出。以下命令在已经激活的原 CUDA 环境中执行。将随交接提供的增量 Git bundle 放到远程机，本地仓库需含 `60a6332` 或其后代。若已经有修复版的独立检出，直接从第二段启动。
 
 ```bash
-git clone --single-branch --branch RSS-V2 https://github.com/MartiniiiK/Recursive-Self-Scheduling.git RSS-paper-handoff
-cd RSS-paper-handoff
-export RSS_PN_ROOT=/home/kyle/PN_SPIRAL_ext/PN_SPIRAL
-export RSS_MODEL=/home/kyle/models/Qwen3-4B-Instruct-2507
-export P3O_CHECKPOINT=/home/kyle/PNC-GAPPO/Training_result/Models/model_ep5000.pth
-export HUANG_RUN=/absolute/path/from/the/existing/huang-launch-log
-export PAPER_WORK="$PWD/runs/target_handoff"
+export RSS_GITHUB="${RSS_GITHUB:-$HOME/RSS_github}"
+BUNDLE="$HOME/rss-handoff-offline.bundle"
+CODE="$HOME/RSS-paper-offline"
+GIT_ALLOW_PROTOCOL=file git -C "$RSS_GITHUB" bundle verify "$BUNDLE" &&
+GIT_ALLOW_PROTOCOL=file git -C "$RSS_GITHUB" fetch --no-tags --no-write-fetch-head "$BUNDLE" refs/heads/RSS-V2:refs/handoff/offline-v2 &&
+GIT_ALLOW_PROTOCOL=file git -C "$RSS_GITHUB" worktree add --detach "$CODE" refs/handoff/offline-v2
+```
+
+使用 `HUANG_RUN` 指向原作业，`PAPER_WORK` 指向上次在下载依赖时退出的交接工作目录。运行以下代码前设置这两个绝对路径。队列每分钟检查原作业。结果发布器单独等待第一个已核验的阶段包，在此之前没有网络请求。
+
+```bash
+: "${HUANG_RUN:?set to the existing Huang batch directory}"
+: "${PAPER_WORK:?set to the handoff work directory}"
+cd "${CODE:-$HOME/RSS-paper-offline}"
 mkdir -p "$PAPER_WORK"
-nohup bash tools/start_experiment_handoff.sh "$HUANG_RUN" "$PAPER_WORK" >"$PAPER_WORK/launcher.log" 2>&1 &
-echo $!
+nohup bash tools/start_experiment_handoff.sh "$HUANG_RUN" "$PAPER_WORK" >>"$PAPER_WORK/launcher.log" 2>&1 </dev/null &
+nohup python -u tools/publish_handoff.py --watch --work "$PAPER_WORK" >>"$PAPER_WORK/publication.log" 2>&1 </dev/null &
+tail -n 20 "$PAPER_WORK/launcher.log" "$PAPER_WORK/publication.log"
 ```
 
-脚本会在 `$PAPER_WORK/deps` 检出指定版本的 PN 基线适配、P3O、DAN 和 RACE 源码。Huang 原作业只读。队列等待其四行结果写完后，先产出小规模消融表，再做 Huang 缺失列和原主表修订。论文端只在预定单元格完成后引用对应结果。
+模拟器和基础模型使用原 Huang 作业的 `RSS_PN_ROOT` 和 `RSS_MODEL`。适配器会查找现成的 `race_sched_reproduction`（含 `run_pn.py`）、其 `.sources/{dan,bench,race}`、`race_weights`、`race_weights_live` 和 `PNC-GAPPO`。搜索位置包括 `RSS_github`、同级目录、其 `runs/`、`benchmarks/` 和工作目录。复现适配器也可从本地 Git 对象 `9d5676c` 提取。若文件位于其他位置，在启动前用以下变量指定真实绝对路径。源码检出应匹配复现适配器固定的版本。
 
-```bash
-tail -f "$PAPER_WORK/launcher.log"
-# 另一个终端可查看
-tail -n 12 "$PAPER_WORK/progress.log"
-cat "$PAPER_WORK/huang_results.md"
-cat "$PAPER_WORK/chenfig6_111.tex"
-```
+| 变量 | 指向 |
+|---|---|
+| `RACE_REPRO` | 含 `run_pn.py`、`learning.py`、`pn_env.py`、`upstream.py` 的目录 |
+| `RACE_WEIGHTS_DIR`、`RACE_WEIGHTS_LIVE_DIR` | 两个已有的权重目录，作为只读候选源 |
+| `RSS_UPSTREAM_DAN`、`RSS_UPSTREAM_BENCH`、`RSS_UPSTREAM_RACE` | 已经检出的 FJSP-DRL、DynaSchedBench、RACE-Sched |
+| `P3O_ROOT`、`P3O_CHECKPOINT` | 原 P3O 代码与作者指定的 GAT/gen_pool 末轮权重 |
 
-远程 Agent 负责持续监控这次队列。已有 Huang 全部完成、消融表生成、四个 Huang 的对照完整、原主表修订完毕时，向发起人汇报对应路径和数字。进程异常时汇报任务名、最后一个 episode、异常日志和已保留的结果。队列每 60 秒检查作业；既有 Huang 若没有进展，先查看其原日志和进程，汇报停滞原因，保持原作业。发生可恢复的依赖或磁盘错误后，使用原参数、同一代码版本和同一工作目录再次启动队列。已发布的结果跳过，已有完整末轮权重从评估继续；没有末轮权重的中断训练新建 attempt，保留前一次记录。不要挑选多个完成的 attempt 中表现最好的一个。
+学习基线只复用元数据与目标实例、init/matrix SHA-256、方法、5,000 episodes、seed 42、随机初始化、单实例训练及 enabled 掩码全部一致的权重。旧的通用权重或 live-mask 权重无法满足此协议时，在当前实例从头训练。P3O 沿用指定的原归档。RACE 使用本地 Qwen 模型和逐实例规则库。缺少必需的本地源码时，日志列出对应变量和查找路径；补好本地路径后用同一工作目录、同一代码重启队列。
+
+## 每个阶段完成后推送并汇报
+
+每个阶段完成后，将核验过的结果表、实际运行配置和对应的实例名推到 **RSS-V2**。向发起人汇报阶段、完成格数、主要结果、完整 commit SHA 和表格路径。四次交付依次为：
+
+| 阶段 | 核验与交付 |
+|---|---|
+| `01-huang-rss` | 原作业四个新版 Huang 的 RSS 与已回放 PDR，逐例说明 RSS 胜、平或负 |
+| `02-chenfig6-ablation` | 仅 ChenFig6_111，四组 × 三个配对种子，附单栏 `chenfig6_111.tex` |
+| `03-huang-baselines` | 新版 Huang 四行 × 六个基线及四个 600 秒 Opt 搜索状态，附 `huang_results.md` |
+| `04-chen-baselines` | 12 个 Chen 实例 × DAN、IDDQN、PPO-OC，共 36 格 |
+
+发布路径为 `docs/results/target_handoff/<阶段>/`，含 `table.csv`、`configs.json`、`instances.json` 和代码版本。阶段快照先原子写入 `$PAPER_WORK/outbox/`；独立发布进程逐阶段提交，常规推送到 RSS-V2。推送失败时保留快照并退避重试，计算继续。看到 `$PAPER_WORK/published/<阶段>.json` 后，以其中的 commit 汇报；仅有 outbox 时汇报“已核验，待推送”。若发布器退出，重启上面的 publisher 命令即可。发布检出使用远程机已有的 Git 提交身份与 GitHub 推送凭证。监控 `progress.log` 和 `publication.log`，直至四个阶段都有发布回执。
 
 ## 任务 1 · 补全阻塞版 Huang 的四行
 
