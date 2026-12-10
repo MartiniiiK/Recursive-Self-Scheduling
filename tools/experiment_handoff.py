@@ -244,6 +244,16 @@ def huang_report(work):
     (work/"huang_results.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
 
 
+def export_stage(work, stage, names, huang_run):
+    """Export a stage once. A delivered stage keeps the package that was pushed."""
+    receipt = work / "published" / (stage + ".json")
+    if receipt.is_file() and (work / "outbox" / stage).is_dir():
+        commit = json.loads(receipt.read_text()).get("commit")
+        progress(work, f"Stage {stage} already delivered as {commit}; keeping its verified export")
+        return
+    snapshot(work, stage, names, huang_run)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--huang-run", type=Path, required=True, help="existing four-case RSS batch directory")
@@ -264,7 +274,7 @@ def main():
             raise ValueError("Working directory belongs to another code revision or Huang run")
         store(manifest, signature)
         wait_existing(args.huang_run.resolve(), work)
-        snapshot(work, STAGES[0], HUANG, args.huang_run)
+        export_stage(work, STAGES[0], HUANG, args.huang_run)
         progress(work, f"Verified stage ready for publication: {STAGES[0]}")
         pilot = work / "pilot"
         job([sys.executable, "-u", str(ROOT / "tools/run_chenfig_ablations.py"),
@@ -272,7 +282,7 @@ def main():
             work, pilot, "ChenFig6_111 ablations")
         with (pilot / "comparison.csv").open() as f:
             pilot_table(csv.DictReader(f), work / "chenfig6_111.tex")
-        snapshot(work, STAGES[1], [PILOT], args.huang_run)
+        export_stage(work, STAGES[1], [PILOT], args.huang_run)
         progress(work, "Pilot ready: chenfig6_111.tex; ablation scope closed pending author decision.")
         huang_report(work)
         summary = work / "baseline_results.json"
@@ -289,9 +299,9 @@ def main():
                     huang_report(work)
                 progress(work, f"{name} {method}: {row['outcome']} {row['makespan']}")
             if name == HUANG[-1]:
-                snapshot(work, STAGES[2], HUANG, args.huang_run)
+                export_stage(work, STAGES[2], HUANG, args.huang_run)
                 progress(work, f"Verified stage ready for publication: {STAGES[2]}")
-        snapshot(work, STAGES[3], [n for n in INSTANCES if n not in HUANG], args.huang_run)
+        export_stage(work, STAGES[3], [n for n in INSTANCES if n not in HUANG], args.huang_run)
         progress(work, f"Completed {len(results)} baseline cells. See huang_results.md, baseline_results.json and chenfig6_111.tex.")
     except Exception as err:
         progress(work, f"BLOCKED: {err}")
