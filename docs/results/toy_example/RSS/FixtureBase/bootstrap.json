@@ -1,0 +1,46 @@
+{
+ "registered": [
+  {
+   "source": "i2e_bootstrap",
+   "pool": 384,
+   "completed": 384,
+   "distinct_verified": 69,
+   "J_best": 129.0,
+   "sft_eligible_draws": 384,
+   "distinct_sft_eligible": 69,
+   "kept_for_sft": 35,
+   "training": {
+    "epochs": 3,
+    "examples": 35,
+    "lr": 0.0002,
+    "batch": 16,
+    "history": [
+     {
+      "epoch": 1,
+      "nll": 0.3386290320328304,
+      "grad_norm": 1.390625,
+      "steps": 3
+     },
+     {
+      "epoch": 2,
+      "nll": 0.2577627867460251,
+      "grad_norm": 0.56640625,
+      "steps": 3
+     },
+     {
+      "epoch": 3,
+      "nll": 0.2123745226434299,
+      "grad_norm": 0.42578125,
+      "steps": 3
+     }
+    ]
+   },
+   "policy_version_before": "f96a240080bb7e8160b9dd80",
+   "policy_version_after": "39a5aa2bf83a37e0af62d279"
+  }
+ ],
+ "init_sha": "",
+ "B0": 129.0,
+ "B0_draw": "boot-pool-0000",
+ "iqr": 0.05
+}

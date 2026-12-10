@@ -1,0 +1,198 @@
+{
+ "registered": [
+  {
+   "source": "reconstructed_pool",
+   "pool": 384,
+   "completed": 378,
+   "J_best": 26.0,
+   "J_median": 29.0,
+   "distinct_completed_orders": 13,
+   "registered_orders": 13,
+   "kept": 7,
+   "selection": {
+    "pool": 378,
+    "eligible": 378,
+    "unique_orders": 13,
+    "kept": 7,
+    "fraction": 0.5,
+    "J_best": 26.0,
+    "J_kept_worst": 30.0
+   },
+   "rule_examples": 0,
+   "rule_weight": 0,
+   "targets": 7,
+   "seconds": 29.7,
+   "requested": 384,
+   "prompt_sha": "dbd3be8a1bd05a4fb197fa1388e2d5fdaa89d79361a6fcd2eebc031d64271f00",
+   "mask": "job_flow",
+   "sft_targets": [
+    {
+     "draw": "boot-pool-best",
+     "J": 26.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      468,
+      619,
+      730,
+      444,
+      386,
+      451,
+      434,
+      479,
+      472
+     ]
+    },
+    {
+     "draw": "boot-pool-001",
+     "J": 27.0,
+     "label_ids": [
+      358,
+      362,
+      356,
+      422,
+      434,
+      479,
+      619,
+      730,
+      444,
+      386,
+      451,
+      472
+     ]
+    },
+    {
+     "draw": "boot-pool-002",
+     "J": 28.0,
+     "label_ids": [
+      358,
+      362,
+      356,
+      422,
+      619,
+      730,
+      444,
+      386,
+      451,
+      434,
+      479,
+      472
+     ]
+    },
+    {
+     "draw": "boot-pool-003",
+     "J": 29.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      468,
+      434,
+      479,
+      472,
+      619,
+      730,
+      444,
+      386,
+      451
+     ]
+    },
+    {
+     "draw": "boot-pool-004",
+     "J": 29.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      619,
+      468,
+      434,
+      479,
+      472,
+      730,
+      444,
+      386,
+      451
+     ]
+    },
+    {
+     "draw": "boot-pool-005",
+     "J": 29.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      468,
+      619,
+      434,
+      479,
+      472,
+      730,
+      444,
+      386,
+      451
+     ]
+    },
+    {
+     "draw": "boot-pool-006",
+     "J": 30.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      468,
+      434,
+      619,
+      730,
+      444,
+      386,
+      451,
+      479,
+      472
+     ]
+    }
+   ],
+   "sft": {
+    "epochs": 3,
+    "examples": 7,
+    "lr": 0.0002,
+    "batch": 4,
+    "history": [
+     {
+      "epoch": 1,
+      "nll": 0.42679281319890705,
+      "grad_norm": 2.21875,
+      "steps": 2
+     },
+     {
+      "epoch": 2,
+      "nll": 0.31321318660463604,
+      "grad_norm": 1.765625,
+      "steps": 2
+     },
+     {
+      "epoch": 3,
+      "nll": 0.23315884811537607,
+      "grad_norm": 1.0,
+      "steps": 2
+     }
+    ],
+    "adapter_before": "1e1aed6c9cd511578c124366",
+    "adapter_after": "592e69cb53493574c194103a",
+    "seconds": 0.9,
+    "optimizer": {
+     "reset": true,
+     "lr": 5e-05,
+     "params": 504
+    },
+    "targets": 7,
+    "reference": "post_bootstrap"
+   }
+  }
+ ],
+ "init_sha": "",
+ "B0": 26.0,
+ "B0_draw": "boot-pool-best",
+ "iqr": 0.05
+}

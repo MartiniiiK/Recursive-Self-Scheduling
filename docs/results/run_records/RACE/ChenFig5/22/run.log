@@ -1,0 +1,16 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 28260.25it/s]
+2026-12-09 13:00:09.301 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-09 13:00:09.301 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-09 13:00:36.346 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: invalid syntax (<string>, line 1)
+2026-12-09 13:00:36.347 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: invalid syntax (<string>, line 1)
+2026-12-09 13:00:45.788 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: invalid syntax (<string>, line 1)
+2026-12-09 13:00:45.799 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:00:45.799 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:00:45.800 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:00:45.800 +00:00 | WARNING  | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:00:45.824 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:00:45.824 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:00:45.825 +00:00 | ERROR    | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:00:45.825 +00:00 | WARNING  | dsbx.Agents.RacePN_1e6e2b0f676448f7983ce5db250b9cf7.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+race: deadlock makespan=None steps=10 verified=True

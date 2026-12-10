@@ -1,0 +1,744 @@
+{
+  "outcome": "completed",
+  "makespan": 1081.0,
+  "replay_verified": true,
+  "transitions": [
+    0,
+    1,
+    22,
+    23,
+    24,
+    25,
+    28,
+    29,
+    30,
+    31,
+    4,
+    5,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    20,
+    21,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37
+  ],
+  "deltas": [
+    0.0,
+    69.0,
+    0.0,
+    78.0,
+    0.0,
+    75.0,
+    0.0,
+    56.0,
+    0.0,
+    70.0,
+    0.0,
+    85.0,
+    0.0,
+    57.0,
+    0.0,
+    51.0,
+    0.0,
+    95.0,
+    0.0,
+    85.0,
+    0.0,
+    92.0,
+    0.0,
+    99.0,
+    0.0,
+    76.0,
+    0.0,
+    93.0
+  ],
+  "decisions": 28,
+  "action_mask": "enabled",
+  "filtered_choices": 0,
+  "instance": "Huang2012Fig1Revised_1111",
+  "pn_sha256": {
+    "init": "6310fd530af14e0afd957d9764979d835c2543e3cd3033ddc3f5dc4aa13f884d",
+    "matrix": "8f598dd0a6986d64b29e08a3f50d7a0c688cf4ebc260586c2fa487b4d7cad263"
+  },
+  "seed": 7,
+  "method": "race",
+  "protocol": "upstream-race-pn-v3",
+  "validation": [
+    "ChenFig5_11",
+    "ChenFig5_22",
+    "ChenFig5_33",
+    "ChenFig5_44"
+  ],
+  "config": {
+    "max_steps_between_updates": 500,
+    "force_sync_codegen_interval": 8,
+    "force_sync_codegen_timeout": 600.0,
+    "force_sync_codegen_min_step": 0,
+    "min_relative_improvement": 0.0,
+    "eval_max_steps": 500,
+    "objective_metric": "makespan",
+    "llm_temperature": 0.0,
+    "llm_top_p": 1.0,
+    "llm_top_k": 0,
+    "llm_timeout": 9999.0,
+    "n_candidates": 3,
+    "max_code_chars": 16000,
+    "eval_min_episodes": 3,
+    "eval_max_episodes": 20,
+    "eval_pool_size": 32,
+    "eval_significance_level": 0.05,
+    "eval_min_effect_size": 0.0,
+    "state_profile_window_size": 200,
+    "complexity_weight": 0.1,
+    "perf_trigger_window": 100,
+    "perf_trigger_min_relative_change": 0.2,
+    "use_performance_trigger": true,
+    "use_meta_advisor": true,
+    "use_repository": true,
+    "repository_path": "/home/kyle/RSS_github/runs/RACE/Huang2012Fig1Revised/1111.__run/pn-rules.json",
+    "agentic_max_iterations": 2,
+    "agentic_max_plans": 2,
+    "agentic_min_relative_improvement": 0.02,
+    "planner_temperature": 0.3,
+    "critic_temperature": 0.0
+  },
+  "upstream": {
+    "num_steps": 28,
+    "num_codegen_triggers": 0,
+    "num_codegen_submitted": 0,
+    "num_rule_switches": 0,
+    "num_force_sync_calls": 2,
+    "num_force_sync_success": 0,
+    "force_sync_fail_streak": 2,
+    "force_sync_next_allowed_step": 32,
+    "force_sync_last_outcome": "no_accepted",
+    "fast_stream": {
+      "count": 22,
+      "min": 0.003069639205932617,
+      "max": 0.008946284651756287,
+      "mean": 0.0044449486515738745,
+      "std": 0.0013846170441550033,
+      "p50": 0.003959983587265015,
+      "p90": 0.0058710575103759766,
+      "p95": 0.007040798664093018,
+      "unit": "ms"
+    },
+    "force_sync_trajectory": [
+      {
+        "event": "force_sync_invoked",
+        "step": 8,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_agentic_iteration",
+        "mode": "agentic",
+        "step": 8,
+        "iteration": 0,
+        "baseline_name": "PN-SPT",
+        "num_candidates": 3,
+        "num_accepted": 0,
+        "best_score_so_far": null,
+        "scores": {},
+        "candidates": [
+          {
+            "index": 0,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Critical-Path Operations",
+              "description": "At each decision point, select the transition with the smallest remaining critical path (cp) value, as this directly reduces the overall makespan by minimizing the longest path through the job sequence. This strategy focuses on early completion of operations that do not delay the overall job flow, thereby reducing the total clock increment.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_op_t": true,
+                "min_cp": 0.0
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 13,
+              "num_non_empty_lines": 11,
+              "num_ifs": 1,
+              "num_loops": 1,
+              "num_comparisons": 2,
+              "num_bool_ops": 0,
+              "num_math_calls": 0,
+              "total_chars": 529,
+              "structural_complexity": 2,
+              "complexity_score": 13.0
+            },
+            "eval": {}
+          },
+          {
+            "index": 1,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Critical-Path Operations",
+              "description": "At each decision point, select the transition with the smallest remaining critical path (cp) value, as this directly reduces the overall makespan by minimizing the longest path through the job sequence. This strategy focuses on early completion of operations that do not delay the overall job flow, thereby reducing the total clock increment.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_op_t": true,
+                "min_cp": 0.0
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 13,
+              "num_non_empty_lines": 11,
+              "num_ifs": 1,
+              "num_loops": 1,
+              "num_comparisons": 2,
+              "num_bool_ops": 0,
+              "num_math_calls": 0,
+              "total_chars": 529,
+              "structural_complexity": 2,
+              "complexity_score": 13.0
+            },
+            "eval": {}
+          },
+          {
+            "index": 2,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Optimize for Slack and Immediate Completion",
+              "description": "Choose actions with non-zero slack and positive processing time (op_t) that have already started or are ready to begin, especially when slack is available. Prioritizing such transitions allows for early progress on operations with minimal delay, reducing idle time and enabling faster progression toward completion. This leverages the fact that slack represents available buffer time that can be used to avoid bottlenecks.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "require_non_zero_slack": true,
+                "require_positive_op_t": true,
+                "exclude_conflict_actions": true
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 25,
+              "num_non_empty_lines": 20,
+              "num_ifs": 4,
+              "num_loops": 1,
+              "num_comparisons": 5,
+              "num_bool_ops": 6,
+              "num_math_calls": 0,
+              "total_chars": 1429,
+              "structural_complexity": 11,
+              "complexity_score": 31.0
+            },
+            "eval": {}
+          }
+        ],
+        "critic": {
+          "continue_iterations": false,
+          "feedbacks": [
+            {
+              "candidate_index": 0,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "The candidate lacks evaluated performance metrics (eval is empty), and no makespan values are available for comparison to the baseline. Without actual sandbox evaluation results, it cannot be assessed for improvement or validity.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 1,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "The candidate has the same plan as index 0 and lacks evaluated performance metrics (eval is empty). No makespan data is provided to determine if it outperforms the baseline or meets any improvement threshold.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 2,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "refine",
+              "reason": "The candidate introduces a more nuanced strategy focusing on slack and immediate completion, which is theoretically sound for reducing idle time and makespan. However, its evaluation is missing (eval is empty), and without actual performance data, its effectiveness cannot be verified. The plan includes constraints on slack and conflict avoidance, which are relevant, but the absence of results prevents acceptance.",
+              "suggested_changes": {
+                "add_evaluation": "Include full sandbox evaluation results with makespan values for baseline and candidate comparisons.",
+                "validate_slack_usage": "Ensure that actions with non-zero slack are properly prioritized and that slack is not being misused or ignored in the scheduling logic.",
+                "add_conflict_detection": "Explicitly verify that conflict actions are correctly excluded and that the rule does not inadvertently allow conflicting operations to fire simultaneously."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": "force_sync_agentic_rule_search_failed",
+        "step": 8,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_backoff_scheduled",
+        "step": 8,
+        "baseline_name": "PN-SPT",
+        "outcome": "no_accepted",
+        "fail_streak": 1,
+        "backoff_steps": 8,
+        "next_allowed_step": 16
+      },
+      {
+        "event": "force_sync_invoked",
+        "step": 16,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_agentic_iteration",
+        "mode": "agentic",
+        "step": 16,
+        "iteration": 0,
+        "baseline_name": "PN-SPT",
+        "num_candidates": 3,
+        "num_accepted": 0,
+        "best_score_so_far": null,
+        "scores": {},
+        "candidates": [
+          {
+            "index": 0,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Slack, High-Remaining-Work Jobs",
+              "description": "At each decision point, select the transition with the highest remaining work and the lowest slack, as these represent jobs that are both urgent and have significant work left. This strategy aims to reduce makespan by minimizing idle time and ensuring that high-workload jobs are processed early, especially when slack is tight.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "slack_threshold": 0.0,
+                "minimum_remaining_work": 417.0
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 33,
+              "num_non_empty_lines": 26,
+              "num_ifs": 6,
+              "num_loops": 2,
+              "num_comparisons": 5,
+              "num_bool_ops": 3,
+              "num_math_calls": 0,
+              "total_chars": 1511,
+              "structural_complexity": 11,
+              "complexity_score": 37.0
+            },
+            "eval": {}
+          },
+          {
+            "index": 1,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Slack, High-Remaining-Work Jobs",
+              "description": "At each decision point, select the transition with the highest remaining work and the lowest slack, as these represent jobs that are both urgent and have significant work left. This strategy aims to reduce makespan by minimizing idle time and ensuring that high-workload jobs are processed early, especially when slack is tight.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "slack_threshold": 0.0,
+                "minimum_remaining_work": 417.0
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 33,
+              "num_non_empty_lines": 26,
+              "num_ifs": 6,
+              "num_loops": 2,
+              "num_comparisons": 5,
+              "num_bool_ops": 3,
+              "num_math_calls": 0,
+              "total_chars": 1511,
+              "structural_complexity": 11,
+              "complexity_score": 37.0
+            },
+            "eval": {}
+          },
+          {
+            "index": 2,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Optimize for Critical Path Reduction",
+              "description": "Prioritize transitions with the lowest critical path (cp) values, as these jobs are closer to completing their critical path and can help reduce overall makespan by minimizing bottlenecks. This strategy focuses on reducing the longest path through the job shop, which directly impacts the total completion time.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "cp_threshold": 290.0,
+                "minimum_op_t": 0.0
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 30,
+              "num_non_empty_lines": 22,
+              "num_ifs": 2,
+              "num_loops": 4,
+              "num_comparisons": 1,
+              "num_bool_ops": 4,
+              "num_math_calls": 0,
+              "total_chars": 1469,
+              "structural_complexity": 10,
+              "complexity_score": 32.0
+            },
+            "eval": {}
+          }
+        ],
+        "critic": {
+          "continue_iterations": false,
+          "feedbacks": [
+            {
+              "candidate_index": 0,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "The candidate lacks evaluated performance data (eval is empty), and no makespan values are available for comparison to the baseline. Without actual sandbox results, it cannot be assessed for improvement or validity.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 1,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "The candidate is identical in plan and complexity to index 0 and has no evaluated performance data. It cannot be validated against the baseline or compared for makespan improvement.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 2,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "refine",
+              "reason": "The candidate focuses on critical path reduction, which is a valid strategy for minimizing makespan. However, the evaluation is missing, and the plan lacks concrete metrics or thresholds for success. The strategy should be tested with actual performance data to validate its effectiveness in reducing makespan under dynamic conditions.",
+              "suggested_changes": {
+                "add_evaluation": "Include actual makespan results from sandbox runs to compare against baseline (PN-SPT).",
+                "add_slack_threshold": "Introduce a slack threshold (e.g., 0.0 or 10%) to filter only urgent transitions.",
+                "add_cp_threshold": "Define a minimum critical path value to ensure only relevant jobs are prioritized.",
+                "add_performance_metrics": "Track additional metrics like idle time or machine utilization to validate the impact on system efficiency."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": "force_sync_agentic_rule_search_failed",
+        "step": 16,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_backoff_scheduled",
+        "step": 16,
+        "baseline_name": "PN-SPT",
+        "outcome": "no_accepted",
+        "fail_streak": 2,
+        "backoff_steps": 16,
+        "next_allowed_step": 32
+      },
+      {
+        "event": "force_sync_skipped_backoff",
+        "step": 24,
+        "next_allowed_step": 32,
+        "fail_streak": 2,
+        "last_outcome": "no_accepted"
+      }
+    ]
+  },
+  "updates": [
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    # Extract critical path (cp) from action, as this is the primary focus metric\n    # We prioritize transitions with the smallest remaining critical path to reduce makespan\n    cp = action[\"cp\"]\n    \n    # Ensure positive operation time as per constraint\n    op_t = action[\"op_t\"]\n    if op_t <= 0.0:\n        return -float('inf')\n    \n    # Use the critical path as the primary priority score\n    # Higher priority for lower cp (since lower cp reduces makespan)\n    return -cp",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "deadlock",
+          "makespan": null
+        }
+      ],
+      "accepted": false,
+      "reason": "undefined makespan"
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    # Extract critical path (cp) from action, as this is the primary focus metric\n    # We prioritize transitions with the smallest remaining critical path to reduce makespan\n    cp = action[\"cp\"]\n    \n    # Ensure positive operation time as per constraint\n    op_t = action[\"op_t\"]\n    if op_t <= 0.0:\n        return -float('inf')\n    \n    # Use the critical path as the primary priority score\n    # Higher priority for lower cp (since lower cp reduces makespan)\n    return -cp",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "deadlock",
+          "makespan": null
+        }
+      ],
+      "accepted": false,
+      "reason": "undefined makespan"
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    # Enforce constraints: require non-zero slack and positive op_t, exclude conflict actions\n    if action[\"slack\"] <= 0 or action[\"op_t\"] <= 0 or action[\"conflict\"] > 0:\n        return -float('inf')\n\n    # Use robust features from STATE_PROFILE_WINDOW to guide priority\n    # Focus on average ready operation process time and remaining work\n    ready_ops_process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\n    ready_ops_remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\n\n    # Base priority: higher slack and shorter processing time are better\n    # Normalize slack and op_t to avoid extreme values\n    slack_norm = action[\"slack\"] / (1.0 + ready_ops_process_time_mean) if ready_ops_process_time_mean > 0 else action[\"slack\"]\n    op_t_norm = action[\"op_t\"] / (1.0 + ready_ops_remaining_work_mean) if ready_ops_remaining_work_mean > 0 else action[\"op_t\"]\n\n    # Weighted combination: prioritize actions with high slack and low op_t\n    # Slack contributes more to early progress, op_t ensures meaningful work\n    priority = (slack_norm * 0.6) + (1.0 / (1.0 + op_t_norm)) * 0.4\n\n    # Add a small bonus for actions that reduce remaining work significantly\n    jobrem = action[\"jobrem\"]\n    if jobrem < ready_ops_remaining_work_mean * 0.8:\n        priority += 0.1\n\n    return priority",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "deadlock",
+          "makespan": null
+        }
+      ],
+      "accepted": false,
+      "reason": "undefined makespan"
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    # Extract relevant metrics from STATE_PROFILE_WINDOW for robustness\n    remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\n    process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\n    slack_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"] if \"ready_ops_remaining_work_mean\" in STATE_PROFILE_WINDOW[\"scalar_stats\"] else 0.0\n\n    # Use action data to compute priority\n    for act in action[\"actions\"]:\n        jobrem = act[\"jobrem\"]\n        slack = act[\"slack\"]\n        delta = act[\"delta\"]\n\n        # Prioritize jobs with high remaining work and low slack\n        # Apply minimum remaining work constraint (417.0)\n        if jobrem < 417.0:\n            continue\n\n        # Weighted score: high work, low slack, and consider processing time\n        # Normalize slack to avoid negative impact when slack is zero\n        slack_penalty = 1.0 if slack > 0.0 else 0.0\n        work_score = jobrem / process_time_mean if process_time_mean > 0 else 0.0\n        slack_score = 1.0 / (1.0 + slack / 100.0) if slack > 0.0 else 1.0\n\n        # Combine work and slack components\n        priority = work_score * 0.7 + slack_score * 0.3\n\n        # Apply delta as a secondary factor (higher delta = faster completion)\n        priority += delta * 0.01\n\n        return priority\n\n    # Fallback: return baseline if no valid action found\n    return 0.0",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "deadlock",
+          "makespan": null
+        }
+      ],
+      "accepted": false,
+      "reason": "undefined makespan"
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    # Extract relevant metrics from STATE_PROFILE_WINDOW for robustness\n    remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\n    process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\n    slack_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"] if \"ready_ops_remaining_work_mean\" in STATE_PROFILE_WINDOW[\"scalar_stats\"] else 0.0\n\n    # Use action data to compute priority\n    for act in action[\"actions\"]:\n        jobrem = act[\"jobrem\"]\n        slack = act[\"slack\"]\n        delta = act[\"delta\"]\n\n        # Prioritize jobs with high remaining work and low slack\n        # Apply minimum remaining work constraint (417.0)\n        if jobrem < 417.0:\n            continue\n\n        # Weighted score: high work, low slack, and consider processing time\n        # Normalize slack to avoid negative impact when slack is zero\n        slack_penalty = 1.0 if slack > 0.0 else 0.0\n        work_score = jobrem / process_time_mean if process_time_mean > 0 else 0.0\n        slack_score = 1.0 / (1.0 + slack / 100.0) if slack > 0.0 else 1.0\n\n        # Combine work and slack components\n        priority = work_score * 0.7 + slack_score * 0.3\n\n        # Apply delta as a secondary factor (higher delta = faster completion)\n        priority += delta * 0.01\n\n        return priority\n\n    # Fallback: return baseline if no valid action found\n    return 0.0",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "deadlock",
+          "makespan": null
+        }
+      ],
+      "accepted": false,
+      "reason": "undefined makespan"
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env):\n    # Extract critical path (cp) as primary metric for prioritization\n    cp = action[\"cp\"]\n\n    # Use the state window to assess robustness of remaining work and process time trends\n    # If cp is low, it indicates the job is near completion of its critical path\n    # We prioritize actions with lower cp to reduce overall makespan by minimizing bottlenecks\n\n    # Apply a penalty for high remaining work to avoid scheduling jobs with long workloads\n    jobrem = action[\"jobrem\"]\n    remaining_work_mean_window = 378.696875  # From STATE_PROFILE_WINDOW['scalar_stats']['ready_ops_remaining_work_mean']['mean']\n\n    # Normalize cp to avoid extreme values; use a floor to prevent negative or zero cp from dominating\n    # We use cp directly as the primary signal, but apply a small offset to avoid degeneracy\n    cp_score = cp if cp > 0 else 1e-6\n\n    # Add a penalty for high job remaining work relative to window mean\n    work_penalty = max(0, (jobrem - remaining_work_mean_window) / 10.0)\n\n    # Add a small bonus for low op_t to reduce processing time impact\n    op_t = action[\"op_t\"]\n    op_t_bonus = -op_t / 10.0  # Negative bonus: lower op_t is better\n\n    # Combine: prioritize low cp, low work, and low processing time\n    priority_score = (1.0 / cp_score) - work_penalty + op_t_bonus\n\n    # Ensure score is bounded to avoid NaN or extreme values\n    priority_score = max(0.1, priority_score)\n\n    return priority_score",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "deadlock",
+          "makespan": null
+        }
+      ],
+      "accepted": false,
+      "reason": "undefined makespan"
+    }
+  ],
+  "candidates_evaluated": 6,
+  "rule_version_by_decision": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "decision_source": [
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "forced",
+    "forced",
+    "forced",
+    "forced",
+    "forced",
+    "forced"
+  ],
+  "generated_rule_decisions": 0,
+  "model_calls_by_role": {
+    "planner": {
+      "calls": 2,
+      "input_tokens": 5738,
+      "output_tokens": 532
+    },
+    "coder": {
+      "calls": 4,
+      "input_tokens": 11540,
+      "output_tokens": 2009
+    },
+    "critic": {
+      "calls": 2,
+      "input_tokens": 2784,
+      "output_tokens": 763
+    }
+  },
+  "total_input_tokens": 20062,
+  "total_output_tokens": 3304,
+  "mean_input_tokens": 2507.75,
+  "mean_output_tokens": 413.0,
+  "mean_seconds_per_call": 11.157875,
+  "code_repairs": [
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    # Extract critical path (cp) from action, as this is the primary focus metric\\n    # We prioritize transitions with the smallest remaining critical path to reduce makespan\\n    cp = action[\"cp\"]\\n    \\n    # Ensure positive operation time as per constraint\\n    op_t = action[\"op_t\"]\\n    if op_t <= 0.0:\\n        return -float('inf')\\n    \\n    # Use the critical path as the primary priority score\\n    # Higher priority for lower cp (since lower cp reduces makespan)\\n    return -cp",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    # Extract critical path (cp) from action, as this is the primary focus metric\n    # We prioritize transitions with the smallest remaining critical path to reduce makespan\n    cp = action[\"cp\"]\n    \n    # Ensure positive operation time as per constraint\n    op_t = action[\"op_t\"]\n    if op_t <= 0.0:\n        return -float('inf')\n    \n    # Use the critical path as the primary priority score\n    # Higher priority for lower cp (since lower cp reduces makespan)\n    return -cp"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    # Extract critical path (cp) from action, as this is the primary focus metric\\n    # We prioritize transitions with the smallest remaining critical path to reduce makespan\\n    cp = action[\"cp\"]\\n    \\n    # Ensure positive operation time as per constraint\\n    op_t = action[\"op_t\"]\\n    if op_t <= 0.0:\\n        return -float('inf')\\n    \\n    # Use the critical path as the primary priority score\\n    # Higher priority for lower cp (since lower cp reduces makespan)\\n    return -cp",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    # Extract critical path (cp) from action, as this is the primary focus metric\n    # We prioritize transitions with the smallest remaining critical path to reduce makespan\n    cp = action[\"cp\"]\n    \n    # Ensure positive operation time as per constraint\n    op_t = action[\"op_t\"]\n    if op_t <= 0.0:\n        return -float('inf')\n    \n    # Use the critical path as the primary priority score\n    # Higher priority for lower cp (since lower cp reduces makespan)\n    return -cp"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    # Enforce constraints: require non-zero slack and positive op_t, exclude conflict actions\\n    if action[\"slack\"] <= 0 or action[\"op_t\"] <= 0 or action[\"conflict\"] > 0:\\n        return -float('inf')\\n\\n    # Use robust features from STATE_PROFILE_WINDOW to guide priority\\n    # Focus on average ready operation process time and remaining work\\n    ready_ops_process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\\n    ready_ops_remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\\n\\n    # Base priority: higher slack and shorter processing time are better\\n    # Normalize slack and op_t to avoid extreme values\\n    slack_norm = action[\"slack\"] / (1.0 + ready_ops_process_time_mean) if ready_ops_process_time_mean > 0 else action[\"slack\"]\\n    op_t_norm = action[\"op_t\"] / (1.0 + ready_ops_remaining_work_mean) if ready_ops_remaining_work_mean > 0 else action[\"op_t\"]\\n\\n    # Weighted combination: prioritize actions with high slack and low op_t\\n    # Slack contributes more to early progress, op_t ensures meaningful work\\n    priority = (slack_norm * 0.6) + (1.0 / (1.0 + op_t_norm)) * 0.4\\n\\n    # Add a small bonus for actions that reduce remaining work significantly\\n    jobrem = action[\"jobrem\"]\\n    if jobrem < ready_ops_remaining_work_mean * 0.8:\\n        priority += 0.1\\n\\n    return priority",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    # Enforce constraints: require non-zero slack and positive op_t, exclude conflict actions\n    if action[\"slack\"] <= 0 or action[\"op_t\"] <= 0 or action[\"conflict\"] > 0:\n        return -float('inf')\n\n    # Use robust features from STATE_PROFILE_WINDOW to guide priority\n    # Focus on average ready operation process time and remaining work\n    ready_ops_process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\n    ready_ops_remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\n\n    # Base priority: higher slack and shorter processing time are better\n    # Normalize slack and op_t to avoid extreme values\n    slack_norm = action[\"slack\"] / (1.0 + ready_ops_process_time_mean) if ready_ops_process_time_mean > 0 else action[\"slack\"]\n    op_t_norm = action[\"op_t\"] / (1.0 + ready_ops_remaining_work_mean) if ready_ops_remaining_work_mean > 0 else action[\"op_t\"]\n\n    # Weighted combination: prioritize actions with high slack and low op_t\n    # Slack contributes more to early progress, op_t ensures meaningful work\n    priority = (slack_norm * 0.6) + (1.0 / (1.0 + op_t_norm)) * 0.4\n\n    # Add a small bonus for actions that reduce remaining work significantly\n    jobrem = action[\"jobrem\"]\n    if jobrem < ready_ops_remaining_work_mean * 0.8:\n        priority += 0.1\n\n    return priority"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    # Extract relevant metrics from STATE_PROFILE_WINDOW for robustness\\n    remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\\n    process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\\n    slack_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"] if \"ready_ops_remaining_work_mean\" in STATE_PROFILE_WINDOW[\"scalar_stats\"] else 0.0\\n\\n    # Use action data to compute priority\\n    for act in action[\"actions\"]:\\n        jobrem = act[\"jobrem\"]\\n        slack = act[\"slack\"]\\n        delta = act[\"delta\"]\\n\\n        # Prioritize jobs with high remaining work and low slack\\n        # Apply minimum remaining work constraint (417.0)\\n        if jobrem < 417.0:\\n            continue\\n\\n        # Weighted score: high work, low slack, and consider processing time\\n        # Normalize slack to avoid negative impact when slack is zero\\n        slack_penalty = 1.0 if slack > 0.0 else 0.0\\n        work_score = jobrem / process_time_mean if process_time_mean > 0 else 0.0\\n        slack_score = 1.0 / (1.0 + slack / 100.0) if slack > 0.0 else 1.0\\n\\n        # Combine work and slack components\\n        priority = work_score * 0.7 + slack_score * 0.3\\n\\n        # Apply delta as a secondary factor (higher delta = faster completion)\\n        priority += delta * 0.01\\n\\n        return priority\\n\\n    # Fallback: return baseline if no valid action found\\n    return 0.0",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    # Extract relevant metrics from STATE_PROFILE_WINDOW for robustness\n    remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\n    process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\n    slack_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"] if \"ready_ops_remaining_work_mean\" in STATE_PROFILE_WINDOW[\"scalar_stats\"] else 0.0\n\n    # Use action data to compute priority\n    for act in action[\"actions\"]:\n        jobrem = act[\"jobrem\"]\n        slack = act[\"slack\"]\n        delta = act[\"delta\"]\n\n        # Prioritize jobs with high remaining work and low slack\n        # Apply minimum remaining work constraint (417.0)\n        if jobrem < 417.0:\n            continue\n\n        # Weighted score: high work, low slack, and consider processing time\n        # Normalize slack to avoid negative impact when slack is zero\n        slack_penalty = 1.0 if slack > 0.0 else 0.0\n        work_score = jobrem / process_time_mean if process_time_mean > 0 else 0.0\n        slack_score = 1.0 / (1.0 + slack / 100.0) if slack > 0.0 else 1.0\n\n        # Combine work and slack components\n        priority = work_score * 0.7 + slack_score * 0.3\n\n        # Apply delta as a secondary factor (higher delta = faster completion)\n        priority += delta * 0.01\n\n        return priority\n\n    # Fallback: return baseline if no valid action found\n    return 0.0"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    # Extract relevant metrics from STATE_PROFILE_WINDOW for robustness\\n    remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\\n    process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\\n    slack_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"] if \"ready_ops_remaining_work_mean\" in STATE_PROFILE_WINDOW[\"scalar_stats\"] else 0.0\\n\\n    # Use action data to compute priority\\n    for act in action[\"actions\"]:\\n        jobrem = act[\"jobrem\"]\\n        slack = act[\"slack\"]\\n        delta = act[\"delta\"]\\n\\n        # Prioritize jobs with high remaining work and low slack\\n        # Apply minimum remaining work constraint (417.0)\\n        if jobrem < 417.0:\\n            continue\\n\\n        # Weighted score: high work, low slack, and consider processing time\\n        # Normalize slack to avoid negative impact when slack is zero\\n        slack_penalty = 1.0 if slack > 0.0 else 0.0\\n        work_score = jobrem / process_time_mean if process_time_mean > 0 else 0.0\\n        slack_score = 1.0 / (1.0 + slack / 100.0) if slack > 0.0 else 1.0\\n\\n        # Combine work and slack components\\n        priority = work_score * 0.7 + slack_score * 0.3\\n\\n        # Apply delta as a secondary factor (higher delta = faster completion)\\n        priority += delta * 0.01\\n\\n        return priority\\n\\n    # Fallback: return baseline if no valid action found\\n    return 0.0",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    # Extract relevant metrics from STATE_PROFILE_WINDOW for robustness\n    remaining_work_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"]\n    process_time_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_process_time_mean\"][\"mean\"]\n    slack_mean = STATE_PROFILE_WINDOW[\"scalar_stats\"][\"ready_ops_remaining_work_mean\"][\"mean\"] if \"ready_ops_remaining_work_mean\" in STATE_PROFILE_WINDOW[\"scalar_stats\"] else 0.0\n\n    # Use action data to compute priority\n    for act in action[\"actions\"]:\n        jobrem = act[\"jobrem\"]\n        slack = act[\"slack\"]\n        delta = act[\"delta\"]\n\n        # Prioritize jobs with high remaining work and low slack\n        # Apply minimum remaining work constraint (417.0)\n        if jobrem < 417.0:\n            continue\n\n        # Weighted score: high work, low slack, and consider processing time\n        # Normalize slack to avoid negative impact when slack is zero\n        slack_penalty = 1.0 if slack > 0.0 else 0.0\n        work_score = jobrem / process_time_mean if process_time_mean > 0 else 0.0\n        slack_score = 1.0 / (1.0 + slack / 100.0) if slack > 0.0 else 1.0\n\n        # Combine work and slack components\n        priority = work_score * 0.7 + slack_score * 0.3\n\n        # Apply delta as a secondary factor (higher delta = faster completion)\n        priority += delta * 0.01\n\n        return priority\n\n    # Fallback: return baseline if no valid action found\n    return 0.0"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env):\\n    # Extract critical path (cp) as primary metric for prioritization\\n    cp = action[\"cp\"]\\n\\n    # Use the state window to assess robustness of remaining work and process time trends\\n    # If cp is low, it indicates the job is near completion of its critical path\\n    # We prioritize actions with lower cp to reduce overall makespan by minimizing bottlenecks\\n\\n    # Apply a penalty for high remaining work to avoid scheduling jobs with long workloads\\n    jobrem = action[\"jobrem\"]\\n    remaining_work_mean_window = 378.696875  # From STATE_PROFILE_WINDOW['scalar_stats']['ready_ops_remaining_work_mean']['mean']\\n\\n    # Normalize cp to avoid extreme values; use a floor to prevent negative or zero cp from dominating\\n    # We use cp directly as the primary signal, but apply a small offset to avoid degeneracy\\n    cp_score = cp if cp > 0 else 1e-6\\n\\n    # Add a penalty for high job remaining work relative to window mean\\n    work_penalty = max(0, (jobrem - remaining_work_mean_window) / 10.0)\\n\\n    # Add a small bonus for low op_t to reduce processing time impact\\n    op_t = action[\"op_t\"]\\n    op_t_bonus = -op_t / 10.0  # Negative bonus: lower op_t is better\\n\\n    # Combine: prioritize low cp, low work, and low processing time\\n    priority_score = (1.0 / cp_score) - work_penalty + op_t_bonus\\n\\n    # Ensure score is bounded to avoid NaN or extreme values\\n    priority_score = max(0.1, priority_score)\\n\\n    return priority_score",
+      "after": "def optimized_priority(obs, action, env):\n    # Extract critical path (cp) as primary metric for prioritization\n    cp = action[\"cp\"]\n\n    # Use the state window to assess robustness of remaining work and process time trends\n    # If cp is low, it indicates the job is near completion of its critical path\n    # We prioritize actions with lower cp to reduce overall makespan by minimizing bottlenecks\n\n    # Apply a penalty for high remaining work to avoid scheduling jobs with long workloads\n    jobrem = action[\"jobrem\"]\n    remaining_work_mean_window = 378.696875  # From STATE_PROFILE_WINDOW['scalar_stats']['ready_ops_remaining_work_mean']['mean']\n\n    # Normalize cp to avoid extreme values; use a floor to prevent negative or zero cp from dominating\n    # We use cp directly as the primary signal, but apply a small offset to avoid degeneracy\n    cp_score = cp if cp > 0 else 1e-6\n\n    # Add a penalty for high job remaining work relative to window mean\n    work_penalty = max(0, (jobrem - remaining_work_mean_window) / 10.0)\n\n    # Add a small bonus for low op_t to reduce processing time impact\n    op_t = action[\"op_t\"]\n    op_t_bonus = -op_t / 10.0  # Negative bonus: lower op_t is better\n\n    # Combine: prioritize low cp, low work, and low processing time\n    priority_score = (1.0 / cp_score) - work_penalty + op_t_bonus\n\n    # Ensure score is bounded to avoid NaN or extreme values\n    priority_score = max(0.1, priority_score)\n\n    return priority_score"
+    }
+  ],
+  "transcript": "/home/kyle/RSS_github/runs/RACE/Huang2012Fig1Revised/1111.__run/prompts.jsonl",
+  "model_calls": 8,
+  "backend": "transformers",
+  "model": "/home/kyle/models/Qwen3-4B-Instruct-2507"
+}

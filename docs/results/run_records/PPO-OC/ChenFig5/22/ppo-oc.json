@@ -1,0 +1,43 @@
+{
+  "outcome": "deadlock",
+  "makespan": null,
+  "replay_verified": true,
+  "transitions": [
+    0,
+    8,
+    9,
+    8,
+    1,
+    0,
+    2,
+    3,
+    5,
+    4
+  ],
+  "deltas": [
+    0.0,
+    0.0,
+    2.0,
+    0.0,
+    1.0,
+    0.0,
+    3.0,
+    4.0,
+    4.0,
+    0.0
+  ],
+  "decisions": 10,
+  "action_mask": "enabled",
+  "filtered_choices": 0,
+  "instance": "ChenFig5_22",
+  "pn_sha256": {
+    "init": "a0f9dc64008e2aec7a27d27b822c70f99be62b5ca21e9001042bb32c6e7610fa",
+    "matrix": "671a7da921ead17c97fcedb92dd6fd4bc04ddf9e1214b4a76de116ba632e47cb"
+  },
+  "seed": 7,
+  "method": "ppo-oc",
+  "train_episodes_per_stage": 0,
+  "training_instances": [
+    "ChenFig5_11"
+  ]
+}

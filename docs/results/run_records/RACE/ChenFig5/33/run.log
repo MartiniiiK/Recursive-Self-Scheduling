@@ -1,0 +1,16 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 28428.21it/s]
+2026-12-09 13:01:00.344 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-09 13:01:00.345 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-09 13:01:25.876 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:01:25.876 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:01:38.327 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:01:38.339 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:01:38.339 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:01:38.340 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:01:38.340 +00:00 | WARNING  | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:01:38.365 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:01:38.365 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:01:38.366 +00:00 | ERROR    | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:01:38.366 +00:00 | WARNING  | dsbx.Agents.RacePN_e5636fbc3f314132b0f80e23800d126f.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+race: deadlock makespan=None steps=8 verified=True

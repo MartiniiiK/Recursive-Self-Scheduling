@@ -1,0 +1,4 @@
+method: ppo-oc
+instance: Chen2011Big_11112
+command: python -u run_pn.py ppo-oc --instance Chen2011Big_11112 --pn-files /home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles --train-episodes 0 --checkpoint-dir /tmp/race_weights --trace --output /home/kyle/RSS_github/runs/PPO-OC/Chen2011Big/11112
+exit: 0

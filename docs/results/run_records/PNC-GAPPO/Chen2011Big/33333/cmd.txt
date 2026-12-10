@@ -1,0 +1,3 @@
+method: pnc-gappo
+instance: Chen2011Big_33333
+command: python /tmp/gappo_eval.py /home/kyle/PNC-GAPPO/Training_result/Models/model_ep5000.pth gat-genpool-5000

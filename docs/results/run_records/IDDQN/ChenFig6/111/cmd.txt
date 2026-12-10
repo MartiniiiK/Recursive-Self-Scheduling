@@ -1,0 +1,4 @@
+method: iddqn
+instance: ChenFig6_111
+command: python -u run_pn.py iddqn --instance ChenFig6_111 --pn-files /home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles --train-episodes 0 --checkpoint-dir /tmp/race_weights --trace --output /home/kyle/RSS_github/runs/IDDQN/ChenFig6/111
+exit: 0

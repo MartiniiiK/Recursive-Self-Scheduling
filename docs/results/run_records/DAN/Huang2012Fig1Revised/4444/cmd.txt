@@ -1,0 +1,4 @@
+method: dan
+instance: Huang2012Fig1Revised_4444
+command: python -u run_pn.py dan --instance Huang2012Fig1Revised_4444 --pn-files /home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles --trace --output /home/kyle/RSS_github/runs/DAN/Huang2012Fig1Revised/4444
+exit: 0

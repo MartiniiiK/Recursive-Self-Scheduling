@@ -1,0 +1,21 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 21169.12it/s]
+2026-12-09 13:12:52.910 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-09 13:12:52.910 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-09 13:13:09.205 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:13:09.205 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:13:20.617 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:13:20.679 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:13:20.680 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:14:00.589 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:14:00.589 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:14:11.614 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:14:11.624 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:14:11.624 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:14:11.625 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:14:11.625 +00:00 | WARNING  | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:14:11.649 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:14:11.649 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:14:11.650 +00:00 | ERROR    | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:14:11.650 +00:00 | WARNING  | dsbx.Agents.RacePN_9d686b2a652c4cb0bcd71c169873569d.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+race: completed makespan=1081.0 steps=28 verified=True

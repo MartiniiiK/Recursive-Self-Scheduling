@@ -1,0 +1,55 @@
+{
+  "outcome": "completed",
+  "makespan": 29.0,
+  "replay_verified": true,
+  "transitions": [
+    10,
+    0,
+    14,
+    11,
+    1,
+    2,
+    3,
+    15,
+    12,
+    4,
+    5,
+    13,
+    16,
+    17,
+    18,
+    19
+  ],
+  "deltas": [
+    0.0,
+    0.0,
+    0.0,
+    2.0,
+    1.0,
+    2.0,
+    6.0,
+    0.0,
+    0.0,
+    2.0,
+    4.0,
+    0.0,
+    0.0,
+    4.0,
+    6.0,
+    2.0
+  ],
+  "decisions": 16,
+  "action_mask": "enabled",
+  "filtered_choices": 0,
+  "instance": "ChenFig6_111",
+  "pn_sha256": {
+    "init": "21872fe80097f754a61c5af893ca4f3654e3c227c71c5c11f2756f1f4aa6acbd",
+    "matrix": "7bcf4245ad020c2cce8644af5a549acde85ef56459fcbfc36fecaa6770387041"
+  },
+  "seed": 7,
+  "method": "iddqn",
+  "train_episodes_per_stage": 0,
+  "training_instances": [
+    "ChenFig5_11"
+  ]
+}

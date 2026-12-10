@@ -1,0 +1,5 @@
+method: race
+instance: FixtureBase
+action mask: live
+validation: FixtureShift ChenFig5_11 ChenFig5_22
+command: python -u run_pn.py race --instance FixtureBase --pn-files /home/kyle/RSS_github/runs/toy example/_pn --action-mask live --race-sync-interval 8 --validation FixtureShift ChenFig5_11 ChenFig5_22

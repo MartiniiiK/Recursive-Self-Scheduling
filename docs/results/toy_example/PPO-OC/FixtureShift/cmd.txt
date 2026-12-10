@@ -1,0 +1,4 @@
+method: ppo-oc
+instance: FixtureShift
+action mask: live
+command: python -u run_pn.py ppo-oc --instance FixtureShift --pn-files /home/kyle/RSS_github/runs/toy example/_pn --action-mask live --train-episodes 0 --checkpoint-dir /tmp/race_weights_live --trace

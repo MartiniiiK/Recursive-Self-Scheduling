@@ -1,0 +1,26 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 27728.40it/s]
+2026-12-10 02:16:53.835 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-10 02:16:53.836 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-10 02:17:05.333 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:17:05.333 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:17:09.793 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:17:10.823 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:17:10.823 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:17:10.823 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:17:10.824 +00:00 | WARNING  | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-10 02:17:10.828 +00:00 | WARNING  | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:45 - LLM priority function disabled after 20 errors (last_error='actions')
+2026-12-10 02:17:10.870 +00:00 | WARNING  | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.sandbox_eval:evaluate_candidate_rule_jms:991 - LLMCoder JMS sandbox eval: candidate rule disabled; early stop at episode 1 (episodes_used=1)
+2026-12-10 02:17:10.921 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:17:10.921 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:17:10.921 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:17:10.922 +00:00 | WARNING  | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-10 02:17:10.926 +00:00 | WARNING  | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:__call__:45 - LLM priority function disabled after 20 errors (last_error='actions')
+2026-12-10 02:17:10.968 +00:00 | WARNING  | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.sandbox_eval:evaluate_candidate_rule_jms:991 - LLMCoder JMS sandbox eval: candidate rule disabled; early stop at episode 1 (episodes_used=1)
+2026-12-10 02:17:34.942 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:17:34.943 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:17:42.243 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:18:05.543 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:18:05.543 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:18:14.336 +00:00 | ERROR    | dsbx.Agents.RacePN_8cae6628d6fe4fe6a7b7f43a1830c0f6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+race: completed makespan=149.0 steps=45 verified=True

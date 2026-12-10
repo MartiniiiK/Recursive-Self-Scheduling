@@ -1,0 +1,4 @@
+method: hmpsac
+instance: Huang2012Fig1Revised_3333
+command: python -u run_pn.py hmpsac --instance Huang2012Fig1Revised_3333 --pn-files /home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles --train-episodes 0 --checkpoint-dir /tmp/race_weights --trace --output /home/kyle/RSS_github/runs/HMPSAC/Huang2012Fig1Revised/3333
+exit: 0

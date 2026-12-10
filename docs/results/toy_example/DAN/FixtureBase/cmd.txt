@@ -1,0 +1,4 @@
+method: dan
+instance: FixtureBase
+action mask: live
+command: python -u run_pn.py dan --instance FixtureBase --pn-files /home/kyle/RSS_github/runs/toy example/_pn --action-mask live  --trace

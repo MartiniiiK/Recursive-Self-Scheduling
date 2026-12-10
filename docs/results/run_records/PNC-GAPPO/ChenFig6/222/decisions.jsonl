@@ -1,0 +1,32 @@
+{"decision": 0, "clock": 0.0, "chosen": 14, "num_candidates": 3, "candidates": [0, 10, 14]}
+{"decision": 1, "clock": 0.0, "chosen": 10, "num_candidates": 3, "candidates": [0, 10, 15]}
+{"decision": 2, "clock": 0.0, "chosen": 0, "num_candidates": 3, "candidates": [0, 11, 15]}
+{"decision": 3, "clock": 0.0, "chosen": 11, "num_candidates": 4, "candidates": [1, 6, 11, 15]}
+{"decision": 4, "clock": 2.0, "chosen": 12, "num_candidates": 5, "candidates": [1, 6, 10, 12, 15]}
+{"decision": 5, "clock": 6.0, "chosen": 15, "num_candidates": 4, "candidates": [1, 6, 13, 15]}
+{"decision": 6, "clock": 6.0, "chosen": 13, "num_candidates": 4, "candidates": [1, 6, 13, 14]}
+{"decision": 7, "clock": 11.0, "chosen": 16, "num_candidates": 5, "candidates": [1, 6, 10, 14, 16]}
+{"decision": 8, "clock": 11.0, "chosen": 14, "num_candidates": 4, "candidates": [1, 6, 14, 17]}
+{"decision": 9, "clock": 11.0, "chosen": 17, "num_candidates": 4, "candidates": [1, 6, 15, 17]}
+{"decision": 10, "clock": 15.0, "chosen": 1, "num_candidates": 4, "candidates": [1, 6, 10, 15]}
+{"decision": 11, "clock": 15.0, "chosen": 18, "num_candidates": 5, "candidates": [0, 2, 10, 15, 18]}
+{"decision": 12, "clock": 21.0, "chosen": 15, "num_candidates": 4, "candidates": [2, 10, 15, 19]}
+{"decision": 13, "clock": 21.0, "chosen": 2, "num_candidates": 4, "candidates": [2, 10, 16, 19]}
+{"decision": 14, "clock": 21.0, "chosen": 3, "num_candidates": 2, "candidates": [3, 19]}
+{"decision": 15, "clock": 27.0, "chosen": 16, "num_candidates": 4, "candidates": [4, 10, 16, 19]}
+{"decision": 16, "clock": 27.0, "chosen": 4, "num_candidates": 3, "candidates": [4, 17, 19]}
+{"decision": 17, "clock": 29.0, "chosen": 17, "num_candidates": 3, "candidates": [5, 17, 19]}
+{"decision": 18, "clock": 31.0, "chosen": 10, "num_candidates": 3, "candidates": [5, 10, 19]}
+{"decision": 19, "clock": 31.0, "chosen": 5, "num_candidates": 3, "candidates": [5, 11, 19]}
+{"decision": 20, "clock": 33.0, "chosen": 11, "num_candidates": 2, "candidates": [11, 19]}
+{"decision": 21, "clock": 33.0, "chosen": 12, "num_candidates": 2, "candidates": [12, 19]}
+{"decision": 22, "clock": 37.0, "chosen": 13, "num_candidates": 2, "candidates": [13, 19]}
+{"decision": 23, "clock": 42.0, "chosen": 19, "num_candidates": 1, "candidates": [19]}
+{"decision": 24, "clock": 42.0, "chosen": 18, "num_candidates": 2, "candidates": [0, 18]}
+{"decision": 25, "clock": 42.0, "chosen": 19, "num_candidates": 1, "candidates": [19]}
+{"decision": 26, "clock": 44.0, "chosen": 0, "num_candidates": 1, "candidates": [0]}
+{"decision": 27, "clock": 44.0, "chosen": 6, "num_candidates": 2, "candidates": [1, 6]}
+{"decision": 28, "clock": 47.0, "chosen": 7, "num_candidates": 1, "candidates": [7]}
+{"decision": 29, "clock": 48.0, "chosen": 8, "num_candidates": 1, "candidates": [8]}
+{"decision": 30, "clock": 51.0, "chosen": 9, "num_candidates": 1, "candidates": [9]}
+{"decision": 31, "clock": 55.0, "chosen": 5, "num_candidates": 1, "candidates": [5]}

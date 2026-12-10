@@ -1,0 +1,18 @@
+{
+ "global_offset": 24,
+ "policy_start": "245ee10ea988fe411bdc00ea",
+ "policy_end": "455004efe424129421e24c62",
+ "index": {
+  "markings": 18574,
+  "live": 17525,
+  "edges": 49860,
+  "truncated": false,
+  "H": 55,
+  "dead_markings": 1049
+ },
+ "n_places": 28,
+ "n_transitions": 19,
+ "H": 55,
+ "phase": "FixtureShift",
+ "fingerprint": "b22c63fae8648a2f2227ea4d"
+}

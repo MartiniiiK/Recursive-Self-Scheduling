@@ -1,0 +1,8 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 26069.48it/s]
+2026-12-09 12:59:23.631 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-09 12:59:23.632 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-09 12:59:39.754 +00:00 | ERROR    | dsbx.Agents.RacePN_0f5c944d62714bfabb1ce8dfbe34cc34.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 12:59:39.755 +00:00 | ERROR    | dsbx.Agents.RacePN_0f5c944d62714bfabb1ce8dfbe34cc34.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 12:59:53.956 +00:00 | ERROR    | dsbx.Agents.RacePN_0f5c944d62714bfabb1ce8dfbe34cc34.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+race: completed makespan=27.0 steps=12 verified=True

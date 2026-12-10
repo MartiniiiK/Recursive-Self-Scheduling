@@ -1,0 +1,4 @@
+method: dan
+instance: Chen2011Big_33333
+command: python -u run_pn.py dan --instance Chen2011Big_33333 --pn-files /home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles --trace --output /home/kyle/RSS_github/runs/DAN/Chen2011Big/33333
+exit: 0

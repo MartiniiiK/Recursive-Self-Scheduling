@@ -1,0 +1,1297 @@
+{
+  "outcome": "completed",
+  "makespan": 149.0,
+  "replay_verified": true,
+  "transitions": [
+    13,
+    8,
+    9,
+    10,
+    14,
+    13,
+    15,
+    16,
+    14,
+    0,
+    15,
+    11,
+    12,
+    8,
+    9,
+    10,
+    11,
+    12,
+    8,
+    9,
+    10,
+    11,
+    12,
+    1,
+    0,
+    17,
+    16,
+    18,
+    3,
+    1,
+    17,
+    5,
+    18,
+    0,
+    3,
+    1,
+    6,
+    5,
+    7,
+    3,
+    6,
+    5,
+    7,
+    6,
+    7
+  ],
+  "deltas": [
+    0.0,
+    0.0,
+    6.0,
+    4.0,
+    0.0,
+    0.0,
+    6.0,
+    5.0,
+    0.0,
+    0.0,
+    6.0,
+    0.0,
+    9.0,
+    0.0,
+    6.0,
+    4.0,
+    7.0,
+    9.0,
+    0.0,
+    6.0,
+    4.0,
+    7.0,
+    9.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    10.0,
+    0.0,
+    0.0,
+    0.0,
+    9.0,
+    1.0,
+    0.0,
+    0.0,
+    5.0,
+    0.0,
+    4.0,
+    8.0,
+    0.0,
+    0.0,
+    9.0,
+    3.0,
+    0.0,
+    12.0
+  ],
+  "decisions": 45,
+  "action_mask": "live",
+  "filtered_choices": 1,
+  "instance": "FixtureBase",
+  "pn_sha256": {
+    "init": "99af0548f05017db4de9fe28ef6fef9477a9c94744e2a212d111794eed57098f",
+    "matrix": "64e87a05159f4e39cb4e05437db263563a130bb7ba794647522b3e6df617bc11"
+  },
+  "seed": 7,
+  "method": "race",
+  "protocol": "upstream-race-pn-v3",
+  "validation": [
+    "FixtureShift",
+    "ChenFig5_11",
+    "ChenFig5_22"
+  ],
+  "config": {
+    "max_steps_between_updates": 500,
+    "force_sync_codegen_interval": 8,
+    "force_sync_codegen_timeout": 600.0,
+    "force_sync_codegen_min_step": 0,
+    "min_relative_improvement": 0.0,
+    "eval_max_steps": 500,
+    "objective_metric": "makespan",
+    "llm_temperature": 0.0,
+    "llm_top_p": 1.0,
+    "llm_top_k": 0,
+    "llm_timeout": 9999.0,
+    "n_candidates": 3,
+    "max_code_chars": 16000,
+    "eval_min_episodes": 3,
+    "eval_max_episodes": 20,
+    "eval_pool_size": 32,
+    "eval_significance_level": 0.05,
+    "eval_min_effect_size": 0.0,
+    "state_profile_window_size": 200,
+    "complexity_weight": 0.1,
+    "perf_trigger_window": 100,
+    "perf_trigger_min_relative_change": 0.2,
+    "use_performance_trigger": true,
+    "use_meta_advisor": true,
+    "use_repository": true,
+    "repository_path": "/home/kyle/RSS_github/runs/toy example/RACE/FixtureBase.live/pn-rules.json",
+    "agentic_max_iterations": 2,
+    "agentic_max_plans": 2,
+    "agentic_min_relative_improvement": 0.02,
+    "planner_temperature": 0.3,
+    "critic_temperature": 0.0
+  },
+  "upstream": {
+    "num_steps": 45,
+    "num_codegen_triggers": 0,
+    "num_codegen_submitted": 0,
+    "num_rule_switches": 0,
+    "num_force_sync_calls": 3,
+    "num_force_sync_success": 0,
+    "force_sync_fail_streak": 3,
+    "force_sync_next_allowed_step": 64,
+    "force_sync_last_outcome": "no_accepted",
+    "fast_stream": {
+      "count": 38,
+      "min": 0.002648681402206421,
+      "max": 0.007946044206619263,
+      "mean": 0.004250850332410712,
+      "std": 0.0012879939969841017,
+      "p50": 0.0037830322980880737,
+      "p90": 0.006122514605522156,
+      "p95": 0.007299706339836121,
+      "unit": "ms"
+    },
+    "force_sync_trajectory": [
+      {
+        "event": "force_sync_invoked",
+        "step": 8,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_agentic_iteration",
+        "mode": "agentic",
+        "step": 8,
+        "iteration": 0,
+        "baseline_name": "PN-SPT",
+        "num_candidates": 3,
+        "num_accepted": 0,
+        "best_score_so_far": null,
+        "scores": {},
+        "candidates": [
+          {
+            "index": 0,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Critical-Path Operations",
+              "description": "At each decision point, select the transition with the smallest remaining critical path (cp) value, as this reduces the overall makespan by minimizing the longest dependent path in the job sequence. This strategy focuses on reducing bottlenecks early, especially when operations have high cp values that could delay the entire job flow.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_delta": true,
+                "min_cp": 0.0
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 17,
+              "num_non_empty_lines": 13,
+              "num_ifs": 2,
+              "num_loops": 2,
+              "num_comparisons": 1,
+              "num_bool_ops": 2,
+              "num_math_calls": 0,
+              "total_chars": 835,
+              "structural_complexity": 6,
+              "complexity_score": 19.0
+            },
+            "eval": {
+              "baseline_value": 235.0,
+              "candidate_value": 173.0,
+              "relative_improvement": 0.26382978723404255,
+              "accepted": false,
+              "episodes_used": 1,
+              "effect_size": null
+            }
+          },
+          {
+            "index": 1,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Critical-Path Operations",
+              "description": "At each decision point, select the transition with the smallest remaining critical path (cp) value, as this reduces the overall makespan by minimizing the longest dependent path in the job sequence. This strategy focuses on reducing bottlenecks early, especially when operations have high cp values that could delay the entire job flow.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_delta": true,
+                "min_cp": 0.0
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 17,
+              "num_non_empty_lines": 13,
+              "num_ifs": 2,
+              "num_loops": 2,
+              "num_comparisons": 1,
+              "num_bool_ops": 2,
+              "num_math_calls": 0,
+              "total_chars": 835,
+              "structural_complexity": 6,
+              "complexity_score": 19.0
+            },
+            "eval": {
+              "baseline_value": 235.0,
+              "candidate_value": 173.0,
+              "relative_improvement": 0.26382978723404255,
+              "accepted": false,
+              "episodes_used": 1,
+              "effect_size": null
+            }
+          },
+          {
+            "index": 2,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Optimize for Remaining Work and Processing Time Balance",
+              "description": "Choose transitions where the ratio of remaining work to processing time is minimized, indicating a more efficient use of resources. This balances job load and avoids overcommitting to long operations with high remaining work, which can inflate makespan due to idle time or delays.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "require_positive_delta": true,
+                "min_remaining_work_to_op_t_ratio": 1.0,
+                "exclude_conflicting_actions": true
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 28,
+              "num_non_empty_lines": 22,
+              "num_ifs": 3,
+              "num_loops": 0,
+              "num_comparisons": 4,
+              "num_bool_ops": 2,
+              "num_math_calls": 0,
+              "total_chars": 1003,
+              "structural_complexity": 5,
+              "complexity_score": 27.0
+            },
+            "eval": {
+              "baseline_value": 103.33333333333333,
+              "candidate_value": 100.0,
+              "relative_improvement": 0.03225806451612899,
+              "accepted": false,
+              "episodes_used": 3,
+              "effect_size": 0.03280822944104462
+            }
+          }
+        ],
+        "critic": {
+          "continue_iterations": false,
+          "feedbacks": [
+            {
+              "candidate_index": 0,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "refine",
+              "reason": "The candidate shows a significant relative improvement of 26.38% over the baseline, but is not accepted. The plan focuses on minimizing remaining critical path (cp), which is a sound strategy for reducing bottlenecks. However, the evaluation uses only one episode, which limits confidence in the result. The high effect size (Infinity) suggests potential instability or edge-case behavior. Suggested refinement includes validating the rule across more episodes and adding constraints to ensure positive delta and avoid conflicts.",
+              "suggested_changes": {
+                "episodes_used": 10,
+                "add_constraint": "exclude_conflicting_actions",
+                "add_validation": "check_stability_across_episodes"
+              }
+            },
+            {
+              "candidate_index": 1,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "refine",
+              "reason": "This is a duplicate of index 0 with identical plan and evaluation. It should be treated as a redundant candidate. The same issues apply: high improvement but insufficient episode count and lack of validation. Refinement is needed to ensure robustness.",
+              "suggested_changes": {
+                "episodes_used": 10,
+                "add_constraint": "exclude_conflicting_actions",
+                "add_validation": "check_stability_across_episodes"
+              }
+            },
+            {
+              "candidate_index": 2,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "refine",
+              "reason": "The candidate shows a small relative improvement (3.23%) and only uses three episodes. While the plan is well-structured and focuses on work-to-processing time balance, the improvement is below the agentic threshold (0.02) and not statistically compelling. The rule may be too conservative or not capturing meaningful dynamics. Refinement should include testing with different thresholds and evaluating sensitivity to remaining work and processing time ratios.",
+              "suggested_changes": {
+                "adjust_ratio_threshold": 0.5,
+                "increase_episodes_used": 10,
+                "add_monitoring": "track_slack_and_queue_behavior"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": "force_sync_agentic_rule_search_failed",
+        "step": 8,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_backoff_scheduled",
+        "step": 8,
+        "baseline_name": "PN-SPT",
+        "outcome": "no_accepted",
+        "fail_streak": 1,
+        "backoff_steps": 8,
+        "next_allowed_step": 16
+      },
+      {
+        "event": "force_sync_invoked",
+        "step": 16,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_agentic_iteration",
+        "mode": "agentic",
+        "step": 16,
+        "iteration": 0,
+        "baseline_name": "PN-SPT",
+        "num_candidates": 3,
+        "num_accepted": 0,
+        "best_score_so_far": null,
+        "scores": {},
+        "candidates": [
+          {
+            "index": 0,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Critical-Path Operations",
+              "description": "At each decision point, select the transition with the smallest remaining critical path (cp) value, as this reduces the overall makespan by minimizing the longest path through the job shop. This strategy focuses on reducing bottlenecks early, ensuring that jobs with tight critical paths are completed first to avoid delaying the entire schedule.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_delta": false
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 31,
+              "num_non_empty_lines": 24,
+              "num_ifs": 0,
+              "num_loops": 0,
+              "num_comparisons": 1,
+              "num_bool_ops": 5,
+              "num_math_calls": 0,
+              "total_chars": 1614,
+              "structural_complexity": 5,
+              "complexity_score": 29.0
+            },
+            "eval": {
+              "baseline_value": 103.33333333333333,
+              "candidate_value": 135.66666666666666,
+              "relative_improvement": -0.3129032258064516,
+              "accepted": false,
+              "episodes_used": 3,
+              "effect_size": -0.24737252460307405
+            }
+          },
+          {
+            "index": 1,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low-Critical-Path Operations",
+              "description": "At each decision point, select the transition with the smallest remaining critical path (cp) value, as this reduces the overall makespan by minimizing the longest path through the job shop. This strategy focuses on reducing bottlenecks early, ensuring that jobs with tight critical paths are completed first to avoid delaying the entire schedule.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_delta": false
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 31,
+              "num_non_empty_lines": 24,
+              "num_ifs": 0,
+              "num_loops": 0,
+              "num_comparisons": 1,
+              "num_bool_ops": 5,
+              "num_math_calls": 0,
+              "total_chars": 1614,
+              "structural_complexity": 5,
+              "complexity_score": 29.0
+            },
+            "eval": {
+              "baseline_value": 103.33333333333333,
+              "candidate_value": 135.66666666666666,
+              "relative_improvement": -0.3129032258064516,
+              "accepted": false,
+              "episodes_used": 3,
+              "effect_size": -0.24737252460307405
+            }
+          },
+          {
+            "index": 2,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Optimize for Remaining Work and Processing Time Balance",
+              "description": "Choose actions where the ratio of remaining work to processing time is minimized, indicating a more efficient use of resources. This approach balances the load across operations and avoids overcommitting to long, high-work jobs that could delay completion. It leverages the observed mean remaining work and process time to guide decisions.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "require_non_zero_op_t": true,
+                "avoid_conflicts": false
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 39,
+              "num_non_empty_lines": 30,
+              "num_ifs": 2,
+              "num_loops": 1,
+              "num_comparisons": 3,
+              "num_bool_ops": 4,
+              "num_math_calls": 0,
+              "total_chars": 1817,
+              "structural_complexity": 7,
+              "complexity_score": 37.0
+            },
+            "eval": {
+              "baseline_value": 103.33333333333333,
+              "candidate_value": 91.66666666666667,
+              "relative_improvement": 0.11290322580645153,
+              "accepted": false,
+              "episodes_used": 3,
+              "effect_size": 0.12170398169484498
+            }
+          }
+        ],
+        "critic": {
+          "continue_iterations": false,
+          "feedbacks": [
+            {
+              "candidate_index": 0,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "The candidate performs worse than the baseline with a relative improvement of -0.3129, indicating a degradation in makespan. Despite a well-reasoned plan, the actual evaluation shows no benefit and a negative effect on the objective metric.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 1,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "This candidate is identical in plan and evaluation to index 0, showing no improvement and a negative relative improvement. It should be rejected due to lack of performance gain.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 2,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "refine",
+              "reason": "This candidate shows a positive relative improvement of 0.1129, which is promising and exceeds the agentic minimum threshold of 0.02. However, the plan description is generic and lacks specificity in how the ratio of remaining work to processing time is computed or prioritized. The rule needs refinement to ensure robustness and clarity in decision logic.",
+              "suggested_changes": {
+                "add_clear_ratio_calculation": "Define the exact formula for the ratio of remaining work to processing time (e.g., jobrem / op_t) and specify how ties are broken.",
+                "include_slack-awareness": "Introduce a constraint to avoid selecting operations with very low slack, which could lead to overcommitment.",
+                "add validation of non-zero op_t": "Ensure that the rule explicitly enforces the requirement to avoid zero processing time operations."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": "force_sync_agentic_rule_search_failed",
+        "step": 16,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_backoff_scheduled",
+        "step": 16,
+        "baseline_name": "PN-SPT",
+        "outcome": "no_accepted",
+        "fail_streak": 2,
+        "backoff_steps": 16,
+        "next_allowed_step": 32
+      },
+      {
+        "event": "force_sync_skipped_backoff",
+        "step": 24,
+        "next_allowed_step": 32,
+        "fail_streak": 2,
+        "last_outcome": "no_accepted"
+      },
+      {
+        "event": "force_sync_invoked",
+        "step": 32,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_agentic_iteration",
+        "mode": "agentic",
+        "step": 32,
+        "iteration": 0,
+        "baseline_name": "PN-SPT",
+        "num_candidates": 3,
+        "num_accepted": 0,
+        "best_score_so_far": null,
+        "scores": {},
+        "candidates": [
+          {
+            "index": 0,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low Critical Path Actions",
+              "description": "At each decision point, prioritize transitions with the smallest remaining critical path (cp) value, as this directly reduces the overall makespan by minimizing the longest path through the schedule. This strategy focuses on early completion of operations that do not delay the critical path, thereby reducing the total time to completion.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_op_t": false
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 32,
+              "num_non_empty_lines": 25,
+              "num_ifs": 1,
+              "num_loops": 3,
+              "num_comparisons": 1,
+              "num_bool_ops": 2,
+              "num_math_calls": 0,
+              "total_chars": 1729,
+              "structural_complexity": 6,
+              "complexity_score": 31.0
+            },
+            "eval": {
+              "baseline_value": 103.33333333333333,
+              "candidate_value": 135.66666666666666,
+              "relative_improvement": -0.3129032258064516,
+              "accepted": false,
+              "episodes_used": 3,
+              "effect_size": -0.24737252460307405
+            }
+          },
+          {
+            "index": 1,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Prioritize Low Critical Path Actions",
+              "description": "At each decision point, prioritize transitions with the smallest remaining critical path (cp) value, as this directly reduces the overall makespan by minimizing the longest path through the schedule. This strategy focuses on early completion of operations that do not delay the critical path, thereby reducing the total time to completion.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_high_slack": false,
+                "require_positive_op_t": false
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 32,
+              "num_non_empty_lines": 25,
+              "num_ifs": 1,
+              "num_loops": 3,
+              "num_comparisons": 1,
+              "num_bool_ops": 2,
+              "num_math_calls": 0,
+              "total_chars": 1729,
+              "structural_complexity": 6,
+              "complexity_score": 31.0
+            },
+            "eval": {
+              "baseline_value": 103.33333333333333,
+              "candidate_value": 135.66666666666666,
+              "relative_improvement": -0.3129032258064516,
+              "accepted": false,
+              "episodes_used": 3,
+              "effect_size": -0.24737252460307405
+            }
+          },
+          {
+            "index": 2,
+            "name": "llm_optimized_priority",
+            "plan": {
+              "name": "Select Actions with Maximum Slack Reduction",
+              "description": "Choose transitions that offer the largest reduction in slack (i.e., the difference between current slack and post-action slack), as this indicates a more efficient use of available buffer time. By reducing slack, we prevent bottlenecks and enable earlier progress on other operations, which can lead to a shorter makespan.",
+              "focus_metrics": [
+                "makespan"
+              ],
+              "constraints": {
+                "exclude_conflicting_actions": true,
+                "require_zero_conflict": true
+              },
+              "meta": {}
+            },
+            "complexity": {
+              "num_lines": 48,
+              "num_non_empty_lines": 37,
+              "num_ifs": 6,
+              "num_loops": 4,
+              "num_comparisons": 2,
+              "num_bool_ops": 8,
+              "num_math_calls": 0,
+              "total_chars": 2314,
+              "structural_complexity": 18,
+              "complexity_score": 55.0
+            },
+            "eval": {
+              "baseline_value": 103.33333333333333,
+              "candidate_value": 88.33333333333333,
+              "relative_improvement": 0.14516129032258066,
+              "accepted": false,
+              "episodes_used": 3,
+              "effect_size": 0.15550235114133165
+            }
+          }
+        ],
+        "critic": {
+          "continue_iterations": false,
+          "feedbacks": [
+            {
+              "candidate_index": 0,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "The candidate performs worse than the baseline with a relative improvement of -0.3129, indicating a degradation in makespan. Despite a well-reasoned plan, the actual evaluation shows no benefit and a negative effect on the objective metric.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 1,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "reject",
+              "reason": "This candidate is identical in plan and evaluation to index 0, showing no improvement and a negative relative improvement. It should be rejected due to lack of performance gain.",
+              "suggested_changes": {}
+            },
+            {
+              "candidate_index": 2,
+              "candidate_name": "llm_optimized_priority",
+              "verdict": "refine",
+              "reason": "This candidate shows a positive relative improvement of 0.1452, which is promising. However, the plan focuses on slack reduction, which may not directly align with critical path minimization. The strategy could be refined to better balance slack reduction with critical path considerations for more robust makespan reduction.",
+              "suggested_changes": {
+                "plan": "Refine the strategy to prioritize transitions that reduce both critical path (cp) and slack simultaneously, using a weighted combination of cp and slack reduction. This would better align with the goal of minimizing makespan by addressing both bottlenecks and buffer inefficiencies.",
+                "focus_metrics": [
+                  "makespan",
+                  "critical_path"
+                ],
+                "constraints": {
+                  "exclude_conflicting_actions": true,
+                  "require_zero_conflict": true
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": "force_sync_agentic_rule_search_failed",
+        "step": 32,
+        "baseline_name": "PN-SPT"
+      },
+      {
+        "event": "force_sync_backoff_scheduled",
+        "step": 32,
+        "baseline_name": "PN-SPT",
+        "outcome": "no_accepted",
+        "fail_streak": 3,
+        "backoff_steps": 32,
+        "next_allowed_step": 64
+      },
+      {
+        "event": "force_sync_skipped_backoff",
+        "step": 40,
+        "next_allowed_step": 64,
+        "fail_streak": 3,
+        "last_outcome": "no_accepted"
+      }
+    ]
+  },
+  "updates": [
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env):\n    # Prioritize transitions with the smallest remaining critical path (cp)\n    # This reduces makespan by minimizing bottleneck dependencies\n    \n    # Filter out actions with zero or negative delta (violates constraint)\n    valid_actions = [a for a in action['actions'] if a['delta'] > 0.0]\n    \n    if not valid_actions:\n        return 0.0\n    \n    # Sort by cp (ascending) to prioritize low-critical-path operations\n    # Use cp as primary metric, with fallback to jobrem and op_t for stability\n    sorted_actions = sorted(valid_actions, key=lambda x: (x['cp'], x['jobrem'], x['op_t']))\n    \n    # Return the priority score based on cp (lower cp = higher priority)\n    # We use the cp value directly as the score, with a small offset to ensure positivity\n    return sorted_actions[0]['cp']",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 173.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 235.0,
+      "candidate_value": 173.0,
+      "relative_improvement": 0.26382978723404255,
+      "episodes_used": 1,
+      "effect_size": null,
+      "reason": "minimum episode count not reached"
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env):\n    # Prioritize transitions with the smallest remaining critical path (cp)\n    # This reduces makespan by minimizing bottleneck dependencies\n    \n    # Filter out actions with zero or negative delta (violates constraint)\n    valid_actions = [a for a in action['actions'] if a['delta'] > 0.0]\n    \n    if not valid_actions:\n        return 0.0\n    \n    # Sort by cp (ascending) to prioritize low-critical-path operations\n    # Use cp as primary metric, with fallback to jobrem and op_t for stability\n    sorted_actions = sorted(valid_actions, key=lambda x: (x['cp'], x['jobrem'], x['op_t']))\n    \n    # Return the priority score based on cp (lower cp = higher priority)\n    # We use the cp value directly as the score, with a small offset to ensure positivity\n    return sorted_actions[0]['cp']",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 173.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 235.0,
+      "candidate_value": 173.0,
+      "relative_improvement": 0.26382978723404255,
+      "episodes_used": 1,
+      "effect_size": null,
+      "reason": "minimum episode count not reached"
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    import math\n\n    # Extract relevant fields from action\n    op_t = action['op_t']\n    jobrem = action['jobrem']\n    delta = action['delta']\n\n    # Apply constraints\n    if op_t <= 0.0:\n        return -float('inf')\n    if delta <= 0.0:\n        return -float('inf')\n\n    # Compute remaining work to processing time ratio\n    # We aim to minimize this ratio to balance work and processing time\n    work_to_time_ratio = jobrem / op_t\n\n    # Use a base score that penalizes high ratios (bad efficiency)\n    # Add a small positive bias to avoid zero division or very low scores\n    base_score = -work_to_time_ratio + 0.1\n\n    # Incorporate slack as a secondary factor: higher slack means more buffer, which can be good\n    slack_penalty = -action['slack'] / 10.0 if action['slack'] > 0 else 0.0\n    adjusted_score = base_score + slack_penalty\n\n    # Apply a small positive offset to ensure no action is scored exactly zero\n    return adjusted_score + 0.01",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 199.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 37.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 48.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 64.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 103.33333333333333,
+      "candidate_value": 100.0,
+      "relative_improvement": 0.03225806451612899,
+      "episodes_used": 3,
+      "effect_size": 0.03280822944104462
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    # Strategy: Prioritize Low-Critical-Path Operations\n    # Focus on minimizing the remaining critical path (cp) to reduce makespan\n    \n    # Extract cp (remaining critical path) from action\n    cp = action[\"cp\"]\n    \n    # Use robust features from STATE_PROFILE_WINDOW to inform priority\n    # We use the mean of ready_ops_process_time_mean and ready_ops_remaining_work_mean\n    # as indicators of system load and work distribution\n    window_stats = obs.get(\"STATE_PROFILE_WINDOW\", {})\n    ready_ops_process_time_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    ready_ops_remaining_work_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp to be more robust to system state\n    # Add a small offset to avoid division by zero\n    base_priority = 1.0 / (cp + 1e-6)\n    \n    # Adjust priority based on system load: higher load means we should prioritize lower cp more\n    # Use process time and work mean to scale the priority\n    load_factor = 1.0 + (ready_ops_process_time_mean / 10.0)\n    work_factor = 1.0 + (ready_ops_remaining_work_mean / 30.0)\n    \n    # Combine factors: lower cp gets higher priority, and higher load increases urgency\n    priority = base_priority * load_factor * work_factor\n    \n    # Ensure we do not penalize actions with zero delta (required by constraint)\n    # But we do not exclude based on slack or delta as per constraints\n    \n    # Return the priority score (higher is better)\n    return priority",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 302.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 48.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 70.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 103.33333333333333,
+      "candidate_value": 135.66666666666666,
+      "relative_improvement": -0.3129032258064516,
+      "episodes_used": 3,
+      "effect_size": -0.24737252460307405
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    # Strategy: Prioritize Low-Critical-Path Operations\n    # Focus on minimizing the remaining critical path (cp) to reduce makespan\n    \n    # Extract cp (remaining critical path) from action\n    cp = action[\"cp\"]\n    \n    # Use robust features from STATE_PROFILE_WINDOW to inform priority\n    # We use the mean of ready_ops_process_time_mean and ready_ops_remaining_work_mean\n    # as indicators of system load and work distribution\n    window_stats = obs.get(\"STATE_PROFILE_WINDOW\", {})\n    ready_ops_process_time_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    ready_ops_remaining_work_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp to be more robust to system state\n    # Add a small offset to avoid division by zero\n    base_priority = 1.0 / (cp + 1e-6)\n    \n    # Adjust priority based on system load: higher load means we should prioritize lower cp more\n    # Use process time and work mean to scale the priority\n    load_factor = 1.0 + (ready_ops_process_time_mean / 10.0)\n    work_factor = 1.0 + (ready_ops_remaining_work_mean / 30.0)\n    \n    # Combine factors: lower cp gets higher priority, and higher load increases urgency\n    priority = base_priority * load_factor * work_factor\n    \n    # Ensure we do not penalize actions with zero delta (required by constraint)\n    # But we do not exclude based on slack or delta as per constraints\n    \n    # Return the priority score (higher is better)\n    return priority",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 302.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 48.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 70.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 103.33333333333333,
+      "candidate_value": 135.66666666666666,
+      "relative_improvement": -0.3129032258064516,
+      "episodes_used": 3,
+      "effect_size": -0.24737252460307405
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env) -> float:\n    import math\n    \n    # Extract relevant fields from action\n    op_t = action['op_t']\n    jobrem = action['jobrem']\n    \n    # Enforce non-zero processing time constraint\n    if op_t <= 0:\n        return -float('inf')\n    \n    # Use remaining work and processing time ratio as core metric\n    # Minimize work per unit time to prioritize efficient operations\n    work_per_time = jobrem / op_t\n    \n    # Incorporate critical path as a secondary factor: longer CP implies higher risk of delay\n    cp = action['cp']\n    # Penalize actions with high critical path relative to work\n    cp_penalty = cp / (op_t + 1e-6)  # Avoid division by zero\n    \n    # Use state window to derive a robust baseline for work-to-time ratio\n    # From STATE_PROFILE_WINDOW, we extract mean remaining work and process time\n    window_work_mean = obs.get('STATE_PROFILE_WINDOW', {}).get('scalar_stats', {}).get('ready_ops_remaining_work_mean', 30.0)\n    window_process_time_mean = obs.get('STATE_PROFILE_WINDOW', {}).get('scalar_stats', {}).get('ready_ops_process_time_mean', 7.0)\n    \n    # Normalize work_per_time against windowed averages to make it robust\n    # This ensures we don't over-prioritize actions that are outliers in a high-work environment\n    ratio_to_window = work_per_time / (window_work_mean / window_process_time_mean)\n    \n    # Combine ratio and critical path penalty into a single score\n    # Lower ratio and lower cp_penalty mean better priority\n    # We invert the ratio to make lower values (better efficiency) have higher priority\n    priority_score = 1.0 / (ratio_to_window + 1e-6) - cp_penalty\n    \n    # Add a small bias to avoid degenerate cases where work_per_time is zero\n    if jobrem == 0:\n        priority_score += 10.0\n    \n    return priority_score",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 174.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 37.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 48.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 64.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 103.33333333333333,
+      "candidate_value": 91.66666666666667,
+      "relative_improvement": 0.11290322580645153,
+      "episodes_used": 3,
+      "effect_size": 0.12170398169484498
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env):\n    # Extract critical path (cp) from action, as it directly impacts makespan\n    # Prioritize actions with smallest remaining critical path to reduce overall makespan\n    # Use robust features from STATE_PROFILE_WINDOW to avoid brittle thresholds\n    \n    # Get cp from action (critical path)\n    cp = action[\"cp\"]\n    \n    # Use ready_ops_remaining_work_mean from STATE_PROFILE_WINDOW as a robust proxy for job load\n    # This provides a distributional view of work remaining across ready operations\n    window_work_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Use ready_ops_process_time_mean as a proxy for processing intensity\n    window_process_time_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp by work load to avoid favoring actions with very low work\n    # This ensures that low cp actions are prioritized when they are relevant to high work\n    if window_work_mean > 0:\n        normalized_cp = cp / window_work_mean\n    else:\n        normalized_cp = cp\n    \n    # Add a small bias to avoid selecting actions with zero cp and zero work (edge case)\n    # Use slack as a secondary factor: high slack means more flexibility, so we slightly favor it\n    slack = action.get(\"slack\", 0.0)\n    \n    # Weighted priority: low cp is primary, slack is secondary\n    # We use a simple linear combination to ensure higher priority for low cp\n    priority = (1.0 - normalized_cp / 100.0) * 100.0 + (slack / 100.0) * 10.0\n    \n    # Ensure priority is bounded and positive\n    return max(0.1, priority)",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 302.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 48.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 70.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 103.33333333333333,
+      "candidate_value": 135.66666666666666,
+      "relative_improvement": -0.3129032258064516,
+      "episodes_used": 3,
+      "effect_size": -0.24737252460307405
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env):\n    # Extract critical path (cp) from action, as it directly impacts makespan\n    # Prioritize actions with smallest remaining critical path to reduce overall makespan\n    # Use robust features from STATE_PROFILE_WINDOW to avoid brittle thresholds\n    \n    # Get cp from action (critical path)\n    cp = action[\"cp\"]\n    \n    # Use ready_ops_remaining_work_mean from STATE_PROFILE_WINDOW as a robust proxy for job load\n    # This provides a distributional view of work remaining across ready operations\n    window_work_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Use ready_ops_process_time_mean as a proxy for processing intensity\n    window_process_time_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp by work load to avoid favoring actions with very low work\n    # This ensures that low cp actions are prioritized when they are relevant to high work\n    if window_work_mean > 0:\n        normalized_cp = cp / window_work_mean\n    else:\n        normalized_cp = cp\n    \n    # Add a small bias to avoid selecting actions with zero cp and zero work (edge case)\n    # Use slack as a secondary factor: high slack means more flexibility, so we slightly favor it\n    slack = action.get(\"slack\", 0.0)\n    \n    # Weighted priority: low cp is primary, slack is secondary\n    # We use a simple linear combination to ensure higher priority for low cp\n    priority = (1.0 - normalized_cp / 100.0) * 100.0 + (slack / 100.0) * 10.0\n    \n    # Ensure priority is bounded and positive\n    return max(0.1, priority)",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 302.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 48.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 70.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 103.33333333333333,
+      "candidate_value": 135.66666666666666,
+      "relative_improvement": -0.3129032258064516,
+      "episodes_used": 3,
+      "effect_size": -0.24737252460307405
+    },
+    {
+      "metric": "makespan",
+      "code": "def optimized_priority(obs, action, env):\n    # Extract relevant action data\n    action_data = action[\"actions\"] if isinstance(action, dict) and \"actions\" in action else []\n    \n    # Apply constraints: exclude conflicting actions and require zero conflict\n    valid_actions = [a for a in action_data if a.get(\"conflict\") == 0.0]\n    \n    if not valid_actions:\n        return 0.0\n    \n    # Compute slack reduction for each valid action\n    # Slack reduction = current_slack - post_action_slack\n    # We assume that post-action slack is not directly available, so we infer it from jobrem and cp\n    # However, in the absence of explicit post-slack, we use the fact that slack is a buffer\n    # and that reducing jobrem or cp may reduce slack. We interpret slack reduction as a function of jobrem and cp\n    \n    # We define a proxy: slack reduction is proportional to the reduction in remaining work and critical path\n    # Since jobrem and cp are both measures of remaining work, we use their difference as a proxy\n    \n    # For each action, compute the potential slack reduction\n    priority_scores = []\n    for a in valid_actions:\n        current_slack = a[\"slack\"]\n        jobrem = a[\"jobrem\"]\n        cp = a[\"cp\"]\n        \n        # Slack reduction is interpreted as the amount of work being removed from the critical path\n        # We assume that reducing jobrem or cp reduces slack, and the reduction is proportional to the difference\n        # between current jobrem and cp, as cp is the critical path and jobrem is total remaining work\n        # If cp is less than jobrem, we reduce slack by (jobrem - cp)\n        slack_reduction = max(0, jobrem - cp)\n        \n        # Normalize by processing time to avoid bias from very short operations\n        op_t = a[\"op_t\"]\n        if op_t == 0.0:\n            op_t = 1e-6  # Avoid division by zero\n        \n        # Weighted score: higher slack reduction, normalized by processing time\n        score = slack_reduction / op_t\n        \n        # Add a small bias to favor actions with higher jobrem (more work to complete)\n        # This encourages progress on larger jobs\n        score += jobrem / 100.0\n        \n        priority_scores.append(score)\n    \n    # Return the maximum score as the priority\n    return max(priority_scores) if priority_scores else 0.0",
+      "minimum_episodes": 3,
+      "rollouts": [
+        {
+          "instance": "FixtureShift",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 235.0
+        },
+        {
+          "instance": "FixtureShift",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 173.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 27.0
+        },
+        {
+          "instance": "ChenFig5_11",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 35.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "baseline",
+          "outcome": "completed",
+          "makespan": 48.0
+        },
+        {
+          "instance": "ChenFig5_22",
+          "role": "candidate",
+          "outcome": "completed",
+          "makespan": 57.0
+        }
+      ],
+      "accepted": false,
+      "baseline_value": 103.33333333333333,
+      "candidate_value": 88.33333333333333,
+      "relative_improvement": 0.14516129032258066,
+      "episodes_used": 3,
+      "effect_size": 0.15550235114133165
+    }
+  ],
+  "candidates_evaluated": 9,
+  "rule_version_by_decision": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "decision_source": [
+    "initial",
+    "initial",
+    "initial",
+    "forced",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "forced",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "initial",
+    "forced",
+    "initial",
+    "initial",
+    "initial",
+    "forced",
+    "initial",
+    "forced",
+    "forced",
+    "forced"
+  ],
+  "generated_rule_decisions": 0,
+  "model_calls_by_role": {
+    "planner": {
+      "calls": 3,
+      "input_tokens": 8999,
+      "output_tokens": 745
+    },
+    "coder": {
+      "calls": 6,
+      "input_tokens": 18042,
+      "output_tokens": 3660
+    },
+    "critic": {
+      "calls": 3,
+      "input_tokens": 4950,
+      "output_tokens": 1294
+    }
+  },
+  "total_input_tokens": 31991,
+  "total_output_tokens": 5699,
+  "mean_input_tokens": 2665.9166666666665,
+  "mean_output_tokens": 474.9166666666667,
+  "mean_seconds_per_call": 6.947,
+  "code_repairs": [
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env):\\n    # Prioritize transitions with the smallest remaining critical path (cp)\\n    # This reduces makespan by minimizing bottleneck dependencies\\n    \\n    # Filter out actions with zero or negative delta (violates constraint)\\n    valid_actions = [a for a in action['actions'] if a['delta'] > 0.0]\\n    \\n    if not valid_actions:\\n        return 0.0\\n    \\n    # Sort by cp (ascending) to prioritize low-critical-path operations\\n    # Use cp as primary metric, with fallback to jobrem and op_t for stability\\n    sorted_actions = sorted(valid_actions, key=lambda x: (x['cp'], x['jobrem'], x['op_t']))\\n    \\n    # Return the priority score based on cp (lower cp = higher priority)\\n    # We use the cp value directly as the score, with a small offset to ensure positivity\\n    return sorted_actions[0]['cp']",
+      "after": "def optimized_priority(obs, action, env):\n    # Prioritize transitions with the smallest remaining critical path (cp)\n    # This reduces makespan by minimizing bottleneck dependencies\n    \n    # Filter out actions with zero or negative delta (violates constraint)\n    valid_actions = [a for a in action['actions'] if a['delta'] > 0.0]\n    \n    if not valid_actions:\n        return 0.0\n    \n    # Sort by cp (ascending) to prioritize low-critical-path operations\n    # Use cp as primary metric, with fallback to jobrem and op_t for stability\n    sorted_actions = sorted(valid_actions, key=lambda x: (x['cp'], x['jobrem'], x['op_t']))\n    \n    # Return the priority score based on cp (lower cp = higher priority)\n    # We use the cp value directly as the score, with a small offset to ensure positivity\n    return sorted_actions[0]['cp']"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env):\\n    # Prioritize transitions with the smallest remaining critical path (cp)\\n    # This reduces makespan by minimizing bottleneck dependencies\\n    \\n    # Filter out actions with zero or negative delta (violates constraint)\\n    valid_actions = [a for a in action['actions'] if a['delta'] > 0.0]\\n    \\n    if not valid_actions:\\n        return 0.0\\n    \\n    # Sort by cp (ascending) to prioritize low-critical-path operations\\n    # Use cp as primary metric, with fallback to jobrem and op_t for stability\\n    sorted_actions = sorted(valid_actions, key=lambda x: (x['cp'], x['jobrem'], x['op_t']))\\n    \\n    # Return the priority score based on cp (lower cp = higher priority)\\n    # We use the cp value directly as the score, with a small offset to ensure positivity\\n    return sorted_actions[0]['cp']",
+      "after": "def optimized_priority(obs, action, env):\n    # Prioritize transitions with the smallest remaining critical path (cp)\n    # This reduces makespan by minimizing bottleneck dependencies\n    \n    # Filter out actions with zero or negative delta (violates constraint)\n    valid_actions = [a for a in action['actions'] if a['delta'] > 0.0]\n    \n    if not valid_actions:\n        return 0.0\n    \n    # Sort by cp (ascending) to prioritize low-critical-path operations\n    # Use cp as primary metric, with fallback to jobrem and op_t for stability\n    sorted_actions = sorted(valid_actions, key=lambda x: (x['cp'], x['jobrem'], x['op_t']))\n    \n    # Return the priority score based on cp (lower cp = higher priority)\n    # We use the cp value directly as the score, with a small offset to ensure positivity\n    return sorted_actions[0]['cp']"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    import math\\n\\n    # Extract relevant fields from action\\n    op_t = action['op_t']\\n    jobrem = action['jobrem']\\n    delta = action['delta']\\n\\n    # Apply constraints\\n    if op_t <= 0.0:\\n        return -float('inf')\\n    if delta <= 0.0:\\n        return -float('inf')\\n\\n    # Compute remaining work to processing time ratio\\n    # We aim to minimize this ratio to balance work and processing time\\n    work_to_time_ratio = jobrem / op_t\\n\\n    # Use a base score that penalizes high ratios (bad efficiency)\\n    # Add a small positive bias to avoid zero division or very low scores\\n    base_score = -work_to_time_ratio + 0.1\\n\\n    # Incorporate slack as a secondary factor: higher slack means more buffer, which can be good\\n    slack_penalty = -action['slack'] / 10.0 if action['slack'] > 0 else 0.0\\n    adjusted_score = base_score + slack_penalty\\n\\n    # Apply a small positive offset to ensure no action is scored exactly zero\\n    return adjusted_score + 0.01",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    import math\n\n    # Extract relevant fields from action\n    op_t = action['op_t']\n    jobrem = action['jobrem']\n    delta = action['delta']\n\n    # Apply constraints\n    if op_t <= 0.0:\n        return -float('inf')\n    if delta <= 0.0:\n        return -float('inf')\n\n    # Compute remaining work to processing time ratio\n    # We aim to minimize this ratio to balance work and processing time\n    work_to_time_ratio = jobrem / op_t\n\n    # Use a base score that penalizes high ratios (bad efficiency)\n    # Add a small positive bias to avoid zero division or very low scores\n    base_score = -work_to_time_ratio + 0.1\n\n    # Incorporate slack as a secondary factor: higher slack means more buffer, which can be good\n    slack_penalty = -action['slack'] / 10.0 if action['slack'] > 0 else 0.0\n    adjusted_score = base_score + slack_penalty\n\n    # Apply a small positive offset to ensure no action is scored exactly zero\n    return adjusted_score + 0.01"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    # Strategy: Prioritize Low-Critical-Path Operations\\n    # Focus on minimizing the remaining critical path (cp) to reduce makespan\\n    \\n    # Extract cp (remaining critical path) from action\\n    cp = action[\"cp\"]\\n    \\n    # Use robust features from STATE_PROFILE_WINDOW to inform priority\\n    # We use the mean of ready_ops_process_time_mean and ready_ops_remaining_work_mean\\n    # as indicators of system load and work distribution\\n    window_stats = obs.get(\"STATE_PROFILE_WINDOW\", {})\\n    ready_ops_process_time_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\\n    ready_ops_remaining_work_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\\n    \\n    # Normalize cp to be more robust to system state\\n    # Add a small offset to avoid division by zero\\n    base_priority = 1.0 / (cp + 1e-6)\\n    \\n    # Adjust priority based on system load: higher load means we should prioritize lower cp more\\n    # Use process time and work mean to scale the priority\\n    load_factor = 1.0 + (ready_ops_process_time_mean / 10.0)\\n    work_factor = 1.0 + (ready_ops_remaining_work_mean / 30.0)\\n    \\n    # Combine factors: lower cp gets higher priority, and higher load increases urgency\\n    priority = base_priority * load_factor * work_factor\\n    \\n    # Ensure we do not penalize actions with zero delta (required by constraint)\\n    # But we do not exclude based on slack or delta as per constraints\\n    \\n    # Return the priority score (higher is better)\\n    return priority",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    # Strategy: Prioritize Low-Critical-Path Operations\n    # Focus on minimizing the remaining critical path (cp) to reduce makespan\n    \n    # Extract cp (remaining critical path) from action\n    cp = action[\"cp\"]\n    \n    # Use robust features from STATE_PROFILE_WINDOW to inform priority\n    # We use the mean of ready_ops_process_time_mean and ready_ops_remaining_work_mean\n    # as indicators of system load and work distribution\n    window_stats = obs.get(\"STATE_PROFILE_WINDOW\", {})\n    ready_ops_process_time_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    ready_ops_remaining_work_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp to be more robust to system state\n    # Add a small offset to avoid division by zero\n    base_priority = 1.0 / (cp + 1e-6)\n    \n    # Adjust priority based on system load: higher load means we should prioritize lower cp more\n    # Use process time and work mean to scale the priority\n    load_factor = 1.0 + (ready_ops_process_time_mean / 10.0)\n    work_factor = 1.0 + (ready_ops_remaining_work_mean / 30.0)\n    \n    # Combine factors: lower cp gets higher priority, and higher load increases urgency\n    priority = base_priority * load_factor * work_factor\n    \n    # Ensure we do not penalize actions with zero delta (required by constraint)\n    # But we do not exclude based on slack or delta as per constraints\n    \n    # Return the priority score (higher is better)\n    return priority"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    # Strategy: Prioritize Low-Critical-Path Operations\\n    # Focus on minimizing the remaining critical path (cp) to reduce makespan\\n    \\n    # Extract cp (remaining critical path) from action\\n    cp = action[\"cp\"]\\n    \\n    # Use robust features from STATE_PROFILE_WINDOW to inform priority\\n    # We use the mean of ready_ops_process_time_mean and ready_ops_remaining_work_mean\\n    # as indicators of system load and work distribution\\n    window_stats = obs.get(\"STATE_PROFILE_WINDOW\", {})\\n    ready_ops_process_time_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\\n    ready_ops_remaining_work_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\\n    \\n    # Normalize cp to be more robust to system state\\n    # Add a small offset to avoid division by zero\\n    base_priority = 1.0 / (cp + 1e-6)\\n    \\n    # Adjust priority based on system load: higher load means we should prioritize lower cp more\\n    # Use process time and work mean to scale the priority\\n    load_factor = 1.0 + (ready_ops_process_time_mean / 10.0)\\n    work_factor = 1.0 + (ready_ops_remaining_work_mean / 30.0)\\n    \\n    # Combine factors: lower cp gets higher priority, and higher load increases urgency\\n    priority = base_priority * load_factor * work_factor\\n    \\n    # Ensure we do not penalize actions with zero delta (required by constraint)\\n    # But we do not exclude based on slack or delta as per constraints\\n    \\n    # Return the priority score (higher is better)\\n    return priority",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    # Strategy: Prioritize Low-Critical-Path Operations\n    # Focus on minimizing the remaining critical path (cp) to reduce makespan\n    \n    # Extract cp (remaining critical path) from action\n    cp = action[\"cp\"]\n    \n    # Use robust features from STATE_PROFILE_WINDOW to inform priority\n    # We use the mean of ready_ops_process_time_mean and ready_ops_remaining_work_mean\n    # as indicators of system load and work distribution\n    window_stats = obs.get(\"STATE_PROFILE_WINDOW\", {})\n    ready_ops_process_time_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    ready_ops_remaining_work_mean = window_stats.get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp to be more robust to system state\n    # Add a small offset to avoid division by zero\n    base_priority = 1.0 / (cp + 1e-6)\n    \n    # Adjust priority based on system load: higher load means we should prioritize lower cp more\n    # Use process time and work mean to scale the priority\n    load_factor = 1.0 + (ready_ops_process_time_mean / 10.0)\n    work_factor = 1.0 + (ready_ops_remaining_work_mean / 30.0)\n    \n    # Combine factors: lower cp gets higher priority, and higher load increases urgency\n    priority = base_priority * load_factor * work_factor\n    \n    # Ensure we do not penalize actions with zero delta (required by constraint)\n    # But we do not exclude based on slack or delta as per constraints\n    \n    # Return the priority score (higher is better)\n    return priority"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env) -> float:\\n    import math\\n    \\n    # Extract relevant fields from action\\n    op_t = action['op_t']\\n    jobrem = action['jobrem']\\n    \\n    # Enforce non-zero processing time constraint\\n    if op_t <= 0:\\n        return -float('inf')\\n    \\n    # Use remaining work and processing time ratio as core metric\\n    # Minimize work per unit time to prioritize efficient operations\\n    work_per_time = jobrem / op_t\\n    \\n    # Incorporate critical path as a secondary factor: longer CP implies higher risk of delay\\n    cp = action['cp']\\n    # Penalize actions with high critical path relative to work\\n    cp_penalty = cp / (op_t + 1e-6)  # Avoid division by zero\\n    \\n    # Use state window to derive a robust baseline for work-to-time ratio\\n    # From STATE_PROFILE_WINDOW, we extract mean remaining work and process time\\n    window_work_mean = obs.get('STATE_PROFILE_WINDOW', {}).get('scalar_stats', {}).get('ready_ops_remaining_work_mean', 30.0)\\n    window_process_time_mean = obs.get('STATE_PROFILE_WINDOW', {}).get('scalar_stats', {}).get('ready_ops_process_time_mean', 7.0)\\n    \\n    # Normalize work_per_time against windowed averages to make it robust\\n    # This ensures we don't over-prioritize actions that are outliers in a high-work environment\\n    ratio_to_window = work_per_time / (window_work_mean / window_process_time_mean)\\n    \\n    # Combine ratio and critical path penalty into a single score\\n    # Lower ratio and lower cp_penalty mean better priority\\n    # We invert the ratio to make lower values (better efficiency) have higher priority\\n    priority_score = 1.0 / (ratio_to_window + 1e-6) - cp_penalty\\n    \\n    # Add a small bias to avoid degenerate cases where work_per_time is zero\\n    if jobrem == 0:\\n        priority_score += 10.0\\n    \\n    return priority_score",
+      "after": "def optimized_priority(obs, action, env) -> float:\n    import math\n    \n    # Extract relevant fields from action\n    op_t = action['op_t']\n    jobrem = action['jobrem']\n    \n    # Enforce non-zero processing time constraint\n    if op_t <= 0:\n        return -float('inf')\n    \n    # Use remaining work and processing time ratio as core metric\n    # Minimize work per unit time to prioritize efficient operations\n    work_per_time = jobrem / op_t\n    \n    # Incorporate critical path as a secondary factor: longer CP implies higher risk of delay\n    cp = action['cp']\n    # Penalize actions with high critical path relative to work\n    cp_penalty = cp / (op_t + 1e-6)  # Avoid division by zero\n    \n    # Use state window to derive a robust baseline for work-to-time ratio\n    # From STATE_PROFILE_WINDOW, we extract mean remaining work and process time\n    window_work_mean = obs.get('STATE_PROFILE_WINDOW', {}).get('scalar_stats', {}).get('ready_ops_remaining_work_mean', 30.0)\n    window_process_time_mean = obs.get('STATE_PROFILE_WINDOW', {}).get('scalar_stats', {}).get('ready_ops_process_time_mean', 7.0)\n    \n    # Normalize work_per_time against windowed averages to make it robust\n    # This ensures we don't over-prioritize actions that are outliers in a high-work environment\n    ratio_to_window = work_per_time / (window_work_mean / window_process_time_mean)\n    \n    # Combine ratio and critical path penalty into a single score\n    # Lower ratio and lower cp_penalty mean better priority\n    # We invert the ratio to make lower values (better efficiency) have higher priority\n    priority_score = 1.0 / (ratio_to_window + 1e-6) - cp_penalty\n    \n    # Add a small bias to avoid degenerate cases where work_per_time is zero\n    if jobrem == 0:\n        priority_score += 10.0\n    \n    return priority_score"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env):\\n    # Extract critical path (cp) from action, as it directly impacts makespan\\n    # Prioritize actions with smallest remaining critical path to reduce overall makespan\\n    # Use robust features from STATE_PROFILE_WINDOW to avoid brittle thresholds\\n    \\n    # Get cp from action (critical path)\\n    cp = action[\"cp\"]\\n    \\n    # Use ready_ops_remaining_work_mean from STATE_PROFILE_WINDOW as a robust proxy for job load\\n    # This provides a distributional view of work remaining across ready operations\\n    window_work_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\\n    \\n    # Use ready_ops_process_time_mean as a proxy for processing intensity\\n    window_process_time_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\\n    \\n    # Normalize cp by work load to avoid favoring actions with very low work\\n    # This ensures that low cp actions are prioritized when they are relevant to high work\\n    if window_work_mean > 0:\\n        normalized_cp = cp / window_work_mean\\n    else:\\n        normalized_cp = cp\\n    \\n    # Add a small bias to avoid selecting actions with zero cp and zero work (edge case)\\n    # Use slack as a secondary factor: high slack means more flexibility, so we slightly favor it\\n    slack = action.get(\"slack\", 0.0)\\n    \\n    # Weighted priority: low cp is primary, slack is secondary\\n    # We use a simple linear combination to ensure higher priority for low cp\\n    priority = (1.0 - normalized_cp / 100.0) * 100.0 + (slack / 100.0) * 10.0\\n    \\n    # Ensure priority is bounded and positive\\n    return max(0.1, priority)",
+      "after": "def optimized_priority(obs, action, env):\n    # Extract critical path (cp) from action, as it directly impacts makespan\n    # Prioritize actions with smallest remaining critical path to reduce overall makespan\n    # Use robust features from STATE_PROFILE_WINDOW to avoid brittle thresholds\n    \n    # Get cp from action (critical path)\n    cp = action[\"cp\"]\n    \n    # Use ready_ops_remaining_work_mean from STATE_PROFILE_WINDOW as a robust proxy for job load\n    # This provides a distributional view of work remaining across ready operations\n    window_work_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Use ready_ops_process_time_mean as a proxy for processing intensity\n    window_process_time_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp by work load to avoid favoring actions with very low work\n    # This ensures that low cp actions are prioritized when they are relevant to high work\n    if window_work_mean > 0:\n        normalized_cp = cp / window_work_mean\n    else:\n        normalized_cp = cp\n    \n    # Add a small bias to avoid selecting actions with zero cp and zero work (edge case)\n    # Use slack as a secondary factor: high slack means more flexibility, so we slightly favor it\n    slack = action.get(\"slack\", 0.0)\n    \n    # Weighted priority: low cp is primary, slack is secondary\n    # We use a simple linear combination to ensure higher priority for low cp\n    priority = (1.0 - normalized_cp / 100.0) * 100.0 + (slack / 100.0) * 10.0\n    \n    # Ensure priority is bounded and positive\n    return max(0.1, priority)"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env):\\n    # Extract critical path (cp) from action, as it directly impacts makespan\\n    # Prioritize actions with smallest remaining critical path to reduce overall makespan\\n    # Use robust features from STATE_PROFILE_WINDOW to avoid brittle thresholds\\n    \\n    # Get cp from action (critical path)\\n    cp = action[\"cp\"]\\n    \\n    # Use ready_ops_remaining_work_mean from STATE_PROFILE_WINDOW as a robust proxy for job load\\n    # This provides a distributional view of work remaining across ready operations\\n    window_work_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\\n    \\n    # Use ready_ops_process_time_mean as a proxy for processing intensity\\n    window_process_time_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\\n    \\n    # Normalize cp by work load to avoid favoring actions with very low work\\n    # This ensures that low cp actions are prioritized when they are relevant to high work\\n    if window_work_mean > 0:\\n        normalized_cp = cp / window_work_mean\\n    else:\\n        normalized_cp = cp\\n    \\n    # Add a small bias to avoid selecting actions with zero cp and zero work (edge case)\\n    # Use slack as a secondary factor: high slack means more flexibility, so we slightly favor it\\n    slack = action.get(\"slack\", 0.0)\\n    \\n    # Weighted priority: low cp is primary, slack is secondary\\n    # We use a simple linear combination to ensure higher priority for low cp\\n    priority = (1.0 - normalized_cp / 100.0) * 100.0 + (slack / 100.0) * 10.0\\n    \\n    # Ensure priority is bounded and positive\\n    return max(0.1, priority)",
+      "after": "def optimized_priority(obs, action, env):\n    # Extract critical path (cp) from action, as it directly impacts makespan\n    # Prioritize actions with smallest remaining critical path to reduce overall makespan\n    # Use robust features from STATE_PROFILE_WINDOW to avoid brittle thresholds\n    \n    # Get cp from action (critical path)\n    cp = action[\"cp\"]\n    \n    # Use ready_ops_remaining_work_mean from STATE_PROFILE_WINDOW as a robust proxy for job load\n    # This provides a distributional view of work remaining across ready operations\n    window_work_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_remaining_work_mean\", {}).get(\"mean\", 0.0)\n    \n    # Use ready_ops_process_time_mean as a proxy for processing intensity\n    window_process_time_mean = obs.get(\"STATE_PROFILE_WINDOW\", {}).get(\"scalar_stats\", {}).get(\"ready_ops_process_time_mean\", {}).get(\"mean\", 0.0)\n    \n    # Normalize cp by work load to avoid favoring actions with very low work\n    # This ensures that low cp actions are prioritized when they are relevant to high work\n    if window_work_mean > 0:\n        normalized_cp = cp / window_work_mean\n    else:\n        normalized_cp = cp\n    \n    # Add a small bias to avoid selecting actions with zero cp and zero work (edge case)\n    # Use slack as a secondary factor: high slack means more flexibility, so we slightly favor it\n    slack = action.get(\"slack\", 0.0)\n    \n    # Weighted priority: low cp is primary, slack is secondary\n    # We use a simple linear combination to ensure higher priority for low cp\n    priority = (1.0 - normalized_cp / 100.0) * 100.0 + (slack / 100.0) * 10.0\n    \n    # Ensure priority is bounded and positive\n    return max(0.1, priority)"
+    },
+    {
+      "repairs": [
+        "json-double-escaped-whitespace"
+      ],
+      "before": "def optimized_priority(obs, action, env):\\n    # Extract relevant action data\\n    action_data = action[\"actions\"] if isinstance(action, dict) and \"actions\" in action else []\\n    \\n    # Apply constraints: exclude conflicting actions and require zero conflict\\n    valid_actions = [a for a in action_data if a.get(\"conflict\") == 0.0]\\n    \\n    if not valid_actions:\\n        return 0.0\\n    \\n    # Compute slack reduction for each valid action\\n    # Slack reduction = current_slack - post_action_slack\\n    # We assume that post-action slack is not directly available, so we infer it from jobrem and cp\\n    # However, in the absence of explicit post-slack, we use the fact that slack is a buffer\\n    # and that reducing jobrem or cp may reduce slack. We interpret slack reduction as a function of jobrem and cp\\n    \\n    # We define a proxy: slack reduction is proportional to the reduction in remaining work and critical path\\n    # Since jobrem and cp are both measures of remaining work, we use their difference as a proxy\\n    \\n    # For each action, compute the potential slack reduction\\n    priority_scores = []\\n    for a in valid_actions:\\n        current_slack = a[\"slack\"]\\n        jobrem = a[\"jobrem\"]\\n        cp = a[\"cp\"]\\n        \\n        # Slack reduction is interpreted as the amount of work being removed from the critical path\\n        # We assume that reducing jobrem or cp reduces slack, and the reduction is proportional to the difference\\n        # between current jobrem and cp, as cp is the critical path and jobrem is total remaining work\\n        # If cp is less than jobrem, we reduce slack by (jobrem - cp)\\n        slack_reduction = max(0, jobrem - cp)\\n        \\n        # Normalize by processing time to avoid bias from very short operations\\n        op_t = a[\"op_t\"]\\n        if op_t == 0.0:\\n            op_t = 1e-6  # Avoid division by zero\\n        \\n        # Weighted score: higher slack reduction, normalized by processing time\\n        score = slack_reduction / op_t\\n        \\n        # Add a small bias to favor actions with higher jobrem (more work to complete)\\n        # This encourages progress on larger jobs\\n        score += jobrem / 100.0\\n        \\n        priority_scores.append(score)\\n    \\n    # Return the maximum score as the priority\\n    return max(priority_scores) if priority_scores else 0.0",
+      "after": "def optimized_priority(obs, action, env):\n    # Extract relevant action data\n    action_data = action[\"actions\"] if isinstance(action, dict) and \"actions\" in action else []\n    \n    # Apply constraints: exclude conflicting actions and require zero conflict\n    valid_actions = [a for a in action_data if a.get(\"conflict\") == 0.0]\n    \n    if not valid_actions:\n        return 0.0\n    \n    # Compute slack reduction for each valid action\n    # Slack reduction = current_slack - post_action_slack\n    # We assume that post-action slack is not directly available, so we infer it from jobrem and cp\n    # However, in the absence of explicit post-slack, we use the fact that slack is a buffer\n    # and that reducing jobrem or cp may reduce slack. We interpret slack reduction as a function of jobrem and cp\n    \n    # We define a proxy: slack reduction is proportional to the reduction in remaining work and critical path\n    # Since jobrem and cp are both measures of remaining work, we use their difference as a proxy\n    \n    # For each action, compute the potential slack reduction\n    priority_scores = []\n    for a in valid_actions:\n        current_slack = a[\"slack\"]\n        jobrem = a[\"jobrem\"]\n        cp = a[\"cp\"]\n        \n        # Slack reduction is interpreted as the amount of work being removed from the critical path\n        # We assume that reducing jobrem or cp reduces slack, and the reduction is proportional to the difference\n        # between current jobrem and cp, as cp is the critical path and jobrem is total remaining work\n        # If cp is less than jobrem, we reduce slack by (jobrem - cp)\n        slack_reduction = max(0, jobrem - cp)\n        \n        # Normalize by processing time to avoid bias from very short operations\n        op_t = a[\"op_t\"]\n        if op_t == 0.0:\n            op_t = 1e-6  # Avoid division by zero\n        \n        # Weighted score: higher slack reduction, normalized by processing time\n        score = slack_reduction / op_t\n        \n        # Add a small bias to favor actions with higher jobrem (more work to complete)\n        # This encourages progress on larger jobs\n        score += jobrem / 100.0\n        \n        priority_scores.append(score)\n    \n    # Return the maximum score as the priority\n    return max(priority_scores) if priority_scores else 0.0"
+    }
+  ],
+  "transcript": "/home/kyle/RSS_github/runs/toy example/RACE/FixtureBase.live/prompts.jsonl",
+  "model_calls": 12,
+  "backend": "transformers",
+  "model": "/home/kyle/models/Qwen3-4B-Instruct-2507"
+}

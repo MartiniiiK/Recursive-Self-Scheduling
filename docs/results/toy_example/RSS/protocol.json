@@ -1,0 +1,15 @@
+{
+  "out": "/home/kyle/RSS_github/runs/toy example/RSS",
+  "model": "/home/kyle/models/Qwen3-4B-Instruct-2507",
+  "init_ckpt": "",
+  "no_model": false,
+  "seed": 17,
+  "rounds": 48,
+  "slots": 16,
+  "subgroup_size": 4,
+  "bootstrap_pool": 384,
+  "micro_batch": 16,
+  "profile": "i2e",
+  "lr": 0.0002,
+  "token_budget": 2600
+}

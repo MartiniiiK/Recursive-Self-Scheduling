@@ -1,0 +1,51 @@
+{
+  "outcome": "deadlock",
+  "makespan": null,
+  "replay_verified": true,
+  "transitions": [
+    10,
+    0,
+    6,
+    0,
+    6,
+    0,
+    1,
+    14,
+    15,
+    14,
+    15,
+    14,
+    11,
+    10,
+    11,
+    10
+  ],
+  "deltas": [
+    0.0,
+    0.0,
+    3.0,
+    0.0,
+    3.0,
+    0.0,
+    3.0,
+    0.0,
+    6.0,
+    0.0,
+    6.0,
+    0.0,
+    0.0,
+    0.0,
+    2.0,
+    0.0
+  ],
+  "decisions": 16,
+  "action_mask": "enabled",
+  "filtered_choices": 0,
+  "instance": "ChenFig6_333",
+  "pn_sha256": {
+    "init": "09039bcd75a566a47067c68849646706235a43f27c74601d9d9e27fba0bf718d",
+    "matrix": "454441476dc5874d2a848a3ce9ceb417c4b6d1334cf12edd7ab444d80ab9404d"
+  },
+  "seed": 7,
+  "method": "dan"
+}

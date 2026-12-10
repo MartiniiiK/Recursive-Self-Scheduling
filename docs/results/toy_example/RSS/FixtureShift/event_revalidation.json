@@ -1,0 +1,26 @@
+[
+  {
+    "origin": "r17-guided-4",
+    "trace": "transfer-0",
+    "J": 189.0,
+    "registered": true
+  },
+  {
+    "origin": "r20-open-7",
+    "trace": "transfer-1",
+    "J": 195.0,
+    "registered": true
+  },
+  {
+    "origin": "r05-open-11",
+    "trace": "transfer-2",
+    "J": 200.0,
+    "registered": true
+  },
+  {
+    "origin": "boot-pool-0000",
+    "trace": "transfer-3",
+    "J": 204.0,
+    "registered": true
+  }
+]

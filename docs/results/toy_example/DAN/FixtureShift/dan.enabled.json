@@ -1,0 +1,27 @@
+{
+  "outcome": "deadlock",
+  "makespan": null,
+  "replay_verified": true,
+  "transitions": [
+    13,
+    8,
+    9,
+    8
+  ],
+  "deltas": [
+    0.0,
+    0.0,
+    6.0,
+    0.0
+  ],
+  "decisions": 4,
+  "action_mask": "enabled",
+  "filtered_choices": 0,
+  "instance": "FixtureShift",
+  "pn_sha256": {
+    "init": "4ae0cd0a88d02eb638d12bc48eb357826d36276e234e10ea5085676170459c3b",
+    "matrix": "1e56ed63e793c5c97061d0ff0206dbaf4c05e1c05c0ad04d2d047372e7a3b8b9"
+  },
+  "seed": 7,
+  "method": "dan"
+}

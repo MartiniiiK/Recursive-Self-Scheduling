@@ -1,0 +1,4 @@
+method: hmpsac
+instance: ChenFig6_222
+command: python -u run_pn.py hmpsac --instance ChenFig6_222 --pn-files /home/kyle/PN_SPIRAL_ext/PN_SPIRAL/PNfiles --train-episodes 0 --checkpoint-dir /tmp/race_weights --trace --output /home/kyle/RSS_github/runs/HMPSAC/ChenFig6/222
+exit: 0

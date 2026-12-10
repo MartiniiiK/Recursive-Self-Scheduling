@@ -1,0 +1,3 @@
+method: pnc-gappo
+instance: FixtureBase
+command: GAPPO_NET=gat python /tmp/gappo_eval_toy.py /home/kyle/PNC-GAPPO/Training_result/Models/model_ep5000.pth gat-genpool-5000

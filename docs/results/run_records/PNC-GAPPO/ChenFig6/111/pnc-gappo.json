@@ -1,0 +1,53 @@
+{
+  "outcome": "completed",
+  "makespan": 36.0,
+  "decisions": 16,
+  "deltas": [
+    0.0,
+    0.0,
+    0.0,
+    2.0,
+    4.0,
+    5.0,
+    0.0,
+    3.0,
+    4.0,
+    0.0,
+    6.0,
+    0.0,
+    6.0,
+    2.0,
+    4.0,
+    0.0
+  ],
+  "transitions": [
+    10,
+    14,
+    0,
+    11,
+    12,
+    13,
+    15,
+    16,
+    17,
+    1,
+    18,
+    2,
+    3,
+    4,
+    5,
+    19
+  ],
+  "replay_verified": true,
+  "instance": "ChenFig6_111",
+  "method": "pnc-gappo",
+  "seed": 42,
+  "model": "/home/kyle/PNC-GAPPO/Training_result/Models/model_ep5000.pth",
+  "checkpoint_tag": "gat-genpool-5000",
+  "steps": 16,
+  "sum_deltas": 36.0,
+  "pn_sha256": {
+    "init": "21872fe80097f754a61c5af893ca4f3654e3c227c71c5c11f2756f1f4aa6acbd",
+    "matrix": "7bcf4245ad020c2cce8644af5a549acde85ef56459fcbfc36fecaa6770387041"
+  }
+}

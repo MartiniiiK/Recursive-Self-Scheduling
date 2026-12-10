@@ -1,0 +1,38 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 26248.20it/s]
+2026-12-09 13:14:26.773 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-09 13:14:26.773 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-09 13:15:02.084 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:298 - LLMCoder: failed to parse JSON from LLM output
+2026-12-09 13:15:02.085 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:298 - LLMCoder: failed to parse JSON from LLM output
+2026-12-09 13:15:15.854 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:15:15.854 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:15:34.062 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:15:34.074 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:15:34.074 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:15:34.074 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:15:34.074 +00:00 | WARNING  | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:15:34.099 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:15:34.099 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:15:34.100 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:15:34.100 +00:00 | WARNING  | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:16:03.965 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:298 - LLMCoder: failed to parse JSON from LLM output
+2026-12-09 13:16:03.965 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:298 - LLMCoder: failed to parse JSON from LLM output
+2026-12-09 13:16:15.900 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:16:15.900 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:16:29.185 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:16:29.195 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:16:29.195 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:16:29.196 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:16:29.196 +00:00 | WARNING  | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:16:29.220 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:16:29.220 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:16:29.221 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:16:29.221 +00:00 | WARNING  | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:17:02.194 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:17:02.194 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:17:10.610 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:17:10.672 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:17:10.672 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:17:10.673 +00:00 | ERROR    | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:17:10.673 +00:00 | WARNING  | dsbx.Agents.RacePN_d97685b1d6f04abfac8119b9893539a9.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+race: completed makespan=2162.0 steps=56 verified=True

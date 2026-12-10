@@ -1,0 +1,44 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 29647.52it/s]
+2026-12-10 02:18:24.207 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-10 02:18:24.207 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-10 02:18:34.702 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:18:34.702 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:18:39.802 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:18:40.462 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:18:40.462 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:18:40.462 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:18:40.463 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-10 02:18:40.467 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:45 - LLM priority function disabled after 20 errors (last_error='actions')
+2026-12-10 02:18:40.502 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.sandbox_eval:evaluate_candidate_rule_jms:991 - LLMCoder JMS sandbox eval: candidate rule disabled; early stop at episode 1 (episodes_used=1)
+2026-12-10 02:18:40.545 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:18:40.545 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:18:40.545 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:18:40.546 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-10 02:18:40.550 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:45 - LLM priority function disabled after 20 errors (last_error='actions')
+2026-12-10 02:18:40.584 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.sandbox_eval:evaluate_candidate_rule_jms:991 - LLMCoder JMS sandbox eval: candidate rule disabled; early stop at episode 1 (episodes_used=1)
+2026-12-10 02:18:54.358 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:18:54.359 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:19:03.400 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:19:03.443 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:19:03.444 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:19:03.444 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:19:03.444 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-10 02:19:03.449 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:45 - LLM priority function disabled after 20 errors (last_error='actions')
+2026-12-10 02:19:03.483 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.sandbox_eval:evaluate_candidate_rule_jms:991 - LLMCoder JMS sandbox eval: candidate rule disabled; early stop at episode 1 (episodes_used=1)
+2026-12-10 02:19:03.526 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:19:03.526 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:19:03.526 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-10 02:19:03.527 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-10 02:19:03.531 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:45 - LLM priority function disabled after 20 errors (last_error='actions')
+2026-12-10 02:19:03.566 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.sandbox_eval:evaluate_candidate_rule_jms:991 - LLMCoder JMS sandbox eval: candidate rule disabled; early stop at episode 1 (episodes_used=1)
+2026-12-10 02:19:24.019 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:19:24.019 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:19:32.546 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-10 02:19:32.857 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-10 02:19:32.857 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-10 02:19:32.857 +00:00 | ERROR    | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-10 02:19:32.857 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-10 02:19:32.862 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.coder:__call__:45 - LLM priority function disabled after 20 errors (last_error=name 'STATE_PROFILE_WINDOW' is not defined)
+2026-12-10 02:19:32.896 +00:00 | WARNING  | dsbx.Agents.RacePN_2197635d0e7c4aa08cefb5b95c7fbb8c.sandbox_eval:evaluate_candidate_rule_jms:991 - LLMCoder JMS sandbox eval: candidate rule disabled; early stop at episode 1 (episodes_used=1)
+race: completed makespan=235.0 steps=55 verified=True

@@ -1,0 +1,46 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 22220.44it/s]
+2026-12-09 13:28:05.779 +00:00 | WARNING  | dsbx.Gen.core.moo_calibrator_v3:<module>:34 - pymoo not available, MOO calibrator v3 disabled
+2026-12-09 13:28:05.780 +00:00 | WARNING  | dsbx.Gen.core.hybrid_calibrator:<module>:34 - pymoo not available. Hybrid calibrator will not work without it.
+2026-12-09 13:28:40.056 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:28:40.056 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:28:45.072 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:28:45.083 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.083 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.084 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.084 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:28:45.108 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.108 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.109 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.109 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:28:45.133 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.133 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.134 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:28:45.134 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:29:44.303 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:29:44.303 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:30:02.846 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:30:02.857 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:30:02.857 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:30:02.858 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:30:02.858 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:30:02.882 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:30:02.882 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:30:02.883 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'STATE_PROFILE_WINDOW' is not defined
+2026-12-09 13:30:02.883 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:30:56.422 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:30:56.422 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:31:07.008 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:_parse_and_compile:319 - LLMCoder: failed to exec generated code: unexpected character after line continuation character (<string>, line 1)
+2026-12-09 13:31:07.019 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:31:07.019 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:31:07.020 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:31:07.020 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:31:07.044 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:31:07.044 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:31:07.045 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: 'actions'
+2026-12-09 13:31:07.045 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+2026-12-09 13:31:07.069 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'slack' is not defined
+2026-12-09 13:31:07.069 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'slack' is not defined
+2026-12-09 13:31:07.070 +00:00 | ERROR    | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:36 - LLM priority function raised error: name 'slack' is not defined
+2026-12-09 13:31:07.070 +00:00 | WARNING  | dsbx.Agents.RacePN_4c467742da664e0bb6d7a48fe28a1fa6.coder:__call__:39 - LLM priority function error repeated; suppressing further errors for this rule (seen=4)
+race: deadlock makespan=None steps=40 verified=True
