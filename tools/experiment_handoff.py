@@ -33,17 +33,17 @@ def pilot_table(records, dest):
             rows[r["arm"]][seed] = r
     lines = []
     for arm, seeds in rows.items():
-        if set(seeds) != {1, 2, 3}:
+        if set(seeds) != {1}:
             raise ValueError(f"Incomplete pilot: {arm}")
         costs = [float(r["online_best"]) for r in seeds.values() if r["online_best"]]
-        cost = f"{statistics.mean(costs):.1f}" if len(costs) == 3 else r"\textemdash"
-        rate = sum(int(r["completed"]) for r in seeds.values()) * 100 / (3*768)
+        cost = f"{statistics.mean(costs):.1f}" if costs else r"\textemdash"
+        rate = sum(int(r["completed"]) for r in seeds.values()) * 100 / 768
         lines.append(f"    {ARMS[arm]} & {cost} & {rate:.1f}" + r" \\")
     dest.write_text("\n".join([
         r"\begin{table}[t]", r"  \centering\small",
-        r"  \caption{Ablations on ChenFig6 (1, 1, 1) across three paired seeds. "
-        r"Best online makespan is averaged across seeds; a dash indicates an unsolved seed. "
-        r"Feasible proposals are pooled over 768 online attempts per seed.}",
+        r"  \caption{Ablations on ChenFig6 (1, 1, 1) with seed 1. "
+        r"Best online makespan of the run; a dash indicates an unsolved run. "
+        r"Feasible proposals are pooled over 768 online attempts.}",
         r"  \label{tab:chenfig6_111_ablation}", r"  \begin{tabular}{lrr}", r"    \toprule",
         r"    Variant & Makespan $\downarrow$ & Feasible (\%) $\uparrow$ \\", r"    \midrule",
         *lines, r"    \bottomrule", r"  \end{tabular}", r"\end{table}", "" ]), encoding="utf-8")
@@ -268,7 +268,7 @@ def main():
         progress(work, f"Verified stage ready for publication: {STAGES[0]}")
         pilot = work / "pilot"
         job([sys.executable, "-u", str(ROOT / "tools/run_chenfig_ablations.py"),
-             "--instances", PILOT, "--seeds", "1", "2", "3", "--out", str(pilot)],
+             "--instances", PILOT, "--seeds", "1", "--out", str(pilot)],
             work, pilot, "ChenFig6_111 ablations")
         with (pilot / "comparison.csv").open() as f:
             pilot_table(csv.DictReader(f), work / "chenfig6_111.tex")

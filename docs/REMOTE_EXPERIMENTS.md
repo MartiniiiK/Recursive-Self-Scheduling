@@ -70,7 +70,7 @@ python "$ENTRY" status --work "$PAPER_WORK"
 | 阶段 | 核验与交付 |
 |---|---|
 | `01-huang-rss` | 原作业四个新版 Huang 的 RSS 与已回放 PDR，逐例说明 RSS 胜、平或负 |
-| `02-chenfig6-ablation` | 仅 ChenFig6_111，四组 × 三个配对种子，附单栏 `chenfig6_111.tex` |
+| `02-chenfig6-ablation` | 仅 ChenFig6_111，四组 × 种子 1，附单栏 `chenfig6_111.tex` |
 | `03-huang-baselines` | 新版 Huang 四行 × 六个基线及四个 600 秒 Opt 搜索状态，附 `huang_results.md` |
 | `04-chen-baselines` | 12 个 Chen 实例 × DAN、IDDQN、PPO-OC，共 36 格 |
 
@@ -99,6 +99,6 @@ python "$ENTRY" status --work "$PAPER_WORK"
 
 ## 任务 3 · 单实例消融，到此停止扩展
 
-只跑 `ChenFig6_111`。每个种子 1、2、3 分别运行 Full RSS、w/o Self-Distillation、w/o Trajectory Reuse 和 w/o Policy Update，共 12 个单元。每个单元使用 384 个启动候选及 48 轮 × 16 个在线候选。三项开关分别为 `--bootstrap-epochs 0`、`--trajectory-reuse off`、`--update-every 0`。完整组及其他参数沿用原主表。
+只跑 `ChenFig6_111`。种子 1 依次运行 Full RSS、w/o Self-Distillation、w/o Trajectory Reuse 和 w/o Policy Update，共 4 个单元。每个单元使用 384 个启动候选及 48 轮 × 16 个在线候选。三项开关分别为 `--bootstrap-epochs 0`、`--trajectory-reuse off`、`--update-every 0`。完整组及其他参数沿用原主表。
 
-队列调用 `tools/run_chenfig_ablations.py --instances ChenFig6_111 --seeds 1 2 3`。全部完成后生成单栏 LaTeX `chenfig6_111.tex`（需要 booktabs），每行报告三个种子的在线最佳工期均值和 2,304 个在线提案中的验证完工率。任一种子未找到完整调度时，工期均值显示横线；各个种子的原始结果保留在 `pilot/comparison.csv`。将表格、逐种子结果和异常情况交回，由作者决定是否扩大消融范围。
+队列调用 `tools/run_chenfig_ablations.py --instances ChenFig6_111 --seeds 1`。全部完成后生成单栏 LaTeX `chenfig6_111.tex`（需要 booktabs），每行报告该种子的在线最佳工期和 768 个在线提案中的验证完工率。未找到完整调度时，工期显示横线；原始结果保留在 `pilot/comparison.csv`。表格按单种子标注，不得描述为多种子均值。
