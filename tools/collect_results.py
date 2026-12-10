@@ -73,7 +73,7 @@ def rerun_cell(work, instance, method, revision):
                   initialization=data.get("initialization"),
                   checkpoint_sha256=data.get("checkpoint_sha256"), pn_sha256=data.get("pn_sha256"),
                   protocol="target-trained",
-                  source=dict(kind="rerun", path=str(attempt), revision=revision))
+                  source=dict(kind="rerun", path=str(attempt.resolve()), revision=revision))
     return result, data, None
 
 
@@ -186,6 +186,8 @@ def write(root, method, family, index, result, record, cmd):
 def summary(root):
     rows = []
     for path in sorted(root.glob("*/*/*/result.json")):
+        if path.relative_to(root).parts[0] == "ablation":
+            continue
         data = read(path)
         rows.append(dict(instance=data["instance"], method=data["method"],
                          makespan="" if data.get("makespan") is None else data["makespan"],
@@ -218,7 +220,7 @@ def ablation(root, work):
                       B0=float(row["B0"]) if row["B0"] else None,
                       online_best=float(row["online_best"]) if row["online_best"] else None,
                       completed=int(row["completed"]), proposals=int(row["online_proposals"]),
-                      feasible_rate=float(row["feasible_rate"]), source=dict(kind="rerun", path=str(run)))
+                      feasible_rate=float(row["feasible_rate"]), source=dict(kind="rerun", path=str(run.resolve())))
         dump(dest / arm / "result.json", result)
         if (run / "live.json").is_file():
             dump(dest / arm / "record.json", read(run / "live.json"))
