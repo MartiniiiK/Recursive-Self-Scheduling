@@ -137,6 +137,12 @@ def wait_existing(loc, work):
         time.sleep(60)
 
 
+def attempt_dir(cell, name, tag):
+    """Name each run after its cell so the tree is readable without lookups."""
+    stamp = time.strftime("%Y%m%d-%H%M")
+    return Path(tempfile.mkdtemp(prefix=f"attempt-{name}-{tag}-{stamp}-", dir=cell))
+
+
 def learned(name, method, work, *, pass_fds=()):
     archives = configure(method, work)
     cell = work / "baselines" / name / method
@@ -158,7 +164,7 @@ def learned(name, method, work, *, pass_fds=()):
         run = next((p for p in checkpoints if (p / "result.json").is_file()),
                    next(iter(checkpoints), None))
     if run is None:
-        run = Path(tempfile.mkdtemp(prefix="attempt-", dir=cell))
+        run = attempt_dir(cell, name, f"{method}-s42")
     if method != "p3o":
         checkpoint = run / "model_ep5000.pth"
         if not checkpoint.exists() and archives:
@@ -197,7 +203,7 @@ def race(name, work):
     cell.mkdir(parents=True, exist_ok=True)
     result = next(cell.glob("attempt-*/output/race.json"), None)
     if result is None:
-        run = Path(tempfile.mkdtemp(prefix="attempt-", dir=cell))
+        run = attempt_dir(cell, name, "race-s7")
         entry = Path(os.environ["RACE_REPRO"]) / "run_pn.py"
         job([sys.executable, "-u", str(entry), "race", "--instance", name,
              "--rss-root", str(ROOT), "--pn-files", str(Path(os.environ["RSS_PN_ROOT"])/"PNfiles"),
