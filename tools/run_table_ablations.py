@@ -261,7 +261,11 @@ def campaign(args):
                 if cell is None:
                     run = Path(tempfile.mkdtemp(prefix="attempt-",dir=area))
                     print(f"Running {name} {arm}: {run}",flush=True)
-                    with (run/"process.log").open("ab") as log:
+                    # The rss entry refuses a non-empty output directory, so the log
+                    # lives beside the attempt instead of inside it.
+                    logs = area/"logs"
+                    logs.mkdir(parents=True,exist_ok=True)
+                    with (logs/(run.name+".log")).open("ab") as log:
                         subprocess.run(command(name,SEED,arm,model,run),cwd=ROOT,check=True,stdout=log,
                                        stderr=subprocess.STDOUT,pass_fds=(args.lock_fd,))
                     cell = inspect_run(run,name,arm,templates[arm],"campaign")

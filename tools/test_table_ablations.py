@@ -114,6 +114,8 @@ class TableAblations(unittest.TestCase):
                 return item
             def launch(cmd,**kwargs):
                 name, run = cmd[cmd.index("--instance")+1],Path(cmd[-1])
+                # The rss entry point refuses a non-empty --out directory.
+                self.assertFalse(any(run.iterdir()),"run directory must be empty at launch")
                 fixture(run,name,run.parent.name,30,40,200)
             args = SimpleNamespace(handoff_work=work,work=scratch,lock_fd=0)
             with patch.object(t,"ROOT",root),patch.object(t,"prior_source",source), \
