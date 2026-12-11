@@ -61,7 +61,29 @@ def newest_verified_run(work, instance, method):
     return None, None
 
 
+def newest_race_run(work, instance):
+    cell = work / "baselines" / instance / "race"
+    for attempt in sorted(cell.glob("attempt-*"), key=lambda p: p.stat().st_mtime, reverse=True):
+        record = attempt / "output" / "race.json"
+        if not record.is_file():
+            continue
+        data = read(record)
+        if data.get("replay_verified") and data.get("instance") == instance:
+            return data, attempt / "output"
+    return None, None
+
+
 def rerun_cell(work, instance, method, revision):
+    if method == "race":
+        data, leaf = newest_race_run(work, instance)
+        if data is None:
+            raise FileNotFoundError(f"no verified rerun for {instance} {method}")
+        result = dict(instance=instance, method="RACE", family=split(instance)[0],
+                      index=split(instance)[1], makespan=data.get("makespan"),
+                      outcome=data.get("outcome"), replay_verified=True, seed=data.get("seed"),
+                      action_mask=data.get("action_mask"), protocol="native-agent",
+                      source=dict(kind="rerun", path=str(leaf.resolve()), revision=revision))
+        return result, data, None
     data, attempt = newest_verified_run(work, instance, method)
     if data is None:
         raise FileNotFoundError(f"no verified rerun for {instance} {method}")
