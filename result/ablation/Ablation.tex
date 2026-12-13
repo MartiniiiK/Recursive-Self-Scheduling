@@ -1,0 +1,27 @@
+\begin{table*}[t]
+\centering\small
+\caption{RSS component ablations on all benchmark instances. Each entry reports the best online makespan and the percentage of feasible online proposals. Bold marks the lowest makespan in each row, including ties. A dash indicates that no online proposal completed.}
+\label{tab:rss_all_ablations}
+\begin{tabular}{lcccc}
+\toprule
+Instance & Full RSS & w/o Self-Distillation & w/o Trajectory Reuse & w/o Policy Update \\
+\midrule
+ChenFig5 (1, 1) & \textbf{21} / 99.7 & \textbf{21} / 100.0 & \textbf{21} / 99.7 & \textbf{21} / 98.0 \\
+ChenFig5 (2, 2) & \textbf{35} / 78.8 & 38 / 88.7 & 42 / 75.4 & \textbf{35} / 30.9 \\
+ChenFig5 (3, 3) & \textbf{59} / 78.6 & \textbf{59} / 48.7 & 60 / 81.8 & \textbf{59} / 27.2 \\
+ChenFig5 (4, 4) & 83 / 70.8 & \textbf{81} / 35.3 & 90 / 62.0 & 85 / 21.4 \\
+ChenFig5 (5, 5) & 108 / 61.8 & \textbf{107} / 51.6 & 109 / 29.4 & 108 / 20.6 \\
+ChenFig6 (1, 1, 1) & \textbf{21} / 100.0 & 23 / 100.0 & \textbf{21} / 100.0 & 22 / 100.0 \\
+ChenFig6 (2, 2, 2) & 44 / 68.8 & 41 / 84.5 & 48 / 85.2 & \textbf{36} / 67.6 \\
+ChenFig6 (3, 3, 3) & 67 / 80.9 & \textbf{60} / 74.9 & 90 / 93.6 & \textbf{60} / 71.9 \\
+ChenFig6 (4, 4, 4) & \textbf{86} / 59.6 & 100 / 76.0 & 106 / 72.9 & 90 / 37.1 \\
+Huang (blocking) (1, 1, 1, 1) & \textbf{447} / 95.8 & 484 / 97.3 & 568 / 97.3 & 521 / 78.9 \\
+Huang (blocking) (2, 2, 2, 2) & 864 / 93.5 & 866 / 97.1 & 1213 / 87.1 & \textbf{842} / 71.9 \\
+Huang (blocking) (3, 3, 3, 3) & 1458 / 87.0 & \textbf{1400} / 91.5 & 1879 / 76.0 & 1468 / 70.1 \\
+Huang (blocking) (4, 4, 4, 4) & \textbf{1766} / 90.9 & 1982 / 87.4 & 2593 / 82.2 & 1820 / 56.9 \\
+Chen2011Big (1, 1, 1, 1, 2) & 44 / 96.7 & \textbf{38} / 97.3 & 43 / 98.8 & 44 / 96.9 \\
+Chen2011Big (2, 2, 2, 2, 2) & \textbf{61} / 72.9 & 77 / 65.0 & 86 / 74.6 & 77 / 70.1 \\
+Chen2011Big (3, 3, 3, 3, 3) & \textbf{99} / 62.0 & 121 / 47.7 & 128 / 62.4 & 112 / 42.8 \\
+\bottomrule
+\end{tabular}
+\end{table*}
