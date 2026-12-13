@@ -1,0 +1,4 @@
+instance,reference_final,pre_event_mismatches,before_initial,before_final,before_updates,before_feasible_pct,before_improvement_pct,slowdown_initial,slowdown_final,slowdown_updates,slowdown_feasible_pct,slowdown_improvement_pct,recovered_initial,recovered_final,recovered_updates,recovered_feasible_pct,recovered_improvement_pct,rounds_to_recover,final_delta_pct
+Chen2011Big_11112,44.0,16,77.0,40.0,16,96.484,48.052,66.0,66.0,16,98.828,0.0,39.0,39.0,16,96.875,0.0,0,-11.364
+Chen2011Big_22222,61.0,15,114.0,65.0,16,75.781,42.982,108.0,101.0,16,64.062,6.481,60.0,60.0,16,61.328,0.0,0,-1.639
+Chen2011Big_33333,99.0,16,193.0,114.0,16,52.734,40.933,165.0,163.0,16,70.312,1.212,114.0,113.0,16,67.969,0.877,0,14.141
