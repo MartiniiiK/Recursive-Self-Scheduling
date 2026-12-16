@@ -1,0 +1,32 @@
+{
+  "inputs": {
+    "ChenFig6_111": {
+      "init": "21872fe80097f754a61c5af893ca4f3654e3c227c71c5c11f2756f1f4aa6acbd",
+      "matrix": "7bcf4245ad020c2cce8644af5a549acde85ef56459fcbfc36fecaa6770387041"
+    },
+    "ChenFig6_222": {
+      "init": "8a8bdeeb967bb4539e679088fd665d3cd36246fd8c0a1dacd24b6fbe739145eb",
+      "matrix": "7bcf4245ad020c2cce8644af5a549acde85ef56459fcbfc36fecaa6770387041"
+    },
+    "ChenFig6_333": {
+      "init": "09039bcd75a566a47067c68849646706235a43f27c74601d9d9e27fba0bf718d",
+      "matrix": "454441476dc5874d2a848a3ce9ceb417c4b6d1334cf12edd7ab444d80ab9404d"
+    },
+    "ChenFig6_444": {
+      "init": "f63ca97b6b9eb9c3d676619cd46fdabd72f6d36f922be9b29d284bae9c4452c3",
+      "matrix": "454441476dc5874d2a848a3ce9ceb417c4b6d1334cf12edd7ab444d80ab9404d"
+    }
+  },
+  "model": "/home/kyle/models/Qwen3-4B-Instruct-2507",
+  "order": [
+    "ChenFig6_444",
+    "ChenFig6_333",
+    "ChenFig6_222",
+    "ChenFig6_111"
+  ],
+  "rounds": 96,
+  "rss_tree": "c637a33cba9476eecad3c67d0f140b895eb66b5e",
+  "seed": 1,
+  "simulator": "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL",
+  "slots": 16
+}
