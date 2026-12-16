@@ -9,6 +9,7 @@ import sqlite3
 from statistics import median
 import subprocess
 import tempfile
+from uuid import uuid4
 
 from collect_results import dump, read
 from run_chenfig_ablations import ROOT, ROUNDS, SLOTS, command
@@ -93,6 +94,13 @@ def full_command(name, model, run):
     return command(name, SEED, "full", model, run, rounds=TOTAL, checkpoint_every=ROUNDS)
 
 
+def archived_score(name, inputs):
+    if inputs != read(ARCHIVE / "configs.json")["protocol"]["inputs"][name]:
+        return None
+    return next((row["online_best"] for row in csv_rows(ARCHIVE / "summary.csv")
+                 if row["instance"] == name and row["arm"] == "full" and int(row["seed"]) == SEED), None)
+
+
 def launch(name, area, model, lock_fd):
     # Only resume a checkpoint belonging to this instance and this experiment.
     # Each new RSS process needs an empty output directory, including on resume.
@@ -116,28 +124,25 @@ def launch(name, area, model, lock_fd):
     return run
 
 
-def campaign(out, model, lock_fd):
+def campaign(out, model, lock_fd, instances=INSTANCES):
     sim = Path(os.environ["RSS_PN_ROOT"])
     if not Path(model).is_dir() or not (sim / "LlamawithLora").is_dir():
         raise ValueError("Check RSS_MODEL and RSS_PN_ROOT before starting the GPU queue")
     inputs = {}
-    for name in INSTANCES:
+    for name in instances:
         inputs[name] = {}
         for kind in ("init", "matrix"):
             path = sim / "PNfiles" / f"{name}_{kind}.txt"
             inputs[name][kind] = hashlib.sha256(path.read_bytes()).hexdigest()
     tree = subprocess.check_output(["git", "rev-parse", "HEAD:rss"], cwd=ROOT, text=True).strip()
     protocol = dict(rss_tree=tree, model=model, simulator=str(sim), inputs=inputs,
-                    rounds=TOTAL, slots=SLOTS, seed=SEED, order=list(INSTANCES))
+                    rounds=TOTAL, slots=SLOTS, seed=SEED, order=list(instances))
     manifest = out / "protocol.json"
     if manifest.exists() and read(manifest) != protocol:
         raise ValueError("Inputs or settings changed. Use a different --out directory.")
     dump(manifest, protocol)
-    reference = {row["instance"]: row["online_best"] for row in csv_rows(ARCHIVE / "summary.csv")
-                 if row["arm"] == "full" and int(row["seed"]) == SEED}
-    archived = read(ARCHIVE / "configs.json")["protocol"]["inputs"]
     summaries, windows = [], []
-    for name in INSTANCES:
+    for name in instances:
         area = out / name
         area.mkdir(exist_ok=True)
         # A final snapshot is published atomically after the last update. A crash
@@ -145,7 +150,8 @@ def campaign(out, model, lock_fd):
         finished = sorted(area.glob(f"attempt-*/checkpoints/round-{TOTAL:04d}/checkpoint.json"))
         run = finished[0].parents[2] if finished else launch(name, area, model, lock_fd)
         summary, halves = summarize(run, name)
-        summary["archived_online_48"] = reference[name] if inputs[name] == archived[name] else None
+        # Only read the archived comparison after the live ledger is complete.
+        summary["archived_online_48"] = archived_score(name, inputs[name])
         summaries.append(summary)
         windows.extend(halves)
         emit_csv(out / "by_half.csv", windows)
@@ -154,27 +160,38 @@ def campaign(out, model, lock_fd):
               f"saved {summary['saved']}. See {out / 'summary.csv'}", flush=True)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=ROOT / "runs/sys2_96_s1")
-    parser.add_argument("--dry-run", action="store_true", help="print the four fresh launches and exit")
-    args = parser.parse_args()
-    out = args.out.resolve()
+    parser.add_argument("--only", choices=INSTANCES, help="run just the specified Sys2 instance")
+    parser.add_argument("--from-scratch", action="store_true",
+                        help="start a new campaign in an isolated directory, or require an empty --out")
+    parser.add_argument("--out", type=Path, help="campaign directory under which to write logs and runs")
+    parser.add_argument("--dry-run", action="store_true", help="print the selected launch commands and exit")
+    args = parser.parse_args(argv)
+    instances = (args.only,) if args.only else INSTANCES
+    stem = "sys2_96_s1" + (f"-{args.only}" if args.only else "")
+    if args.from_scratch:
+        stem += "-" + uuid4().hex[:12]
+    out = (args.out or ROOT / "runs" / stem).resolve()
+    if args.from_scratch and out.exists() and (not out.is_dir() or any(out.iterdir())):
+        parser.error(f"--from-scratch needs an empty or new directory. Existing output left intact at {out}")
     model = str(Path(os.environ.get("RSS_MODEL") or "/home/kyle/models/Qwen3-4B-Instruct-2507").resolve())
     os.environ["RSS_PN_ROOT"] = str(Path(os.environ.get("RSS_PN_ROOT") or
                                          "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL").resolve())
     if args.dry_run:
-        for name in INSTANCES:
+        for name in instances:
             print(shlex.join(full_command(name, model, out / name / "attempt-example")))
         return
+    print(f"Campaign directory: {out}", flush=True)
     out.mkdir(parents=True, exist_ok=True)
-    with (out / "queue.lock").open("a") as lock:
+    # Exclusive creation also prevents two fresh launches from claiming the same --out.
+    with (out / "queue.lock").open("x" if args.from_scratch else "a") as lock:
         lock_fd = None
         if os.name == "posix":
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             lock_fd = lock.fileno()
-        campaign(out, model, lock_fd)
+        campaign(out, model, lock_fd, instances)
 
 
 if __name__ == "__main__":

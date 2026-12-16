@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import hashlib
 import json
 import math
+import textwrap
 
 import numpy as np
 
@@ -85,7 +86,116 @@ def _read_case(runner, draw):
     return Case(draw, cost, actions, steps)
 
 
-def _browse(runner, menus, questions, audits, *, final=False, version=None):
+@dataclass
+class _Revisions:
+    """Count actual child proposals, including failed and unchanged continuations."""
+    attempts: int = 0
+    incomplete: int = 0
+    best: float | None = None
+    improved: int = 0
+    ties: int = 0
+    same_starts: int = 0
+
+    def record(self, cost, parent_cost):
+        self.attempts += 1
+        if cost is None:
+            self.incomplete += 1
+            return
+        self.best = cost if self.best is None else min(self.best, cost)
+        if parent_cost is not None:
+            self.improved += int(cost < parent_cost)
+            self.ties += int(cost == parent_cost)
+
+    def describe(self, parent_cost):
+        if not self.attempts:
+            return "no attempts"
+        text = f"{self.attempts} attempts, {self.incomplete} incomplete"
+        if self.best is not None:
+            text += f", best {self.best:g}"
+            if parent_cost is not None:
+                text += f", {self.improved} beat draft, {self.ties} tied"
+                if self.same_starts:
+                    text += f" ({self.same_starts} with identical processing starts)"
+        return text
+
+
+def _processing_starts(runner, orders, draws):
+    """Use only verified witness clocks. Independent simultaneous firings commute."""
+    timed = {t for t, outputs in runner._system.job_output.items()
+             if any(runner.net.op_time[p] > 0 for p in outputs)}
+    result = {}
+    for draw, raw in runner.store.con.execute("""
+        select draw_id, json_extract(witness_json,'$.g') from draw
+        where draw_id in (select value from json_each(?))""", (json.dumps(sorted(draws)),)):
+        ends = json.loads(raw or "[]")
+        if len(ends) == len(orders[draw]):
+            result[draw] = tuple(sorted((end, action) for end, action in zip(ends, orders[draw])
+                                        if action in timed))
+    return result
+
+
+def _opening_cases(openings, incumbent, starts):
+    """Expose existing representatives. The full archive remains accessible."""
+    families = {}
+    seen = {starts.get(incumbent)}
+    for draw, family in openings:
+        if draw == incumbent or family in families:
+            continue
+        signature = starts.get(draw)
+        if signature and signature in seen:
+            continue
+        seen.add(signature)
+        families[family] = draw
+    return list(families.values())
+
+
+def _opening_difference(runner, starts, original):
+    """Report measured acquisition differences, without proposing a correction."""
+    if not starts or not original:
+        return ""
+
+    def acquisitions(events):
+        rows = defaultdict(list)
+        for clock, action in events:
+            for place in runner._system.takes[action]:
+                rows[place].append((clock, action))
+        return rows
+
+    current, base = acquisitions(starts), acquisitions(original)
+    changes = []
+    for place in sorted(current.keys() | base.keys()):
+        left, right = current[place], base[place]
+        if left == right:
+            continue
+        index = next((i for i, pair in enumerate(zip(left, right)) if pair[0] != pair[1]),
+                     min(len(left), len(right)))
+        events = [f"T{row[index][1]}@{row[index][0]:g}" if index < len(row) else "none"
+                  for row in (left, right)]
+        changes.append(f"p{place} {events[0]} vs {events[1]}")
+    return (", first differing starts vs incumbent (T@time): " + ", ".join(changes[:3])
+            if changes else "")
+
+
+def _encode_screen(runner, question, options):
+    # The Qwen encoder left-truncates at the model cap. Fit the same screen
+    # before storing it so no labelled option silently disappears.
+    budget = runner.cfg.token_budget
+    cap = getattr(getattr(runner.policy, "cfg", None), "max_prompt_tokens", None)
+    if cap:
+        budget = min(budget, cap - 1)
+    for width in (None, 240, 120, 60, 36):
+        context = textwrap.shorten(question, width * 6) if width else question
+        labels = [textwrap.shorten(text, width) for text in options] if width else options
+        body = context + "\n" + "\n".join(f"{choice_label(k)} {s}" for k, s in enumerate(labels))
+        messages = [{"role":"system","content":"You direct the next scheduling proposals. Minimize verified makespan."},
+                    {"role":"user","content":body+"\nChoose one letter."}]
+        ids = runner.policy.encode_intent_prompt(messages)
+        if len(ids) <= budget:
+            return messages, ids
+    raise ValueError("prompt budget too small for the archive choice menu")
+
+
+def _browse(runner, menus, questions, audits, *, final=False, version=None, memory=False):
     """Traverse balanced pages. Every row is reachable without a relevance cutoff."""
     answers = [None] * len(menus)
     pending = {i: list(menu) for i, menu in enumerate(menus) if menu}
@@ -108,11 +218,7 @@ def _browse(runner, menus, questions, audits, *, final=False, version=None):
             order = np.random.default_rng(int.from_bytes(seed[:8], "little")).permutation(len(pages))
             pages = [pages[j] for j in order]
             options = [options[j] for j in order]
-            body = questions[i] + "\n" + "\n".join(
-                f"{choice_label(k)} {label}" for k, label in enumerate(options))
-            messages = [{"role":"system","content":"You direct the next scheduling proposals. Minimize verified makespan."},
-                        {"role":"user","content":body+"\nChoose one letter."}]
-            ids = runner.policy.encode_intent_prompt(messages)
+            messages, ids = _encode_screen(runner, questions[i], options)
             sha = runner.store.put_prompt("archive_choice", json.dumps(messages), len(ids), ids)
             screens.append(pages)
             encoded.append(ids)
@@ -134,8 +240,17 @@ def _browse(runner, menus, questions, audits, *, final=False, version=None):
             runner.cost["model_calls"] += math.ceil(len(encoded)/batch)
             for draw_no, ((i, sha), options, idx) in enumerate(zip(active, screens, choices)):
                 decision = {"prompt_sha": sha, "choice": idx}
+                if memory:
+                    # Record the rendered order, not the rotation before shuffling.
+                    keys = [page[0][1] for page in options]
+                    direct = [key for key in keys if isinstance(key, tuple)]
+                    decision.update(kind="memory",
+                                    representative_draws=[d for role, d in direct if role == "representative"],
+                                    incumbent_draw=next((d for role, d in direct if role == "incumbent"), None),
+                                    selected_representative=(keys[idx][1] if isinstance(keys[idx], tuple)
+                                                             and keys[idx][0] == "representative" else None))
                 if final:
-                    # These are concrete commitments only. Navigation is never trained.
+                    # These are concrete commitments. Keep the behaviour probability for audit.
                     keys = [p[0][1] for p in options]
                     if any(len(p) != 1 for p in options):
                         raise ValueError("final starts must fit on one screen")
@@ -195,10 +310,13 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
     audits = [[] for _ in groups]
     by_round = defaultdict(list)
     origins, recent = {}, defaultdict(list)
+    costs, orders, ties = {}, {}, []
+    revisions = defaultdict(_Revisions)
+
     best = None
-    for rnd, draw, cost, raw, reason, parent, cut, baseline in runner.store.con.execute("""
+    for rnd, draw, cost, raw, reason, parent, cut in runner.store.con.execute("""
         select d.round_id,d.draw_id,o.J,d.actual_json,
-               json_extract(d.anchor_json,'$.system.failure'),o.parent_draw,o.cut,o.reference_J
+               json_extract(d.anchor_json,'$.system.failure'),o.parent_draw,o.cut
         from system_outcome o join draw d using(draw_id)
         where d.round_id<? and (
             (d.round_id=0 and d.lane='bootstrap' and d.training_protocol='self_distillation'
@@ -209,10 +327,16 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
         order by d.round_id,d.slot""", (rr,)):
         origins[draw] = origins.get(parent, parent) or draw
         if rnd == rr - 1 and rnd > 0:
-            recent[origins[draw]].append((parent, cost, baseline))
+            recent[origins[draw]].append(parent)
         if cost is not None and (best is None or cost < best[0]):
             best = (cost, draw)
         actions = json.loads(raw or '[]')
+        costs[draw], orders[draw] = cost, actions
+        if parent:
+            if cost is not None and cost == costs.get(parent):
+                ties.append((parent, cut, draw))
+            for scope in (parent, (parent, cut)):
+                revisions[scope].record(cost, costs.get(parent))
         opening = ' '.join(f'T{t}' for t in actions[:4])
         origin = f'{parent} cut {cut}' if parent else 'fresh'
         by_round[rnd].append((draw, cost, len(actions), reason, opening, origin))
@@ -228,16 +352,35 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
             cached[draw] = _read_case(runner, draw)
         return cached[draw]
 
+    incumbent = best[1] if best else None
+    openings = [(draw, family) for draw, family in runner.store.con.execute(
+        "select draw_id, family from system_opening where round_id<? order by J, draw_id", (rr,))
+        if costs.get(draw) is not None]
+    needed = {draw for draw, _ in openings}
+    if incumbent:
+        needed.add(incumbent)
+    for parent, _, draw in ties:
+        needed.update((parent, draw))
+    signatures = _processing_starts(runner, orders, needed)
+    for parent, cut, draw in ties:
+        if signatures.get(draw) and signatures[draw] == signatures.get(parent):
+            revisions[parent].same_starts += 1
+            revisions[parent, cut].same_starts += 1
+    representatives = _opening_cases(openings, incumbent, signatures)
     recent_rows = [entry for lineage in recent.values() for entry in lineage]
     summary = (f"Round {rr} wave {wave}. Best verified: {best or 'none'}. "
-               f"Previous round: {sum(not p for p, _, _ in recent_rows)} fresh starts, "
+               f"Previous round: {sum(not p for p in recent_rows)} fresh starts, "
                f"{len(recent)} ancestry lines among {len(recent_rows)} archived proposals. {feedback}")
+
+    def draft_description(case):
+        return case.describe() + ". Direct revisions: " + revisions[case.draw].describe(case.cost) + "."
+
     for side in range(2):
         round_menus, questions = [], []
         for group, cases in zip(groups, selected):
             question = f"{runner._instance_line()} {summary} Slots {group}. "
             if cases:
-                question += f"First case: {cases[0].describe()}. Choose a second case for comparison."
+                question += f"First case: {draft_description(cases[0])} Choose a second case for comparison."
             else:
                 question += "Choose a previous case to study or start without history."
             questions.append(question)
@@ -245,12 +388,24 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
             if not side:
                 opts.extend((f"Browse {len(pairs)} measured {kind} comparisons", kind)
                             for kind, pairs in measured.items() if pairs)
-            if best and all(c.draw != best[1] for c in cases):
-                opts.append((f"Read incumbent {best[1]}, J={best[0]:g}", "incumbent"))
+            if best and all(c.draw != incumbent for c in cases):
+                opts.append((f"Read incumbent {incumbent}, J={best[0]:g}. Direct revisions: "
+                             + revisions[incumbent].describe(best[0]), ("incumbent", incumbent)))
             if by_round:
                 opts.append(("Browse all archived rounds and cases", "history"))
+            if not side and representatives:
+                # Rotate only what fits on this existing screen. There is no
+                # scheduling quota and no candidate is assigned to a rollout.
+                width = min(len(representatives), 10 - len(opts))
+                offset = ((rr-1) * ((runner.cfg.slots+1)//2) + group[0]//2) * width
+                for k in range(width):
+                    draw = representatives[(offset+k) % len(representatives)]
+                    label = (f"Read {draw}, J={costs[draw]:g}"
+                             + _opening_difference(runner, signatures.get(draw), signatures.get(incumbent))
+                             + ". Direct revisions: " + revisions[draw].describe(costs[draw]))
+                    opts.append((label, ("representative", draw)))
             round_menus.append(opts if not side or len(cases) == 1 else [])
-        rounds = _browse(runner, round_menus, questions, audits)
+        rounds = _browse(runner, round_menus, questions, audits, memory=not side)
         history = [(("Round 0 self-distillation" if rnd == 0 else f"Round {rnd}") + f": {len(rows)} cases"
                     + (f", best {min(costs):g}" if costs else ", no completion"), rnd)
                    for rnd, rows in by_round.items()
@@ -258,8 +413,8 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
         chosen_rounds = _browse(runner, [history if pick == "history" else [] for pick in rounds],
                                 questions, audits)
         for i, pick in enumerate(rounds):
-            if pick == "incumbent":
-                selected[i].append(load_case(best[1]))
+            if isinstance(pick, tuple):
+                selected[i].append(load_case(pick[1]))
             elif pick == "history":
                 rounds[i] = chosen_rounds[i]
         if not side:
@@ -293,8 +448,6 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
             contrasts[i] = _describe_pair(*cases)
         opts = []
         for case in cases:
-            lineage = recent[origins[case.draw]]
-            wins = sum(j is not None and ref is not None and j < ref for _, j, ref in lineage)
             for cut, (mark, residual, clock, wait) in case.steps.items():
                 legal = np.flatnonzero(runner.net.enabled(np.asarray(mark)))
                 if (not cut and case.cost is None) or len(legal) < 2:
@@ -305,23 +458,27 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
                     fastest = min(runner._system._witnesses([key])[key].values(), default=None)
                     lb = clock + remaining_time_bound(runner.net, mark, residual, runner._system.tail,
                                                       shape=runner._system.shape)
-                    text = (f"{ident} clock {clock:g}, finish lower bound {lb:g}, "
+                    text = (f"{ident} clock {clock:g}, optimistic finish bound {lb:g}, "
                             f"legal {','.join(map(str, legal))}, took T{case.actions[cut]} waited {wait:g}")
                     held = [f"p{p}={int(mark[p])}/{int(runner.net.start[p])}" for p in runner.net.resource_places
                             if mark[p] < runner.net.start[p]]
-                    text += "; free capacity " + (", ".join(held) or "all available")
+                    text += ". Free capacity " + (", ".join(held) or "all available")
                     if fastest:
                         remaining, ref, ref_cut = fastest
                         arrival = load_case(ref).steps[ref_cut][2]
-                        text += (f"; fastest observed tail {remaining:g} at {ref}@{ref_cut} "
-                                 f"(arrived {arrival:g}); projected finish {clock+remaining:g}")
-                    text += f"; lineage {origins[case.draw]}, previous attempts {len(lineage)}, local wins {wins}"
+                        text += (f". Same-state best tail {remaining:g} at {ref}@{ref_cut} "
+                                 f"(arrived {arrival:g}), finish here {clock+remaining:g}")
+                    if best and lb >= best[0]:
+                        text += ". This prefix cannot beat the run best"
+                    if fastest and lb >= clock + remaining:
+                        text += ". No room to beat this tail"
+                    text += ". Starts here: " + revisions[case.draw, cut].describe(case.cost)
                     details[ident] = text
                     locations[ident] = (case, cut, lb)
                 opts.append((details[ident], ident))
         menus.append(opts)
         questions.append(summary + " Nominate a replay point for the final start decision. "
-                         + " ".join(c.describe() for c in cases) + " " + contrasts[i])
+                         + " ".join(draft_description(c) for c in cases) + " " + contrasts[i])
         if len(cases) == 2 and all(case.cost is not None for case in cases):
             fast, slow = sorted(cases, key=lambda case: case.cost)
             paths = []
@@ -348,7 +505,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
                     role = f"Measured divergence (observed retained lead {saved:g})"
                 opts.append((role + ": " + details[ident], ident))
         final_menus.append(opts)
-        questions.append(summary + f" Slots {groups[i]}. Choose the actual start. " + " ".join(c.describe() for c in cases)
+        questions.append(summary + f" Slots {groups[i]}. Choose the actual start. " + " ".join(draft_description(c) for c in cases)
                          + " " + contrasts[i])
     starts = _browse(runner, final_menus, questions, audits, final=True, version=version)
     # A completed case can serve as an editable draft. The model chooses where

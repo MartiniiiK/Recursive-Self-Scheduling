@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from rss.core.full_schedule import State, remaining_bound
+from rss.core.full_schedule import State, remaining_bound, remaining_time_bound
 from rss.evolve.agent_archive import choose_agendas
 from rss.evolve.decision_feedback import wave_lessons
 from rss.evolve.fresh_handoff import audit_handoffs
@@ -20,7 +20,7 @@ from rss.evolve.fresh_quality import fresh_references
 from rss.evolve.plan_experience import (_evidence, describe, matching_rule,
                                         proposal_instruction, record_trial, chosen_rule, clause_text,
                                         proposal_menu, select_programs)
-from rss.evolve.briefing import system_status_block, system_status_topology
+from rss.evolve.briefing import draft_comparison, system_status_block, system_status_topology
 from rss.intention.dispatch_experience import dispatch_state_key
 from rss.policy.llm import choice_label
 
@@ -59,6 +59,8 @@ class _BranchCohort:
     prompt_slot: int
     plans: list[tuple[int, ...]] = field(default_factory=list)
     prompt: tuple = ()
+    draft_context: dict | None = None
+    loss_state: str = ""
 
 
 @dataclass
@@ -102,6 +104,8 @@ class _Episode:
     history: FreshHistory | None = None
     prompt_handoff: dict | None = None
     prompt_opportunity: dict | None = None
+    draft_context: dict | None = None
+    loss_state: str = ""
     resource_cards: list = field(default_factory=list)
 
 
@@ -173,7 +177,7 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     rng.shuffle(offered)
     now = "  ".join(f"{choice_label(t)} advances clock by {legal[t]:g}" for t in offered)
     intent = {
-        "replay": "Reconstruct the rest of a verified self-generated opening.",
+        "replay": "Decide which past arrangements to retain or change for an earlier finish.",
         "coverage": "Explore a legal opening or route not well represented in this run.",
         "open": "Build a complete schedule from the initial marking."
     }[episode.portfolio]
@@ -183,12 +187,28 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                 f"Goal: minimize the completion time of all jobs. {intent}\n"
                 f"Offered first choices before sibling exclusions (current wait): {now}\n"
                 f"Decide which resources and alternatives matter here.")
+    episode.draft_context = None
+    if episode.target is not None:
+        finish_bound = state.clock + remaining_time_bound(net, M, R, status_topology.tail)
+        required += f"\nOptimistic finish bound here {finish_bound:g} (ignores contention)."
+        if runner.ledger.best_J is not None:
+            required += f" Run best {runner.ledger.best_J:g}."
+        # A freely resampled suffix can still read its chosen case. Reading
+        # never sets episode.draft, which alone authorizes an exact rejoin.
+        source = next((c for c in episode.cases if c.draw == episode.target.parent_draw), None)
+        episode.draft_context = draft_comparison(
+            net, status_topology, state, legal, episode.draft or source,
+            episode.edit_cuts or (len(episode.prefix),), episode.draft_cursor, episode.actions)
     if episode.draft:
         required += (f"\nEditing {episode.draft.draw} (makespan {episode.draft.cost:g}), "
-                     f"chosen draft cuts {episode.edit_cuts}. Current edit starts at draft cut "
-                     f"{episode.draft_cursor}. Propose any legal order. On reaching a later identical "
+                     f"chosen draft cuts {episode.edit_cuts}. Last draft anchor {episode.draft_cursor}. "
+                     "Draft positions refer to the original run. On reaching a later identical "
                      "timed state the executor keeps the draft up to the next chosen edit or finish.")
     key = dispatch_state_key(state.marking, state.residual)
+    # A loss belongs to the exact live timed state. A resource analogy below
+    # must never transfer another state's reference, outcome or credit.
+    loss = runner._system.failures.prompt(round_id, key) if episode.target is not None else ""
+    episode.loss_state = ""
     comparison = "\n".join(filter(None, [case.at(key) for case in episode.cases]))
     if episode.contrast and (planning or key == episode.contrast_state):
         comparison = episode.contrast + '\n' + comparison
@@ -236,6 +256,7 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                                            else "") if part)
     optional = [background,
                 "# Transition labels\n" + links,
+                "# Earlier attempt at this timed state\n" + loss if loss else "",
                 "# Historical comparison\n" + comparison if comparison and not episode.prompt_rule and
                 not (planning and episode.example) else ""]
     optional = [part for part in optional if part]
@@ -253,17 +274,27 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     episode.prompt_handoff = handoff
     episode.resource_cards = roles
     exact = opportunity_text(direct, choice_label)
-    evidence = "\n".join(filter(None, (exact, handoff["text"] if handoff else "", resource_text(roles))))
+    context = episode.draft_context["text"] if episode.draft_context else ""
+    evidence = "\n".join(filter(None, (exact, handoff["text"] if handoff else "", resource_text(roles), context)))
     while True:
         content = "\n\n".join(filter(None, [*optional, status, required, choices, evidence, instruction]))
         messages = [{"role": "system", "content": "You construct schedules on a timed Petri net."},
                     {"role": "user", "content": content}]
         if len(runner.policy.encode_schedule_prompt(messages)) <= prompt_budget:
+            if loss and loss in content:
+                episode.loss_state = key
             return messages
-        if optional and not (len(optional)==1 and comparison
-                             and optional[0].startswith("# Historical comparison")):
+        if optional and (context or not (len(optional)==1 and comparison
+                                        and optional[0].startswith("# Historical comparison"))):
             optional.pop(0)
             continue
+        if context:
+            # Keep the detailed live state if it fits by itself. The compact
+            # fallback below also tries the draft when the state alone is large.
+            messages[-1]["content"] = "\n\n".join([status, required, choices, instruction])
+            if len(runner.policy.encode_schedule_prompt(messages)) <= prompt_budget:
+                episode.draft_context = None
+                return messages
         # For large nets even the detailed state can exceed the configured budget.
         # Keep the observed marking, clocks and complete physical menu in the compact form.
         occupied = ", ".join(f"p{p}={int(M[p])}" for p in np.flatnonzero(M))
@@ -277,7 +308,8 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
         # Keep a card only if its actual text fits beside the live state and menu.
         # If the pair is too long, either individual comparison can still fit.
         compact = compact_base
-        for field, item in (("prompt_opportunity", exact), ("prompt_handoff", handoff["text"] if handoff else ""),
+        for field, item in (("draft_context", context), ("prompt_opportunity", exact),
+                            ("prompt_handoff", handoff["text"] if handoff else ""),
                             ("resource_cards", resource_text(roles))):
             if not item:
                 continue
@@ -391,6 +423,12 @@ def _apply_segment(runner, episode, draw, grammar, blocked):
         segment["opportunities"] = [fact for fact in opportunities if fact["offset"] < consumed]
     if episode.prompt_rule:
         segment["resource_rule"] = episode.prompt_rule
+    if episode.loss_state:
+        segment["loss_state"] = episode.loss_state
+    if episode.draft_context:
+        # Keep one source of truth for the text, in prompt[segment.prompt_sha].
+        segment["draft_context"] = {k: v for k, v in episode.draft_context.items() if k != "text"}
+        segment["draft_context"]["first_action"] = int(actions[0])
     if event:
         segment["refresh_event"] = event
     if blocked:
@@ -436,6 +474,31 @@ def _keep_draft(runner, ep):
         ep.completed = bool(done)
     if end > cut:
         ep.copied.append(dict(start=start, stop=len(ep.actions), source_cut=cut))
+
+
+def _revision_result(system, draft, witness):
+    """Compare actual resource use on two complete, verified schedules."""
+    def allocations(actions, clocks):
+        uses = defaultdict(lambda: defaultdict(list))
+        for t, clock in zip(actions, clocks):
+            for p in system.takes[t]:
+                uses[int(p)][clock].append(int(t))
+        # Simultaneous independent acquisitions form a group. Different
+        # interleavings of that group do not constitute a new machine order.
+        return {p: [(at, sorted(ts)) for at, ts in sorted(times.items())]
+                for p, times in uses.items()}
+
+    original = allocations(draft.actions, (clock + wait for _, _, clock, wait in draft.steps.values()))
+    actual = allocations(witness.actions, witness.g)
+    reordered, retimed = [], []
+    for p in sorted(original.keys() | actual.keys()):
+        left, right = original.get(p, []), actual.get(p, [])
+        if [ts for _, ts in left] != [ts for _, ts in right]:
+            reordered.append(p)
+        elif left != right:
+            retimed.append(p)
+    first = next((k for k, (a, b) in enumerate(zip(draft.actions, witness.actions)) if a != b), None)
+    return dict(first_difference=first, changed_orders=reordered, timing_only=retimed)
 
 
 def _finish(runner, episode, r, behaviour_version):
@@ -503,6 +566,9 @@ def _finish(runner, episode, r, behaviour_version):
         if (row.get("exact") and row.get("replay_ok") and row.get("J") is not None
                 and math.isclose(float(row["J"]), episode.state.clock, abs_tol=1e-6,
                                  rel_tol=0.0)):
+            if episode.draft:
+                system["revision"]["verified_change"] = _revision_result(
+                    runner._system, episode.draft, row["witness"])
             return row
         episode.failure = "full replay did not match the completed segments"
     # A partial model trace remains a failed proposal; the decoder cannot
@@ -697,12 +763,16 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
                 masks[key] = OpeningGrammar(base, opening, branch_blocks)
             if branch is not None and branch.prompt:
                 ids, sha = branch.prompt
+                ep.draft_context = branch.draft_context
+                ep.loss_state = branch.loss_state
             else:
                 messages = _messages(runner, ep, r, budget, opening, topology, status_topology,
                                      feedback, branch)
                 ids, sha = runner._encode(messages, "system_segment")
                 if branch is not None:
                     branch.prompt = ids, sha
+                    branch.draft_context = ep.draft_context
+                    branch.loss_state = ep.loss_state
             specs[ep.slot] = runner._anchor_spec(ep.anchor["address"], ep.actions, ep.state,
                                                 budget, SYSTEM_LANE)
             specs[ep.slot].update(allowed=masks[key], prompt_ids=ids, prompt_sha=sha)
@@ -731,4 +801,7 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
                     if ep.history and start == len(ep.actions):
                         ep.failed_segment.update(replay_handoff=ep.prompt_handoff,
                                                  opportunity_card=ep.prompt_opportunity, action=None)
+                    if ep.draft_context and start == len(ep.actions):
+                        ep.failed_segment["draft_context"] = {
+                            k: v for k, v in ep.draft_context.items() if k != "text"}
     return [_finish(runner, ep, r, behaviour_version) for ep in episodes]

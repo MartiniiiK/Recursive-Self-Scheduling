@@ -37,6 +37,23 @@ path (`--no-model`) uses a scripted policy.
 From the repository root on `RSS-V2`, use the existing Qwen environment with
 `RSS_MODEL` and `RSS_PN_ROOT` set to the model and simulator directories.
 
+For a **new run of ChenFig6_444 only**, use
+
+```bash
+python -u tools/run_sys2_96.py --only ChenFig6_444 --from-scratch
+```
+
+The launcher prints a new directory under `runs/` and starts from Qwen with
+a fresh adapter and empty replay history. It runs startup self-distillation
+and 96 online rounds. It will refuse a nonempty explicit `--out`. To resume
+an interrupted run from a saved checkpoint, omit `--from-scratch` and pass
+`--only ChenFig6_444 --out PATH` with the printed campaign directory.
+Keep `protocol.json`, both CSVs, the attempt log, `record.sqlite` and
+`report.md` for analysis. The launcher reads the archived comparison after
+the run.
+
+For the full four-instance queue, use
+
 ```bash
 python -u tools/run_sys2_96.py
 ```
@@ -121,20 +138,32 @@ Both waves use the same adapter. The second wave sees the first wave's outcomes,
 ancestry, common prefix length and frozen timing references. Historical cases
 come from committed earlier rounds. Reading a case still allows starting from
 the initial marking. Each candidate cut shows a physical finish lower bound,
-the fastest observed tail if available, and recent lineage outcomes.
+the fastest observed tail if available, and cumulative outcomes for revisions
+starting there. Bounds describe the selected prefix and never exclude a cut.
+The first screen rotates other verified representatives from `system_opening`
+through the available menu space. It shows measured processing differences
+and direct revision outcomes. Full history, the incumbent and fresh generation
+remain available. No representative has a reserved proposal.
 
 The final start menu stores its semantic options, sampled token, log probability
-and adapter version. Each sibling cohort contributes at most one start decision
-to the update with weight 0.1. Within a wave RSS compares equal-sized cohorts
-that chose different prefixes. Both non-completions tie, a completion beats a
-non-completion, and two completions are compared by relative makespan. Navigation
-pages are excluded. An online record can trigger up to two further measured-KL
+and adapter version. `block.stats_json.start_audit` links the chosen start
+to its sibling outcomes. Neither navigation nor the start label enters the
+optimizer. The executed proposal supplies the makespan advantage across its
+eligible sampled choices. Copied spans and forced actions receive no makespan
+credit. An online record can trigger up to two further measured-KL
 backtracks. If the block is rejected for KL, the next block may reuse the record
 once with the same behaviour weights. The round report separates independent
 and case-informed starts and follows subsequent use of each record.
 
 Planning and dispatch receive the measured shop state, legal actions and the selected
 cases. A case supplies local wait and remaining time when its timed state matches.
+After a divergence, replay can still compare a selected resource event with
+current queues, free capacity, processing overlap and waiting times. A shared
+marking with different timers is labelled separately. Only an exact timed
+rejoin can authorize copying. For an executed segment, `draft_context` records
+the source actually displayed and the first action taken. Its `prompt_sha`
+resolves to the prompt text. `revision.verified_change` distinguishes changes
+in acquisition order from changes in timing after successful verification.
 The agent can request a grounded resource-policy menu for a measured pair it selected.
 Each draw records the named cases, optional contrast, and the prompt hashes and
 selected labels of archive decisions in `anchor_json.system`. A historical best

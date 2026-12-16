@@ -1017,6 +1017,35 @@ def write_agent_report(runner) -> None:
         pass
 
 
+def _memory_report(waves):
+    """Count shared menu exposures once and actual execution prompts per draw."""
+    groups = {}
+    revisions, contexts = [], []
+    for (r, wave), items in waves.items():
+        for _, info in items:
+            menu = next((x for x in info["archive_choices"] if x.get("kind") == "memory"), None)
+            if menu and menu["representative_draws"]:
+                groups[r, wave, info["start_group"]] = (menu, info.get("parent_draw"))
+            if info.get("revision"):
+                revisions.append(info["revision"])
+            contexts.extend(s["draft_context"] for s in info["segments"] if s.get("draft_context"))
+    if not groups and not contexts:
+        return []
+    selected = [(m["selected_representative"], parent) for m, parent in groups.values()
+                if m["selected_representative"]]
+    changes = [rev["verified_change"] for rev in revisions if "verified_change" in rev]
+    return ["", "### 历史经验与实际修订", "",
+            f"共有 {len(groups)} 组选单直接展示了其他资源开局的代表，"
+            f"其中 {len(selected)} 组直接选读，{sum(d == parent for d, parent in selected)} 组从所读代表续排。"
+            "同组选单只统计一次。",
+            f"实际执行段中有 {len(contexts)} 段展示了底稿资源对照，"
+            f"其中 {sum(c['relation']=='marking' for c in contexts)} 段标识相同但时钟不同，"
+            f"{sum(c['relation']=='resource' for c in contexts)} 段标识不同但涉及相关资源。",
+            f"共有 {len(revisions)} 条提案选择修订底稿，{len(changes)} 条通过完工验证，"
+            f"其中 {sum(bool(c['changed_orders']) for c in changes)} 条改变了资源取得顺序或分组，"
+            f"{sum(bool(c['timing_only']) and not c['changed_orders'] for c in changes)} 条仅改变了资源取得时间。"]
+
+
 def _start_decision_report(draws, rounds, records):
     from collections import defaultdict
     from statistics import median
@@ -1062,6 +1091,7 @@ def _start_decision_report(draws, rounds, records):
         lines.append(f"| {rr} | {cells[0]} | {cells[1]} | {' / '.join(map(str, counts))} | "
                      f"{feasible} / {len(deltas)} / {sum(x > 0 for x in deltas)} / "
                      f"{_num(median(deltas) if deltas else None)} |")
+    lines.extend(_memory_report(waves))
     if records:
         lines += ["", "### 自产纪录的后续使用", "",
                   "按后续轮次的提案计数。末列仅统计后来从初态生成且工期不高于该纪录 105% 的排程。",

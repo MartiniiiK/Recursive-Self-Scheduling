@@ -236,10 +236,8 @@ class PlanRow:
     #: computed per unit and copied to every row of that unit, so a proposal with more
     #: choices does not outvote a proposal with fewer.
     unit: Optional[str] = None
-    #: Optional system-rollout credit for a verified short branch. All rows of the
-    #: proposal share the advantage and only the short branch has a decision mask.
+    #: Optional labels for proposals that use a different vocabulary.
     menu_vocab: Optional[List[int]] = None
-    start_advantage: Optional[float] = None
     feasibility_credit: Optional[tuple] = None
     step_logps: Optional[list] = None
     length_weighted: bool = False
@@ -304,7 +302,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             parent_J=s.get("parent_J"),
             token_mask=s.get("token_mask"),
             unit=s.get("unit") or s["draw_id"],
-            menu_vocab=s.get("menu_vocab"), start_advantage=s.get("start_advantage"),
+            menu_vocab=s.get("menu_vocab"),
             feasibility_credit=s.get("feasibility_credit"),
             step_logps=s.get("step_logps"),
             length_weighted=bool(s.get("length_weighted"))))
@@ -351,7 +349,7 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
         for u, a in zip(ukeys, adv):
             for i in units[u]:
                 # A verified online record has its own whole-schedule baseline.
-                blk.rows[i].advantage = float(samples[i].get("start_advantage", samples[i].get("record_advantage", a)))
+                blk.rows[i].advantage = float(samples[i].get("record_advantage", a))
             if fresh:
                 first = units[u][0]
                 sample = samples[first]
@@ -605,7 +603,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     stats = {"updated": False, "reason": "", "samples": len(block.rows),
              "groups": len(block.groups), "kl_mode": kl_mode,
              "denom_mode": denom_mode, "update_mode": update_mode}
-    rows = [r for r in block.rows if r.J is not None or r.feasibility_credit is not None or r.start_advantage is not None]
+    rows = [r for r in block.rows if r.J is not None or r.feasibility_credit is not None]
     if not rows:
         stats["reason"] = "no scored plan in the block"
         return stats
@@ -726,7 +724,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     ratio = torch.exp(lp_plan - state["denom"][i])
                     pgs.append(-torch.min(ratio * a,
                                           torch.clamp(ratio, 1 - clip, 1 + clip) * a)
-                               * row_weights[i] * (1.0 if r.start_advantage is not None else speed_scale))
+                               * row_weights[i] * speed_scale)
                     if r.feasibility_credit is not None:
                         k, value, old = r.feasibility_credit
                         local_ratio = torch.exp(tok_i[k] - old)
