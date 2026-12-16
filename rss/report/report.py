@@ -1020,7 +1020,7 @@ def write_agent_report(runner) -> None:
 def _memory_report(waves):
     """Count shared menu exposures once and actual execution prompts per draw."""
     groups = {}
-    revisions, contexts = [], []
+    revisions, contexts, views = [], [], []
     for (r, wave), items in waves.items():
         for _, info in items:
             menu = next((x for x in info["archive_choices"] if x.get("kind") == "memory"), None)
@@ -1029,21 +1029,36 @@ def _memory_report(waves):
             if info.get("revision"):
                 revisions.append(info["revision"])
             contexts.extend(s["draft_context"] for s in info["segments"] if s.get("draft_context"))
-    if not groups and not contexts:
+            views.extend(s["reference_manifest"] for s in info["segments"] if s.get("reference_manifest"))
+    if not groups and not contexts and not views:
         return []
     selected = [(m["selected_representative"], parent) for m, parent in groups.values()
                 if m["selected_representative"]]
     changes = [rev["verified_change"] for rev in revisions if "verified_change" in rev]
-    return ["", "### 历史经验与实际修订", "",
+    lines = ["", "### 历史经验与实际修订", "",
             f"共有 {len(groups)} 组选单直接展示了其他资源开局的代表，"
             f"其中 {len(selected)} 组直接选读，{sum(d == parent for d, parent in selected)} 组从所读代表续排。"
             "同组选单只统计一次。",
-            f"实际执行段中有 {len(contexts)} 段展示了底稿资源对照，"
-            f"其中 {sum(c['relation']=='marking' for c in contexts)} 段标识相同但时钟不同，"
-            f"{sum(c['relation']=='resource' for c in contexts)} 段标识不同但涉及相关资源。",
             f"共有 {len(revisions)} 条提案选择修订底稿，{len(changes)} 条通过完工验证，"
             f"其中 {sum(bool(c['changed_orders']) for c in changes)} 条改变了资源取得顺序或分组，"
             f"{sum(bool(c['timing_only']) and not c['changed_orders'] for c in changes)} 条仅改变了资源取得时间。"]
+    if contexts:
+        lines.append(f"旧版有 {len(contexts)} 个执行段展示了单项底稿对照。")
+    if views:
+        tables = [m for m in views if m["events"]]
+        shown = sum(len(m["shown_ids"]) for m in views)
+        chosen = sum(len(m["selected_ids"]) for m in views)
+        partial = sum(m["level"] in ("partial", "minimal") for m in views)
+        missing = sum(len(m["missing"]) + m["omitted_events"] for m in views)
+        replay = [m for m in views if m["reference_J"] is not None]
+        lines.extend([
+            f"按执行段计，{len(views)} 段中有 {len(tables)} 段展示了事件表，"
+            f"其中 {sum(any(e['relation']=='different' for e in m['events']) for m in tables)} 段含跨标识对照。"
+            f"{len(replay)} 段标出了提案开始时冻结的完工参照。",
+            f"已选历史及其来源说明共展示 {shown}/{chosen} 次，{partial} 段仅展示部分信息，"
+            f"缺失或因预算省略的事件共 {missing} 条。展示次数不能证明模型采纳了某项经验。"])
+    return lines
+
 
 
 def _start_decision_report(draws, rounds, records):

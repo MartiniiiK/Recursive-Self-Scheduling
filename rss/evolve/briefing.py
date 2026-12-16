@@ -15,7 +15,7 @@ invents information -- it only surfaces what the harness already knows.
 from __future__ import annotations
 
 import json
-from collections import Counter, defaultdict, deque
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Mapping, Optional, Sequence
 
@@ -245,89 +245,6 @@ def _machine_allocation(net, topology, marking, rows, index):
     return productive, ready_held
 
 
-def draft_comparison(net, topology, state, legal, draft, cuts, cursor, actions):
-    """Describe a verified event from the agent's draft without replaying it.
-
-    A selected cut remains an observation about the *old* run. Neither the
-    firing count nor a shared machine identifies a live timed state or job.
-    This function has no access to the execution cursor or the action mask
-    for writing. Only the executor can authorize reuse.
-    """
-    if draft is None or draft.cost is None:
-        return None
-    live = tuple(state.marking)
-    same = [k for k, (m, _, _, _) in draft.steps.items()
-            if k >= cursor and tuple(m) == live]
-    exact = [k for k in same if np.array_equal(draft.steps[k][1], state.residual)]
-    # A shared marking with different clocks is useful context, never a
-    # remaining-time reference. Avoid picking among ambiguous occurrences.
-    if len(exact) == 1:
-        cut, relation = exact[0], "timed_state"
-    elif len(same) == 1:
-        cut, relation = same[0], "marking"
-    else:
-        # Follow the agent's own selected events in order, without comparing
-        # cut indices to progress in a different schedule. A repeated firing
-        # of the same transition need not refer to the same job token.
-        observed = Counter(actions)
-        pending, previous = [], []
-        for k in cuts:
-            if k < cursor or k not in draft.steps:
-                continue
-            t = draft.actions[k]
-            move = topology.moves.get(t)
-            shared = any((net.minus[p, t] or net.plus[p, t]) and
-                         any(net.minus[p, a] or net.plus[p, a] for a in legal)
-                         for p in topology.resources)
-            if t in legal or (move and live[move[0]]) or shared:
-                if observed[t] <= draft.actions[:k].count(t):
-                    pending.append(k)
-                elif t in legal or (move and live[move[0]]):
-                    previous.append(k)
-        if not (pending or previous):
-            return None
-        cut, relation = pending[0] if pending else previous[-1], "resource"
-    t = int(draft.actions[cut])
-    m, residual, clock, wait = draft.steps[cut]
-    from rss.core.full_schedule import State
-    before = _residual_rows(net, State(m, residual, clock))
-    now = _residual_rows(net, state)
-    resources = [p for p in topology.resources if net.minus[p, t] or net.plus[p, t]]
-    live_wait = legal.get(t)
-    label = {"timed_state": "same marking and timers", "marking": "same marking, different timers",
-             "resource": "different state, selected resource event"}[relation]
-    lines = [f"Draft {draft.draw}@{cut} (finish {draft.cost:g}, {label}). "
-             f"At {clock:g}, T{t} fired after {wait:g}. "
-             + (f"Now T{t} would wait {live_wait:g}." if live_wait is not None else f"Now T{t} is unavailable.")]
-
-    def capacity(mark, rows, p):
-        split = _machine_allocation(net, topology, mark, rows, topology.resources.index(p))
-        return f"{int(mark[p])} free" + (f", {split[0]} processing, {split[1]} ready-held" if split else "")
-
-    for p in resources[:3]:
-        change = int(net.plus[p, t]) - int(net.minus[p, t])
-        lines.append(f"p{p} (T{t} free capacity change {change:+d}) "
-                     f"draft {capacity(m, before, p)} vs now {capacity(live, now, p)}.")
-    if t in topology.moves:
-        source, dest = topology.moves[t]
-        def queue(rows):
-            times = rows.get(source, ())
-            return f"{sum(x == 0 for x in times)} ready, {sum(x > 0 for x in times)} processing"
-        lines.append(f"Input p{source} draft {queue(before)} vs now {queue(now)}.")
-        if net.op_time[dest] > 0:
-            # Already-running operations still active when this event fired.
-            # No projection or simulated continuation of the live schedule.
-            overlap = [p for p, times in before.items() if any(x > wait for x in times)]
-            if overlap:
-                counts = ", ".join(f"p{p} {sum(x > wait for x in before[p])}/"
-                                   f"{sum(x > 0 for x in now.get(p, []))}" for p in overlap[:3])
-                lines.append(f"At the draft start of p{dest}, other operations still active (then/now): {counts}.")
-    lines.append("Decide whether this coordination still fits the live queues. Use only current legal choices.")
-    return dict(draw=draft.draw, cut=int(cut), relation=relation, transition=t,
-                resources=list(map(int, resources)), source_clock=float(clock), source_wait=float(wait),
-                live_clock=float(state.clock), live_wait=live_wait, text="\n".join(lines))
-
-
 def system_status_block(net, state, legal: Mapping[int, float], *,
                         topology: Optional[_SystemTopology] = None, top: int = 4) -> str:
     """Summarize measured queue, occupancy and immediate firing effects.
@@ -368,12 +285,10 @@ def system_status_block(net, state, legal: Mapping[int, float], *,
         )
         positions = sorted(ongoing, key=lambda p: (-topology.tail[p], p))
         details = []
-        for p in positions[:3]:
+        for p in positions:
             active = ",".join(f"{remaining:g}" for remaining in ongoing[p] if remaining > 0)
             details.append(f"p{p}×{marking[p]}" + (f"[{active}]" if active else ""))
         locations = " ".join(details) or "-"
-        if len(positions) > 3:
-            locations += f" +{len(positions) - 3} places"
         label = "/".join(f"p{p}" for p in sources)
         progress.append((done == total, -unprocessed, label,
                          f"{label} {done}/{total} at goal, "
@@ -409,11 +324,9 @@ def system_status_block(net, state, legal: Mapping[int, float], *,
             productive, held = occupancy
             text += f", {productive} processing, {held} held by ready jobs"
         if shortages:
-            text += " | ready queued " + ", ".join(_lab(t) for t in shortages[:3])
-            if len(shortages) > 3:
-                text += f" (+{len(shortages) - 3})"
+            text += " | ready queued " + ", ".join(_lab(t) for t in shortages)
         if ready:
-            text += " | can start " + ", ".join(_lab(t) for t in ready[:3])
+            text += " | can start " + ", ".join(_lab(t) for t in ready)
         if releasing:
             wait, transition = min(releasing)
             text += f" | earliest enabled release {_lab(transition)} at +{wait:g}"
@@ -435,7 +348,7 @@ def system_status_block(net, state, legal: Mapping[int, float], *,
         if dest is not None and net.op_time[dest]:
             impacts.append(f"p{source}→p{dest} starts {net.op_time[dest]:g} work")
         if unlocked:
-            impacts.append("enables " + ", ".join(_lab(other) for other in unlocked[:3]))
+            impacts.append("enables " + ", ".join(_lab(other) for other in unlocked))
         changes.append((not unlocked, t, f"{_lab(t)} +{wait:g}: " + ", ".join(impacts)))
     if changes:
         lines.append("Immediate effects of selected enabled firings. "

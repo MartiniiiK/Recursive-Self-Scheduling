@@ -16,8 +16,6 @@ class ReplayHandoffs:
         self.round_id = round_id
         self.cards = {}
         self.by_draw = defaultdict(list)
-        self.at_state = {}
-        self.child = {}
         self.load = lru_cache(maxsize=32)(lambda draw: _read_case(runner, draw))
         for draw, cut, stop, parent, j, y, origin, endpoint, elapsed, previous in runner.store.con.execute("""
                 select i.draw_id,i.cut,i.stop,i.rival,i.rival_cut,i.rival_stop,
@@ -30,38 +28,32 @@ class ReplayHandoffs:
             self.by_draw[draw].append(dict(source=draw, parent=parent, cut=cut, stop=stop,
                                            parent_cut=j, parent_stop=y, origin=origin, endpoint=endpoint,
                                            elapsed=elapsed, previous=previous))
-            self.at_state.setdefault(origin, draw)
-            self.at_state.setdefault(endpoint, draw)
-            self.child.setdefault(parent, draw)
-        self.default = next(iter(self.by_draw), None)
 
-    def match(self, cases, key, budget):
-        # Consult the agent's cases first. A default witness also has to match
-        # an observed position on the path; it is never an imposed opening.
-        draws = dict.fromkeys([*(c.draw for c in cases), *(self.child.get(c.draw) for c in cases),
-                               self.at_state.get(key), self.default])
-        candidates = []
-        for priority, draw in enumerate(draws):
+    def selected(self, cases, key, budget):
+        """Facts from all matching intervals of the schedules explicitly read."""
+        result = []
+        seen = set()
+        for draw in dict.fromkeys(c.draw for c in cases):
             if draw not in self.by_draw:
                 continue
             source = self.load(draw)
             for position in source.cuts_by_state.get(key, ()):
                 for span in self.by_draw[draw]:
-                    distance = span["cut"] - position
                     if position == span["stop"]:
                         phase = "handoff"
                     elif span["cut"] < position < span["stop"] and span["stop"]-position < budget:
                         phase = "conditional_rejoin"
-                        distance = span["stop"] - position
-                    elif 0 <= distance < budget:
-                        phase = "origin" if distance == 0 else "conditional"
+                    elif 0 <= span["cut"] - position < budget:
+                        phase = "origin" if span["cut"] == position else "conditional"
                     else:
                         continue
-                    candidates.append(((phase.startswith("conditional"), priority, max(0, distance),
-                                        span["elapsed"] - span["previous"]), span, phase))
-        if not candidates:
-            return None
-        _, span, phase = min(candidates, key=lambda item: item[0])
+                    ident = (draw, span["cut"], span["parent_cut"], phase)
+                    if ident not in seen:
+                        result.append(self._card(span, phase))
+                        seen.add(ident)
+        return tuple(result)
+
+    def _card(self, span, phase):
         cache_key = span["source"], span["cut"], span["parent_cut"], phase
         if cache_key in self.cards:
             return self.cards[cache_key]
@@ -119,19 +111,7 @@ class ReplayHandoffs:
                 f"{sequence(parent,y,len(parent.actions))}, remaining {after:g}/{parent_after:g}. "
                 f"Lead kept at subsequent measured joins and finish: {retained:g}. "
                 f"Net lead at finish measured from fork: {final_gap:+g}. Other orders are open.")
-        # A third witnessed continuation can expose the downstream choice that
-        # lost this advantage, even when the edit and draft share their tail.
-        alternate = self.runner.store.con.execute(
-            """select remaining,draw_id,cut from system_visit where state_key=? and round_id<?
-               order by remaining desc,draw_id,cut limit 1""", (span["endpoint"], self.round_id)).fetchone()
-        counterexample = None
-        if alternate and alternate[0] > max(after, parent_after):
-            remaining, draw, k = alternate
-            other = self.load(draw)
-            text += (f" Another completion from that rejoin ({draw}) took {remaining:g} remaining, "
-                     f"starting {sequence(other,k,len(other.actions))}.")
-            counterexample = dict(draw=draw, cut=k, remaining=remaining)
-        card = dict(span, phase=phase, counterexample=counterexample, text=text,
+        card = dict(span, phase=phase, counterexample=None, text=text,
                     source_first=starts[0], parent_first=starts[1], source_after=after,
                     parent_after=parent_after, retained=retained, finish_gain=final_gap)
         self.cards[cache_key] = card
@@ -140,7 +120,7 @@ class ReplayHandoffs:
 
 def audit_handoffs(episode):
     """Follow actually shown comparisons across segment boundaries using executed states."""
-    displays = [seg for seg in episode.segments if seg.get("replay_handoff")]
+    displays = [(seg, card) for seg in episode.segments for card in seg.get('replay_handoffs', ())]
     if not displays:
         return
     visits = defaultdict(list)
@@ -148,8 +128,7 @@ def audit_handoffs(episode):
         visits[dispatch_state_key(step["marking"], step["residual"])].append((cut, step["clock"]))
     end = episode.state
     visits[dispatch_state_key(end.marking, end.residual)].append((len(episode.actions), end.clock))
-    for seg in displays:
-        card = seg["replay_handoff"]
+    for seg, card in displays:
 
         def first(key, minimum):
             return next((v for v in visits[key] if v[0] >= minimum), None)
@@ -170,4 +149,4 @@ def audit_handoffs(episode):
                                     in_shown_segment=seg["start"] <= k < seg["stop"])
         if origin and join:
             result["elapsed"] = join[1] - origin[1]
-        seg["handoff_observation"] = result
+        seg.setdefault("handoff_observations", []).append(result)

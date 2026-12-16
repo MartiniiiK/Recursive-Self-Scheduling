@@ -171,6 +171,27 @@ class ContinuationFailures:
                      f.loss desc, f.last_loss desc, f.state_key
         """, (rr, rr, rr, rr, rr, incumbent if incumbent is not None else 0))
 
+    def observations(self, rr, key, draws):
+        """All exact-state failures count. Only an explicitly read case gets a narrative."""
+        attempts, incomplete, gaps, details = 0, 0, [], []
+        for row in self.con.execute(
+                "select draw_id,reference_draw,selected_J,actual_J,overrun,detail_json "
+                "from system_continuation_failure where (loss_state=? or state_key=?) and round_id<? "
+                "order by round_id,draw_id", (key, key, rr)):
+            attempts += 1
+            if row[3] is None:
+                incomplete += 1
+            elif row[4] is not None:
+                gaps.append(float(row[4]))
+            if row[0] in draws and json.loads(row[5]).get("actual_window") is not None:
+                details.append(self._detail(row, key))
+        if not attempts:
+            return ""
+        text = f"At this entry or loss state, {attempts} recorded failures, {incomplete} unfinished."
+        if gaps:
+            text += f" Finish gaps vs their own entry references {min(gaps):+g} to {max(gaps):+g}."
+        return "\n".join([text, *details])
+
     def prompt(self, rr, key):
         row = self.con.execute(
             "select draw_id,reference_draw,selected_J,actual_J,overrun,detail_json "
@@ -181,6 +202,10 @@ class ContinuationFailures:
             "round_id desc,overrun desc,draw_id limit 1", (key, key, rr, key, key)).fetchone()
         if row is None:
             return ""
+        return self._detail(row, key)
+
+    @staticmethod
+    def _detail(row, key):
         draw, source, baseline, cost, gap, raw = row
         detail = json.loads(raw)
         local = detail.get("localized")

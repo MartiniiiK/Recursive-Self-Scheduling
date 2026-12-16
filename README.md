@@ -155,21 +155,54 @@ backtracks. If the block is rejected for KL, the next block may reuse the record
 once with the same behaviour weights. The round report separates independent
 and case-informed starts and follows subsequent use of each record.
 
-Planning and dispatch receive the measured shop state, legal actions and the selected
-cases. A case supplies local wait and remaining time when its timed state matches.
-After a divergence, replay can still compare a selected resource event with
-current queues, free capacity, processing overlap and waiting times. A shared
-marking with different timers is labelled separately. Only an exact timed
-rejoin can authorize copying. For an executed segment, `draft_context` records
-the source actually displayed and the first action taken. Its `prompt_sha`
-resolves to the prompt text. `revision.verified_change` distinguishes changes
-in acquisition order from changes in timing after successful verification.
-The agent can request a grounded resource-policy menu for a measured pair it selected.
-Each draw records the named cases, optional contrast, and the prompt hashes and
-selected labels of archive decisions in `anchor_json.system`. A historical best
-at the selected state is frozen separately for scoring. A verified prefix of a failed
-case can be resumed even when that state has no known completion. No makespan is
-assigned to the failed parent.
+Planning and dispatch receive the selected cases, current shop and legal choices.
+A read-only case remains available during free generation. Only explicit editing
+permission and an exact match of marking and residual timers allow the executor
+to rejoin a draft. The policy can ignore or change the orders it reads.
+
+Each observation compares every selected event by original draw and cut.
+An unavailable transition has a missing input or capacity requirement and no
+current wait. Overlap measures the time shared by a new operation and a running
+token after the firing delay, separately for each surviving token. Releasing
+capacity, enabling a waiting operation and actually starting it are distinct.
+A common transition number, elapsed clock or machine does not identify a job.
+When no intermediate rejoin is observed, a duration difference applies to the
+complete interval. It does not establish the effect of an individual action.
+
+The renderer uses the same segment boundaries, proposal slots and one-step
+successors as the sampler. At the original prompt budget, compression applies
+to all selected events together. Compact views group simultaneous acquisitions
+by machine and retain timestamps. An overview keeps totals. Larger inputs can
+require partial views. The report counts these and missing event rows.
+
+To audit a draw, inspect `draw.anchor_json.system` and the `prompt` table.
+
+* `selected_evidence` records source draws, cuts, measured intervals and selection
+  prompt hashes. `planning_manifest` describes the shared replay planning input.
+* Each segment's `reference_manifest` lists selected and shown evidence IDs,
+  event comparisons, omissions, legal actions and a digest of the delivered
+  token IDs. The training reader verifies the digest before using the segment.
+  `executed_actions` and `firing_times` refer only to actual execution.
+* `revision.verified_change` and `free_revision` record the first actual difference,
+  resource order or timing changes and performance against both the chosen draft
+  and the frozen entry reference when available. Failed attempts have no
+  measured makespan. Display and action agreement alone cannot establish causality.
+
+### Read-only semantic checks
+
+With the same simulator as a run, the following checks use archived witnesses.
+The last two commands use a local Qwen tokenizer and load no model weights.
+Without `--tokenizer` they check text only. The wave fixture feeds recorded
+actions into the current executor and verifies sibling reuse, execution and
+training inputs without generating new proposals.
+
+```bash
+python tools/check_resource_facts.py --ledger
+python tools/check_resource_facts.py --ledger docs/results/verify_ChenFig5_33_f87174e/record.sqlite.gz --instance ChenFig5_33
+python tools/check_resource_facts.py --ledger docs/results/huang_1111_role_3c1cc7b/record.sqlite.gz --instance Huang2012Fig1Revised_1111
+python tools/check_reference_ledger.py --tokenizer "$RSS_MODEL"
+python tools/check_reference_wave.py --tokenizer "$RSS_MODEL"
+```
 
 The paper and the current `evolve` profile agree on startup self-distillation.
 The following distinctions matter when interpreting a run.

@@ -237,7 +237,14 @@ class AgentProposalRunner(RecordSearchRunner):
         judgement, the label table and the answer instruction are always kept, and whole
         evidence sections are dropped from the middle until the budget is met.
         """
-        ids = self.policy.encode_schedule_prompt(messages)
+        encode = self.policy.encode_schedule_prompt
+        if kind == "system_segment":
+            encode = getattr(self.policy, "encode_schedule_prompt_full", encode)
+        ids = encode(messages)
+        if kind == "system_segment":
+            limit = getattr(getattr(self.policy, "cfg", None), "max_prompt_tokens", None)
+            if len(ids) > self.cfg.token_budget or (limit and len(ids) > limit):
+                raise ValueError("system prompt changed after budgeting")
         text = json.dumps(messages, ensure_ascii=False)
         budget = int(self.cfg.token_budget)
         if len(ids) > budget:

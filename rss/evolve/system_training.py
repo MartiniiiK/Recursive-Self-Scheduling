@@ -7,7 +7,7 @@ import math
 from collections import defaultdict
 from numbers import Real
 
-from rss.evolve.system_rollout import OpeningGrammar
+from rss.evolve.system_rollout import OpeningGrammar, token_digest
 
 
 SYSTEM_TOKENS = "system_tokens"
@@ -75,6 +75,16 @@ def _branch_blocks(segment, n_trans):
             raise ValueError("invalid branch grammar restriction")
         blocks.append((prefix, actions))
     return tuple(blocks)
+
+
+def _verified_prompt(runner, segment):
+    sha = segment.get("prompt_sha")
+    ids = runner.store.prompt_ids(sha) if sha else None
+    manifest = segment.get("reference_manifest")
+    if manifest and (manifest.get("prompt_sha") != sha or manifest.get("n_tokens") != len(ids or ())
+                     or manifest.get("token_digest") != token_digest(ids or ())):
+        raise ValueError("execution and training prompt metadata disagree")
+    return ids
 
 
 def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> list[dict]:
@@ -218,8 +228,7 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
         labels = [int(runner.labels[t]) for t in plan]
         if labels != segment.get("label_ids"):
             return []
-        prompt_sha = segment.get("prompt_sha")
-        ids = runner.store.prompt_ids(prompt_sha) if prompt_sha else None
+        ids = _verified_prompt(runner, segment)
         if not ids:
             return []
 
@@ -330,7 +339,7 @@ def _completion_sample(runner, draw, parts, contrast):
         return None
     new = part is None
     if new:
-        ids = runner.store.prompt_ids(seg["prompt_sha"])
+        ids = _verified_prompt(runner, seg)
         if not ids:
             return None
         # This row carries completion preference only. Its missing J never ranks against a schedule.

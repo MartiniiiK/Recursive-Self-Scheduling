@@ -1,12 +1,11 @@
 """Propose resource-conditioned decisions from verified same-state continuations."""
 from __future__ import annotations
 
-from bisect import bisect_right
 import hashlib
 import json
 import re
 
-from rss.evolve.coordination import POLICIES, EPS, bindings, clause_keys
+from rss.evolve.coordination import POLICIES, EPS, clause_keys
 
 
 def initialize(con):
@@ -44,32 +43,6 @@ def initialize(con):
         draw_id text, cut integer, round_id integer, author text, state_key text,
         chosen integer, followed integer, remaining real, primary key(draw_id,cut))"""
     )
-
-
-def _evidence(con, rr):
-    # Count distinct originating timed states, never repeated copies of a successful prefix.
-    evidence = {}
-    for source, g, key, yes, no, detail in con.execute(
-        "select round_id,guard,state_key,success,failure,detail from system_coordination_support "
-        "where round_id<? order by round_id",
-        (rr,),
-    ):
-        flags = evidence.setdefault(g, {}).setdefault(key, [0, False, None])
-        if yes:
-            flags[0] = source
-        flags[1] |= bool(no)
-        if no:
-            flags[2] = detail
-    return {
-        g: dict(
-            states=states,
-            retained=sorted(last for last, fail, _ in states.values() if last and not fail),
-            rounds=sorted({last for last, fail, _ in states.values() if last and not fail}),
-            adverse=sum(fail for _, fail, _ in states.values()),
-            failure=next((f for _, _, f in reversed(list(states.values())) if f), None),
-        )
-        for g, states in evidence.items()
-    }
 
 
 def planning_examples(con, rr):
@@ -237,54 +210,38 @@ def past_rules(con, rr):
     return rules
 
 
-def matching_rule(rules, state_key, exp, marking, timers, offered, evidence):
-    live = bindings(exp, marking, timers, offered)
-    best = None
-    for rule in rules:
-        guard = rule["guard"]
-        clause = (guard, rule["condition"], rule["abort"])
-        stats = evidence.get(
-            " ".join(clause), dict(states={}, retained=[], rounds=[], adverse=0, failure=None)
-        )
-        # Other originating states can corroborate a source. A mixed state cannot vote as a success.
-        states = stats["states"]
-        ok, no, _ = states.get(rule["state"], (False, False, None))
-        since = rule["source_round"]
-        retained = stats["retained"]
-        success = len(retained) - bisect_right(retained, since) - int(ok > since and not no)
-        later_rounds = len(stats["rounds"]) - bisect_right(stats["rounds"], since)
-        success = min(success, later_rounds)
-        adverse = stats["adverse"]
-        failure = states.get(state_key, (False, False, None))[2] or stats["failure"]
-        options = [e for e in live if clause in clause_keys(e)]
-        if rule["state"] == state_key:
-            source = rule["origin_binding"]
-            options = [
-                e
-                for e in options
-                if all(e[k] == source[k] for k in ("first", "waiter", "holder", "place"))
-            ]
-        if len({e["first"] for e in options}) != 1:
-            continue
-        for e in options:
-            rank = (
-                (success if success >= 2 else 0) - adverse,
-                rule["state"] == state_key,
-                bool(rule["condition"]),
-                not rule["terminal"],
-                rule["measured"],
-            )
-            if best is None or rank > best[0]:
-                best = (
-                    rank,
-                    dict(
-                        rule,
-                        **{k: v for k, v in e.items() if k != "guard"},
-                        retained_states=success,
-                        failure=failure,
-                    ),
-                )
-    return best[1] if best else None
+def hypothesis_observations(rule, facts, offered, marking, timers, net):
+    """Every physical realization of the agent's own clause, without ranking."""
+    if not rule:
+        return ()
+    ready = {t for t in offered if facts[t].wait == 0 and facts[t].take
+             and any(net.op_time[p] and net.plus[p, t] for p in net.job_places)}
+    rows = []
+    for t in offered:
+        fact = facts[t]
+        if rule["guard"] == "READY_WAITER":
+            roles = [(p, w, fact.post_marking[p])
+                     for w in fact.release_ready
+                     if any(net.op_time[q] and net.plus[q,w] for q in net.job_places)
+                     for p,n in fact.give if n > net.minus[p,t] and marking[p] < net.minus[p,w]]
+        elif fact.overlap and any(value > 0 for _,_,value in fact.overlap):
+            roles = [(p,t,marking[p]) for p,_ in fact.take]
+        else:
+            roles = []
+        for p,w,capacity in roles:
+            lost = any(any(fact.post_marking[q] < units for q,units in facts[u].take)
+                       for u in ready.intersection(fact.disabled) if u != t)
+            conditions = {"OTHER_START_READY": bool(ready - {t}),
+                          "LAST_REQUIRED_SLOT": capacity == net.minus[p,w],
+                          "WORK_IN_PROGRESS": any(net.op_time[q] > 0 and
+                                                  any(v > 0 for v in timers[q, :marking[q]])
+                                                  for q in net.job_places)}
+            if rule["condition"] and not conditions.get(rule["condition"]):
+                continue
+            if lost and rule["abort"] == "READY_START_LOST":
+                continue
+            rows.append(dict(first=t, place=p, waiter=w, guard=rule["guard"]))
+    return tuple(rows)
 
 
 def record_trial(con, rr, row):
