@@ -32,6 +32,38 @@ path (`--no-model`) uses a scripted policy.
 
 ## Run
 
+### Sys2-Chen (29 × 20 × 13) on the 4090
+
+From the repository root on `RSS-V2`, use the existing Qwen environment with
+`RSS_MODEL` and `RSS_PN_ROOT` set to the model and simulator directories.
+
+```bash
+python -u tools/run_sys2_96.py
+```
+
+This runs Full RSS sequentially on `ChenFig6_444`, `333`, `222`, then `111`.
+Each instance starts independently with seed 1, 384 self-generated startup
+proposals and up to 48 distillation targets for 3 epochs. A single policy and
+replay archive carry through 96 rounds of 16 proposals, updating every round.
+The queue saves checkpoints at rounds 48 and 96. Rerun the same command after
+an interruption to skip completed instances and resume the current one from
+round 48 if available. Use `--out PATH` for a separate run or `--dry-run` to
+inspect the commands.
+
+After each instance, check `runs/sys2_96_s1/summary.csv` for the within-run
+best at rounds 48 and 96 (including startup), the reduction, time per half,
+and the first proposal attaining the online best. The archived 48-round
+score is a separate reference. The total round count can appear in prompts,
+so the new first half can differ from the archive even with the same seed.
+`by_half.csv` splits fresh and replay proposals by half. Its hit rate counts
+verified completions at or below this run's round-48 incumbent divided by
+all proposals of that type, including failures. The `fast_rate` column uses the
+same denominator and the first half's 25th percentile of completed makespans
+for that source as a fixed threshold. Each instance folder contains
+the attempt logs and run directories with `record.sqlite` and `report.md`.
+
+### Single instance
+
 ```bash
 # one instance, CPU, no model: mechanics, replay and reporting only
 python -m rss --instance Huang2012Fig1Revised_4444 --index-mode none \

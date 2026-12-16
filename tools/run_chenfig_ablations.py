@@ -18,17 +18,17 @@ ARMS = ("full", "no_distillation", "no_trajectory_reuse", "no_online_update")
 ROUNDS, SLOTS = 48, 16
 
 
-def command(instance, seed, arm, model, out):
+def command(instance, seed, arm, model, out, *, rounds=ROUNDS, checkpoint_every=0):
     return [
         sys.executable, "-u", "-m", "rss", "--instance", instance,
         "--search-policy", "evolve", "--index-mode", "none", "--model", model,
-        "--rounds", str(ROUNDS), "--slots", str(SLOTS), "--seed", str(seed),
+        "--rounds", str(rounds), "--slots", str(SLOTS), "--seed", str(seed),
         "--sample-batch", "4", "--micro-batch", "4", "--bootstrap-pool", "384",
         "--bootstrap-keep", "48", "--bootstrap-fraction", "0.5",
         "--bootstrap-epochs", "0" if arm == "no_distillation" else "3",
         "--trajectory-reuse", "off" if arm == "no_trajectory_reuse" else "on",
         "--update-every", "0" if arm == "no_online_update" else "1",
-        "--checkpoint-every", "0", "--out", str(out),
+        "--checkpoint-every", str(checkpoint_every), "--out", str(out),
     ]
 
 
