@@ -1090,12 +1090,14 @@ class _GrammarMask:
     """
 
     def __init__(self, label_ids, reverse, prompt_lens, allowed, n_steps,
-                 stop_label=None):
+                 stop_label=None, temperature=1.):
         self.label_ids = list(label_ids)
         self.reverse = dict(reverse)
         self.prompt_lens = list(prompt_lens)
         self.allowed = allowed
         self.n_steps = int(n_steps)
+        self.temperature = temperature
+        self.excluded_mass = [[] for _ in prompt_lens]
         #: Label index meaning "the schedule is finished".  With it set, an empty
         #: grammar closes the schedule instead of reopening every label, which is what
         #: made the model write dead tokens after the job flow had already completed.
@@ -1114,6 +1116,17 @@ class _GrammarMask:
             # when the caller supplies one callable per prompt.
             fn = self.allowed[row] if isinstance(self.allowed, (list, tuple)) else self.allowed
             keep = fn(prefix)
+            if getattr(fn, "guard", None) is not None:
+                # The processor runs before temperature scaling. Gather only
+                # transition scores, never retain [steps x model vocabulary].
+                physical = fn.siphon_check(prefix)["physical"]
+                dropped = [j for j,k in enumerate(physical) if k not in keep]
+                if dropped:
+                    logits = scores[row, [self.label_ids[k] for k in physical]].float()
+                    mass = torch.softmax(logits / self.temperature, dim=-1)[dropped].sum().clamp(0, 1)
+                else:
+                    mass = scores.new_zeros((), dtype=torch.float32)
+                self.excluded_mass[row].append(mass)
             if not keep:
                 keep = ([self.stop_label] if self.stop_label is not None
                         else list(range(len(self.label_ids))))
@@ -1221,15 +1234,15 @@ class StepScheduleMixin:
         prev_cache = self.model.config.use_cache
         self.model.config.use_cache = True
         try:
+            processor = _GrammarMask(label_ids, reverse, [maxlen] * len(prompts), allowed,
+                                     n_steps, stop_label=stop_label, temperature=temp)
             enc = self.model.generate(
                 input_ids=input_ids.to(self.device),
                 attention_mask=attn.to(self.device),
                 max_new_tokens=int(n_steps),
                 do_sample=True, temperature=temp, top_p=1.0, top_k=0,
                 pad_token_id=pad, use_cache=True,
-                logits_processor=[_GrammarMask(
-                    label_ids, reverse, [maxlen] * len(prompts), allowed, n_steps,
-                    stop_label=stop_label)],
+                logits_processor=[processor],
                 return_dict_in_generate=True, output_scores=capture_choice)
             seqs = enc.sequences[:, maxlen:]
         finally:
@@ -1248,6 +1261,8 @@ class StepScheduleMixin:
                         "plan": trans, "temperature": temp,
                         "valid_len": len(trans), "stopped": stopped,
                         "protocol": SCHEDULE_PROTOCOL})
+            if processor.excluded_mass[i]:
+                out[-1]["excluded_mass"] = torch.stack(processor.excluded_mass[i])[:len(trans)].tolist()
             if capture_choice:
                 scores = torch.log_softmax(enc.scores[0][i].float(), dim=-1)
                 out[-1]["choice_logq"] = float(scores[label_seq[0]])

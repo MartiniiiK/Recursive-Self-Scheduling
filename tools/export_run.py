@@ -182,7 +182,7 @@ def main() -> int:
         writer.writerows(rows)
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
-    for name in ("report.md", "turn_absorption.csv", "live.png", "live.json", "bootstrap.json",
+    for name in ("report.md", "prompt_samples.md", "turn_absorption.csv", "live.png", "live.json", "bootstrap.json",
                  "record_config.json"):
         src = os.path.join(args.run, name)
         if os.path.exists(src):
@@ -222,8 +222,10 @@ def main() -> int:
                          f"({r['source']})")
     else:
         lines.append("No record: the model never beat the seeded best in this run.")
-    lines += ["", "`rounds.csv` is the per-round table; `report.md` is the run's own "
-                  "report; `live.png` is the figure as it stood at the last round."]
+    lines += ["", "`rounds.csv` contains per-round data. See [the run report](report.md) and "
+                  "the last round's figure in `live.png`."]
+    if os.path.isfile(os.path.join(args.out, "prompt_samples.md")):
+        lines.append("[Prompt samples](prompt_samples.md) show one input per stage and wave.")
     with open(os.path.join(args.out, "README.md"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print(f"exported {summary['rounds']} rounds to {args.out} "

@@ -1908,6 +1908,11 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         L.append("（`offline_observed_best_by_round.jsonl` 由运行结束后的只读扫描生成；"
                  "本文件写作时尚未生成。）")
     L.append("")
+    if system and getattr(runner.store, "con", None) is not None:
+        from rss.report.prompt_samples import write_prompt_samples
+        tokenizer = getattr(getattr(runner, "policy", None), "tok", None)
+        if write_prompt_samples(runner.store.con, draws, out, tokenizer):
+            L.extend(["[逐阶段提示词样例](prompt_samples.md) 记录启动自蒸馏及两波提案的实际输入。", ""])
     with open(os.path.join(out, "report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
 

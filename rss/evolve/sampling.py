@@ -981,6 +981,7 @@ class RecordSearchRunner:
                           "label_ids": [int(x) for x in d["label_ids"]],
                           "prompt_ids": [int(x) for x in d["prompt_ids"]],
                           "logq": scores.get(i), "step_logps": d.get("step_logps"),
+                          **({"excluded_mass": d["excluded_mass"]} if "excluded_mass" in d else {}),
                           "origin_reason": spec["origin"] if spec else "",
                           "anchor_label": spec["origin"] if spec else "",
                           "anchor": anchor,

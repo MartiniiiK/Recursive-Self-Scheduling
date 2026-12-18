@@ -10,6 +10,7 @@ from numbers import Real
 
 import numpy as np
 
+from rss.core.siphon import MASK_MODE, siphon_guard
 from rss.evolve.system_rollout import OpeningGrammar
 
 
@@ -298,6 +299,16 @@ def _system_samples(runner, draw, policy_version, mask_cache, *, turns):
     group = (round_id, policy_version, float(temp), context)
     samples = []
     masks = {} if mask_cache is None else mask_cache
+    # Old archives used physical menus in *both* waves. Require explicit
+    # support metadata throughout a guarded draw to avoid crediting it under
+    # a different behaviour law, including when the current menu is unchanged.
+    modes = {seg.get("mask_mode") for seg in system.get("segments") or ()}
+    guard = None
+    if modes == {MASK_MODE} and system.get("wave") == 2:
+        guard = siphon_guard(runner.net)
+    elif modes != {None} or any("siphon_checks" in seg or "excluded_mass" in seg
+                              for seg in system.get("segments") or ()):
+        return []
     revision = system.get("revision")
     copies = iter((revision or {}).get("copied", ()))
     copy = next(copies, None)
@@ -353,13 +364,17 @@ def _system_samples(runner, draw, policy_version, mask_cache, *, turns):
             return []
         if branch and i == 0 and len(branch["actions"]) != len(plan):
             return []
-        key = (marking, first, blocks)
+        if guard is not None and (blocks or first is not None):
+            return []
+        key = (marking, first, blocks, guard)
         if key not in masks:
             grammar = runner._grammar(marking, physical=True)
             if first is not None:
                 if any(action not in grammar([]) for action in first):
                     return []
-            if blocks:
+            if guard is not None:
+                grammar = OpeningGrammar(grammar, guard=guard, marking=marking)
+            elif blocks:
                 grammar = OpeningGrammar(grammar, first, branch_blocks=[
                     {"prefix": list(p), "actions": list(a)} for p, a in blocks])
             elif first is not None:
@@ -377,9 +392,18 @@ def _system_samples(runner, draw, policy_version, mask_cache, *, turns):
         if (turns or system.get("proposal_mode") == "executable_fresh") and logps is None:
             return []
         menus = [masks[key](plan[:k]) for k in range(len(plan))]
-        if turns:
+        if guard is not None:
+            checks = [masks[key].siphon_check(plan[:k]) for k in range(len(plan))]
+            if checks != segment.get("siphon_checks"):
+                return []
+            mass = segment.get("excluded_mass")
+            if mass is not None and (len(mass) != len(plan) or any(
+                    not _finite(x) or not 0 <= x <= 1 or (x > 1e-6 and check["physical"] == menu)
+                    for x, check, menu in zip(mass, checks, menus))):
+                return []
+        if turns or guard is not None:
             offered = segment["offered_menus"]
-            if len(offered) != len(plan):
+            if logps is None or len(offered) != len(plan):
                 return []
             for action, menu, recorded, lp in zip(plan, menus, offered, logps):
                 if (action not in menu or sorted(menu) != sorted(recorded) or lp > 1e-6
@@ -456,8 +480,12 @@ def _completion_sample(runner, draw, parts, contrast):
             return None
         allowed = part["allowed"]
     else:
+        mode = seg.get("mask_mode")
+        if mode is not None and (mode != MASK_MODE or info.get("wave") != 2):
+            return None
         allowed = OpeningGrammar(runner._grammar(tuple(seg["marking"]), physical=True),
-                                 seg.get("first_actions"), seg.get("branch_blocks"))
+                                 seg.get("first_actions"), seg.get("branch_blocks"),
+                                 guard=siphon_guard(runner.net) if mode else None, marking=seg["marking"])
     menu = allowed(plan[:k])
     if action not in menu or alternate not in menu:
         return None
