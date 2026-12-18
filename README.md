@@ -55,8 +55,17 @@ The staircase shows the best delivered makespan including bootstrap. Crosses
 mark rounds without completions. `terminal.log` and `protocol.json` are in the
 parent directory. The final database, checkpoint and report are under `run/`.
 
+This run starts from scratch. The `absolute_makespan_turn_v2` protocol uses
+the shorter of two draws from the frozen historical distribution for its
+auxiliary utility. It evaluates that expectation exactly with no new proposals.
+After each online update, `terminal.log` reports the signed change in the
+Turn objective and `record.sqlite` records each executed choice. The report
+writes `run/turn_absorption.csv` at the report interval and on completion.
+Filter on `status=accepted` and inspect `advantage`, `delta_logp` and
+`direction`. A negative-advantage Turn is aligned when its likelihood **falls**.
+
 See [Turn credit and audit](docs/TURN_OBJECTIVE.md) for formulas, database
-fields, replay checks and the RSS-77 rollback point. The older four-instance
+fields, replay checks and the RSS-L and RSS-77 rollback points. The older four-instance
 96-round queue is a separate command in `tools/run_sys2_96.py`.
 
 ### Single instance

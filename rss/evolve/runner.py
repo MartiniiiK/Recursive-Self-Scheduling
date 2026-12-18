@@ -66,6 +66,7 @@ from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
 from rss.evolve.turn_objective import PROTOCOL as TURN_PROTOCOL, turn_block
+from rss.distill.turn_absorption import attach_turn_absorption
 from rss.evolve.fresh_quality import fresh_references, open_quality
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
@@ -4374,6 +4375,13 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 verdict = "已更新" if step.get("updated") else f"未更新 {step.get('reason')}"
                 intent += (f" ｜ 本轮纪录降低 {latest['delta']:g}，贡献提案 {latest['contributors']}，"
                            f"本次更新的非零段 {step['system_pg_segments_selected']}，{verdict}")
+                obs = step.get("turn_absorption")
+                if obs and obs["status"] == "accepted":
+                    intent += (f" ｜ M_PG {obs['M_PG']:+.5g} M_G {obs['M_G']:+.5g}"
+                               f" M_U {obs['M_U']:+.5g} 段同向/反向/不变/零优势 "
+                               f"{obs['aligned']}/{obs['opposed']}/{obs['unchanged']}/{obs['neutral']}")
+                elif obs:
+                    intent += f" ｜ 分段测量 {obs['status']}"
         thought = ""
         if "dispatch" not in m and "system" not in m:
             record = m.get("thought") or {}
@@ -4632,6 +4640,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
             stats.update(updated=False, samples=0,
                          reason=("no verified freely sampled Turn" if self._system is not None
                                  else "no exact training draw with a parent or peer comparison"))
+            if focus_stats:
+                stats["policy_version_after"] = policy_version
+                attach_turn_absorption(stats, samples)
             self.block_log.append(stats)
             return stats
         block = build_plan_block(samples, self.sigma, group_key=lambda s: s["update_key"],
@@ -4701,6 +4712,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "positives")})
         out.update(focus_stats)
         out["policy_version_after"] = self.policy.version
+        if focus_stats:
+            attach_turn_absorption(out, samples)
         out["next_block_first_version"] = (self.policy.version if r < int(self.cfg.rounds)
                                            else "none (last block of this run)")
         self.block_log.append(out)

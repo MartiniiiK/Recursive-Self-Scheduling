@@ -9,13 +9,45 @@ import argparse
 import json
 import math
 from collections import Counter
+from functools import lru_cache
 from statistics import median
+from types import SimpleNamespace
 
 from check_turn_samples import history_runner  # loads rss before torch
 import numpy as np
 
 from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights
-from rss.evolve.turn_objective import _values, delivery_gains, freeze, turn_block
+from rss.evolve.turn_objective import PROTOCOL, _past_blocks, _values, delivery_gains, freeze, turn_block
+
+
+def ordered_pair_value(j, references, incumbent):
+    """Independent definition. Only the test enumerates ordered pairs."""
+    if j is None or incumbent is None or not references:
+        return 0.
+    threshold = max(incumbent, j)
+    return math.fsum(max(0., min(x, y) - threshold)
+                     for x in references for y in references) / len(references)**2
+
+
+def check_utility():
+    # Of four pairs drawn with replacement, only (20, 20) beats 10.
+    np.testing.assert_allclose(_values([None, 2, 10, 15, 101], [10., 20.], 10.),
+                               [0., 2.5, 2.5, 1.25, 0.])
+    refs = ([10., 10., 10.], [3.75], [30., 25., 1., 25., 3.75],
+            [1.e12 + .25, 1.e12 + .5, 1.e12 + .5], [])
+    for xs in refs:
+        costs = [None, 0., 4.25, 1.e12 + .375, 1.e14] + list(xs)
+        for b in (None, 0., 2., 10., 100., 1.e12):
+            expected = [ordered_pair_value(j, xs, b) for j in costs]
+            np.testing.assert_allclose(_values(costs, xs, b), expected, rtol=1e-14)
+    assert freeze([], [], None)["scale"] == 1.
+    old = SimpleNamespace(block_log=[dict(rounds=[1], turn_protocol="absolute_makespan_turn_v1")])
+    try:
+        _past_blocks(old, 2)
+    except ValueError as exc:
+        assert "incompatible" in str(exc)
+    else:
+        raise AssertionError("incompatible historical credit accepted")
 
 
 def check_ledger(path, horizon):
@@ -44,6 +76,9 @@ def check_ledger(path, horizon):
             delta = incumbent - best
             assert delta == summary["delta"] and summary["round_best"] == min(valid, default=None)
             assert summary["references"] == references
+            assert stats["turn_protocol"] == PROTOCOL
+            assert summary["utility_mode"] == "min_of_two_with_replacement"
+            assert summary["reference_pairs"] == len(references)**2
             paid += delta
             assert -origin + paid == -best == summary["absolute_return"]
             lam = (horizon - rr)/(horizon - 1) if horizon > 1 else 0.
@@ -53,14 +88,14 @@ def check_ledger(path, horizon):
 
             # Independent literal empirical integral and weighted regression
             # using only already observed proposals. Do not reuse stored labels.
+            @lru_cache(None)
             def utility(j):
-                if j is None:
-                    return 0.
-                return sum(max(0., x - max(incumbent, j)) for x in references)/len(references)
+                return ordered_pair_value(j, references, incumbent)
 
             peak = utility(incumbent)
             labels = [utility(j) for j, _ in history]
             scale = math.sqrt(sum(y*y for y in labels)/len(history)) if history else 0.
+            np.testing.assert_allclose([summary["utility_cap"], summary["rms"]], [peak, scale])
             scale = scale or 1.
             np.testing.assert_allclose(summary["scale"], scale)
             x, y = [], []
@@ -69,6 +104,7 @@ def check_ledger(path, horizon):
                     x.append(np.array(f) / math.sqrt(len(features)))
                     y.append(label / math.sqrt(len(features)))
             beta = np.linalg.lstsq(x, y, rcond=None)[0] if x else np.zeros(5)
+            np.testing.assert_allclose(summary["coefficients"], beta, atol=1e-8)
             entries = stats["turn_credit"]
             assert len(draws) == len(entries)
             assert math.isclose(math.fsum(d["delivery_gain"] for d in entries), delta)
@@ -174,7 +210,6 @@ def check_gradient():
                                     kl_coef=0., grad_clip=1e6, target_kl_per_token=None)
             assert stats["updated"] and stats["pg_divisor"] == 1
             np.testing.assert_allclose(policy.weight.detach().numpy(), [[.1, 0., .075, -.05]])
-    np.testing.assert_allclose(_values([None, 2, 10, 15, 101], [10., 20.], 10.), [0., 5., 5., 2.5, 0.])
     assert delivery_gains([95., 91., 91., None, 101., 98.], 98.) == [1., 3., 3., 0., 0., 0.]
     assert delivery_gains([None, 9.], None) == [0., 0.]
     assert delivery_gains([None, 100.], 95.) == [0., 0.]
@@ -185,7 +220,6 @@ def check_gradient():
         assert "uncompleted" in str(exc)
     else:
         raise AssertionError("a positive failure reached the optimizer")
-    assert freeze([], [], None)["scale"] == 1.
     print("PG / PPO optimizer gradients and empirical utility passed", flush=True)
 
 
@@ -194,6 +228,7 @@ if __name__ == "__main__":
     parser.add_argument("archives", nargs="*")
     parser.add_argument("--rounds", type=int, default=48)
     args = parser.parse_args()
+    check_utility()
     check_gradient()
     for archive in args.archives:
         check_ledger(archive, args.rounds)

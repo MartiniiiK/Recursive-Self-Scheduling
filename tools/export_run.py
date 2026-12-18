@@ -182,7 +182,7 @@ def main() -> int:
         writer.writerows(rows)
     with open(os.path.join(args.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
-    for name in ("report.md", "live.png", "live.json", "bootstrap.json",
+    for name in ("report.md", "turn_absorption.csv", "live.png", "live.json", "bootstrap.json",
                  "record_config.json"):
         src = os.path.join(args.run, name)
         if os.path.exists(src):

@@ -1,6 +1,10 @@
-# RSS-77 上的 Turn 级工期优化
+# RSS-L 上的 Turn 级工期优化与更新测量
 
 ## 版本和目标
+
+RSS-L 的代码提交为 `563bf38`，48 轮实验归档在 `ec69530`。
+本版 `absolute_makespan_turn_v2` 复用它的主循环、启动自蒸馏、提案预算和优化器。
+历史辅助效用与旧版不同，实验请从零开始。续跑只接受相同协议和原有轮数的检查点。
 
 RSS-77 对应代码提交 `8284b9b`，其 `rss/` 树为
 `c637a33cba9476eecad3c67d0f140b895eb66b5e`，与 77 那次归档协议相同。
@@ -40,7 +44,12 @@ $$
 1. 轮前冻结参照集合 $X_r$。首项取启动库里已验证的自产排程工期中位数。
    其余每个有完工的历史轮各放一个当轮最低值。没有完工的轮次不添值。
    保存重复值，因为它们反映各轮的实际表现。两波生成使用同一套参照。
-2. 定义 $U_r(J)=|X_r|^{-1}\sum_{x\in X_r}(x-\max(J,b))_+$。
+2. 设 $m=|X_r|$。从这份经验分布独立有放回抽两次，使用较短工期作为参照。
+   $U_r(J)=m^{-2}\sum_{x,y\in X_r}(\min(x,y)-\max(J,b))_+$。
+   等价地，从 $\max(J,b)$ 至无穷大积分历史工期的经验生存函数的平方。
+   将参照升序排列为 $x_1,\ldots,x_m$，区间 $[x_{j-1},x_j)$ 上大于阈值的
+   有序对共 $(m-j+1)^2$ 组。实现对这些区间的面积做后缀和，首段按实际起点截取。
+   重复值与自配对都计入，不做随机抽样，也不增加提案。
    超过纪录的降幅已分配给 $G_i$，这里截在 $b$。死锁的效用为零。
    没有可用参照时效用为零。技术故障没有训练标签。
 3. 仅使用之前各轮的验证完工及物理死锁提案，用当前轮的冻结参照重算所有历史标签。
@@ -80,6 +89,41 @@ $-B_L$ 的会计等式精确成立。在线优势是使用已有数据的训练�
 也不能把某段优势解释为它单独节省的工期。该设计不增加候选排程、分支模拟或生成调用。
 训练重打分工作量会随有效段数变化。
 
+## 每个 Turn 在实际更新后的变化
+
+默认 PG 路径复用 KL 验收已有的两组分布。固定 prompt、温度、执行前缀及合法菜单，
+只在 `action_indices` 的自由动作上计算更新前后的对数概率和。按合法菜单中的变迁索引取值，
+保留强制动作对上下文的影响，但它们不计入求和。旧值来自同口径的更新前探针，
+生成时的行为概率和反向传播时的评分另存。
+
+$$
+\delta_{ik}=\sum_{a\in F_{ik}}\log\frac{\pi_{\theta^+}(a\mid h_a)}{\pi_\theta(a\mid h_a)},\qquad
+M_{\rm PG}=\frac1D\sum_{ik}A_{ik}\delta_{ik}=M_G+M_U.
+$$
+
+$D$ 为更新块轮数，包含没有可训练段的轮次。$M_G$ 用 $G_i/\sigma_r$ 代替 $A_{ik}$，
+$M_U$ 用 $\lambda_r(U_r(J_i)-m_r(f_{ik}))/(N_r\sigma_r)$。块内同一批探针上的
+`probe_pg_before - probe_pg_after` 等于 $M_{\rm PG}$，此处不含 KL 正则。
+`pg_loss` 来自求梯度时的训练打分，可能有浮点与批处理差异。单段和单条提案的
+`M_PG`、`M_G`、`M_U` 为未除 $D$ 的贡献。`likelihood_ratio` 为 $\exp(\delta)$，
+计算溢出时留空。它只衡量原上下文的一次变化，不能推出下一轮重新选中底稿、
+独立生成整条轨迹或改进最终工期的概率。
+
+| 记录位置 | 内容 |
+|---|---|
+| `terminal.log` | 每次更新的状态及已接受块的三项贡献、方向计数 |
+| `turn_absorption.csv` | 随报告更新的逐段明细，含策略版本、提案、动作下标、优势、概率变化和方向 |
+| `block.stats_json.turn_credit[].turns[].absorption.actions` | 每个自由选择的绝对位置、变迁、标签、更新前后对数概率、差值和合法分布前向 KL |
+| `block.stats_json.turn_absorption` | 块级目标、正负优势贡献、死锁段总对数概率变化、自由位置平均 KL 与测量覆盖数 |
+| `block.stats_json.turn_projection` | 接受步中，裁剪后总上升方向与实际 LoRA 参数变化的内积、余弦和范数，含 KL 的影响 |
+
+先看 `status`。`accepted` 只使用最终接受步，`rolled_back` 使用恢复后的原策略，变化为零。
+`skipped` 表示没有更新，`unavailable` 表示更新路径没有可复用的分布探针。
+后两种情况的变化量留空。被拒试步只在 `attempts` 中保留验收信息。
+`direction` 由 $A_{ik}\delta_{ik}$ 的符号判定。正值 `aligned`，负值 `opposed`，
+非零优势但概率未变为 `unchanged`。零优势段列为 `neutral`，仍可因共享参数而改变。
+没有探针值时为 `unmeasured`。这些测量不影响梯度、学习率、KL 门槛或下一轮调度。
+
 ## 核对方式
 
 在 `block.stats_json` 读取 `turn_rounds` 和 `turn_credit`。前者记录累计最优、
@@ -89,6 +133,8 @@ $-B_L$ 的会计等式精确成立。在线优势是使用已有数据的训练�
 按块的 `status` 与 `updated` 判断优化器是否接受。`round.update_json` 保存更新副本。
 
 ```bash
+python tools/check_turn_absorption.py
+python tools/check_turn_objective.py docs/results/RSS_563bf38_ChenFig6_444_48r_s1/ChenFig6_444
 python tools/check_turn_objective.py docs/results/sys2_96_s1/ChenFig6_444 \
     docs/results/RSS_93ae8f9_ChenFig6_444_96r_s1/ChenFig6_444
 python tools/check_turn_samples.py docs/results/sys2_96_s1/ChenFig6_444

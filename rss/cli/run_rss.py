@@ -260,7 +260,7 @@ def main() -> int:
         if saved.get("search_policy") == "evolve":
             from rss.evolve.turn_objective import PROTOCOL
             if saved.get("turn_protocol") != PROTOCOL:
-                ap.error("the checkpoint predates Turn credit; start a new evolve run")
+                ap.error(f"this checkpoint uses a different Turn objective; start a new {PROTOCOL} run")
             if args.rounds is not None and args.rounds != saved["rounds"]:
                 ap.error("a Turn run must resume with its original horizon")
         args.instance, args.model, args.seed = saved["instance"], saved["model"], saved["seed"]

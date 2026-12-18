@@ -12,7 +12,8 @@ import numpy as np
 
 from rss.evolve.system_training import turn_samples
 
-PROTOCOL = "absolute_makespan_turn_v1"
+PROTOCOL = "absolute_makespan_turn_v2"
+UTILITY_MODE = "min_of_two_with_replacement"
 FEATURES = ("intercept", "fired_before", "elapsed_before", "enabled_before",
             "active_before")
 
@@ -26,18 +27,27 @@ def _verified(draw):
 
 
 def _values(costs, references, best):
-    """Reprice all proposals with *this* round's frozen distribution.
+    """E[(min(X1,X2) - max(best,J))_+] for the frozen empirical references.
 
-    Integrate the empirical upper tail with prefix sums. A deadlock has no
-    makespan and zero delivery utility. No artificial completion time is used.
+    X1 and X2 are independent draws with replacement. Integrate the squared
+    survival function exactly, using only sorted intervals and counts. This
+    includes ties and diagonal pairs without sampling or storing any pairs.
+    A deadlock has zero utility. Strict improvements below best earn their
+    extra credit only in delivery_gains.
     """
-    if best is None or not references:
+    if best is None or len(references) == 0:
         return np.zeros(len(costs), dtype=np.float64)
     x = np.sort(np.asarray(references, dtype=np.float64))
-    suffix = np.r_[np.cumsum(x[::-1])[::-1], 0.]
+    # On [x[j-1], x[j]) exactly (m-j)^2 of the m^2 ordered pairs exceed
+    # the threshold. Integrate differences to avoid subtracting large sums.
+    pairs = np.arange(len(x), 0, -1, dtype=np.float64)**2
+    areas = np.diff(x) * pairs[1:]
+    suffix = np.r_[np.cumsum(areas[::-1])[::-1], 0.]
     capped = np.asarray([max(best, c) if c is not None else x[-1] for c in costs])
-    pos = np.searchsorted(x, capped, side="right")
-    return np.maximum(0., suffix[pos] - (len(x) - pos) * capped) / len(x)
+    # The last knot also handles all zero-utility cases above the support.
+    pos = np.minimum(np.searchsorted(x, capped, side="right"), len(x)-1)
+    partial = np.maximum(0., x[pos] - capped) * pairs[pos]
+    return (partial + suffix[pos]) / len(x)**2
 
 
 def delivery_gains(costs, best):
@@ -83,6 +93,7 @@ def freeze(history, references, best):
         raise ArithmeticError("invalid historical Turn fit")
     return {"features": list(FEATURES), "coefficients": beta.tolist(), "rank": int(rank),
             "history_proposals": len(prior), "history_turns": len(x),
+            "utility_mode": UTILITY_MODE, "reference_pairs": len(references)**2,
             "references": list(references), "utility_cap": peak,
             "rms": scale, "scale": scale or 1.}
 

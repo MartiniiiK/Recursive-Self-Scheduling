@@ -1,6 +1,7 @@
 """Smoke-test the production path, including live publishing, on the scripted CPU policy."""
 from __future__ import annotations
 
+import csv
 import json
 import os
 import sqlite3
@@ -32,6 +33,8 @@ def main():
         live = json.loads((run / "live.json").read_text(encoding="utf8"))
         assert live["rounds"] == live["total_rounds"] == rounds
         assert (run / "report.md").is_file() and not (run / "report_error.txt").exists()
+        with (run / "turn_absorption.csv").open(encoding="utf-8", newline="") as f:
+            exported = list(csv.DictReader(f))
         with closing(sqlite3.connect(run / "record.sqlite")) as db:
             logs = list(db.execute("select r.round_id, r.update_json, b.stats_json, b.status, "
                                    "r.incumbent_before, r.incumbent_after from round r join block b "
@@ -50,6 +53,14 @@ def main():
                 assert summary["lambda"] == (rounds-r)/(rounds-1)
                 assert not any(k in data for k in ("fresh_credit", "feasibility_credit", "start_credit"))
                 assert data["system_segments"] == sum(len(d["turns"]) for d in data["turn_credit"])
+                assert summary["utility_mode"] == "min_of_two_with_replacement"
+                observed = data["turn_absorption"]
+                # The scripted policy has no KL probe. Never invent a probability change.
+                assert observed["status"] == ("unavailable" if data["updated"] else "skipped")
+                assert observed["measured_turns"] == 0 and observed["M_PG"] is None
+                turns = [x for x in exported if int(x["round"]) == r]
+                assert len(turns) == observed["turns"] == data["system_segments"]
+                assert all(x["status"] == observed["status"] and not x["delta_logp"] for x in turns)
                 print(r, status, data.get("reason"), data["system_segments"], "Turns", len(data["skipped"]),
                       "excluded proposals", data.get("audit", {}).get("max_abs_delta"))
                 assert not data["skipped"], data["skipped"]

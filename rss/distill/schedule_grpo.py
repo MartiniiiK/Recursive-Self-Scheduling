@@ -31,6 +31,7 @@ from typing import Callable, Dict, List, Optional, Sequence
 import numpy as np
 
 from rss.policy.batching import bounded_forward
+from rss.distill.turn_absorption import parameter_projection, probe_actions
 
 GROUP_SIZE = 8            # draws per comparison group (one micro-round, one lane)
 SUBGROUP_SIZE = 4         # fixed by pre-drawn slot, inside a group
@@ -900,11 +901,18 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     grp["lr"] = eff
                 try:
                     policy.opt.step()
-                    kl = forward_kl_per_token(old, probe_distributions())
+                    new = probe_distributions()
+                    kl = forward_kl_per_token(old, new)
+                    good = bool(np.isfinite(kl)) and kl <= budget
+                    if turn_rounds and good:
+                        # Record only the step we keep. Diagnostics run inside
+                        # the snapshot guard so an exception cannot double-step.
+                        stats["_turn_probes"] = probe_actions(rows, old, new)
+                        stats["turn_projection"] = parameter_projection(policy, snap[0])
+                    del new
                 except Exception:
                     _cpu_restore(policy, snap)
                     raise
-                good = bool(np.isfinite(kl)) and kl <= budget
                 attempts.append({"attempt": int(k), "lr": float(eff),
                                  "kl_per_token": (None if not np.isfinite(kl)
                                                   else float(kl)),
@@ -922,6 +930,9 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
             stats["lr_effective"] = attempts[-1]["lr"]
             stats["post_kl_per_token"] = attempts[-1]["kl_per_token"]
             if not accepted:
+                if turn_rounds:
+                    # All candidate steps and optimizer states were restored.
+                    stats["_turn_probes"] = probe_actions(rows, old, old)
                 stats["reason"] = (f"every step exceeded {budget:g} nats/token "
                                    f"(last {attempts[-1]['kl_per_token']})")
                 return stats

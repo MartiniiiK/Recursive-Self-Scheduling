@@ -1036,10 +1036,55 @@ def _accepted_turns(rounds):
     return accepted
 
 
+def _write_turn_absorption(path, rounds):
+    """One row per scored Turn, including neutral and unmeasured decisions."""
+    import csv
+    import json
+
+    metrics = ("advantage_G", "advantage_U", "logp_before", "logp_after",
+               "delta_logp", "mean_delta_logp", "likelihood_ratio", "M_PG", "M_G", "M_U", "free_kl")
+    columns = ("round", "update_round", "block", "pg_divisor", "policy_version",
+               "policy_version_after", "accepted", "status", "draw_id", "root",
+               "parent_draw", "J", "outcome", "turn_index", "start", "prompt_sha",
+               "action_indices", "active", "delivery_gain", "utility", "baseline",
+               "residual", "advantage", "direction", *metrics)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=columns)
+        writer.writeheader()
+        for row in rounds:
+            update = row.get("update") or {}
+            audit = update.get("turn_absorption") or {}
+            for draw in update.get("turn_credit", ()):
+                for turn in draw["turns"]:
+                    obs = turn.get("absorption") or {}
+                    writer.writerow(dict(
+                        round=draw["round_id"], update_round=row["round"],
+                        block=update.get("block"), pg_divisor=audit.get("pg_divisor"),
+                        policy_version=update.get("policy_version"),
+                        policy_version_after=update.get("policy_version_after"),
+                        accepted=bool(update.get("updated")),
+                        status=obs.get("status", "unavailable"),
+                        draw_id=draw["draw_id"], root=draw.get("root"),
+                        parent_draw=draw.get("parent_draw"), J=draw["J"],
+                        outcome=draw["outcome"], turn_index=turn["index"],
+                        start=turn["start"], prompt_sha=turn["prompt_sha"],
+                        action_indices=json.dumps(turn["action_indices"]),
+                        active=turn["active"], delivery_gain=draw["delivery_gain"],
+                        utility=draw["utility"], baseline=turn["baseline"],
+                        residual=turn["residual"], advantage=turn["advantage"],
+                        direction=obs.get("direction", "unmeasured"),
+                        **{key: obs.get(key) for key in metrics}))
+
+
 def _turn_training_report(rounds):
     """Render the committed advantage ledger without recomputing rewards from draws."""
-    lines = [
-        "## 分段策略更新", "",
+    lines = ["## 分段策略更新", ""]
+    if any(t.get("utility_mode") == "min_of_two_with_replacement"
+           for row in rounds for t in (row.get("update") or {}).get("turn_rounds", ())):
+        lines.append(
+            "辅助效用使用轮前冻结的历史工期分布。有放回地取两个工期，以较短者为参照，"
+            "精确计算所有配对的平均节省量。超过轮前纪录的改善只计入交付分摊。")
+    lines.extend([
         "每行对应提案生成轮。更新列标出实际执行更新的轮次和结果。"
         "轮末交付工期为 B，绝对回报为 −B。尚无交付时不填工期。",
         "仅严格改善轮前纪录的完工提案分摊工期下降量 Δ。分摊合计按提案计算，每条只计一次。"
@@ -1049,13 +1094,16 @@ def _turn_training_report(rounds):
         "`round.update_json.turn_credit`。", "",
         "| 生成轮 | 轮前 B | 轮后 B | 绝对回报 | Δ | 分摊合计 | 轮前尺度 | λ | 完工/提案 | 正/零/负优势段 | 其中死锁段正/零/负 | 更新轮及结果 |",
         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
-    ]
+    ])
 
     def signs(credits):
         values = [t["advantage"] for c in credits for t in c["turns"] if t["active"] > 0]
         return f"{sum(a > 0 for a in values)}/{values.count(0)}/{sum(a < 0 for a in values)}"
 
-    audit = []
+    def show(value):
+        return "—" if value is None else f"{value:.6g}"
+
+    audit, absorption = [], []
     for row in rounds:
         update = row.get("update") or {}
         if "turn_rounds" not in update:
@@ -1080,12 +1128,34 @@ def _turn_training_report(rounds):
                          f"{update.get('policy_version_after', '—')} | {_fmt(median, 6)} | "
                          f"{_fmt(update.get('pg_loss'), 5)} | {_fmt(update.get('post_kl_per_token'), 6)} | "
                          f"{_fmt(update.get('target_kl_per_token'), 6)} |")
+        obs = update.get("turn_absorption")
+        if obs:
+            counts = ("/".join(show(obs.get(key)) for key in
+                               ("aligned", "opposed", "unchanged", "neutral"))
+                      if obs["status"] in ("accepted", "rolled_back") else "—")
+            absorption.append(f"| {row['round']} | {obs['status']} | {counts} | "
+                              f"{show(obs.get('M_PG'))} | {show(obs.get('M_G'))} | "
+                              f"{show(obs.get('M_U'))} | {show(obs.get('M_positive'))} | "
+                              f"{show(obs.get('M_negative'))} | {show(obs.get('deadlock_delta_logp'))} | "
+                              f"{show(obs.get('free_kl'))} |")
     if audit:
         lines.extend(["", "### 更新审计", "",
                       "采样偏差为重算与采样对数概率之差的绝对值中位数。"
                       "KL 列取最后一次尝试的结果，可能对应已回滚的参数。", "",
                       "| 更新轮 | 更新前策略 | 更新后策略 | 采样偏差 | 策略损失 | 每词元前向 KL | KL 上限 |",
                       "|---:|---|---|---:|---:|---:|---:|", *audit])
+    if absorption:
+        lines.extend([
+            "", "### 更新后各段的概率变化", "",
+            "用相同提示、前缀和合法动作，比较更新前后自由采样动作的对数概率。"
+            "正优势段概率上升或负优势段概率下降均为同向。零优势段单列。"
+            "回滚按零变化记录，未测量的指标留空。该指标只反映原上下文的当步变化。", "",
+            "每个更新块的 M_PG 是各段优势乘对数概率变化的和，按块内轮数平均。"
+            "M_G 和 M_U 分别为交付分摊和辅助效用对应的部分。"
+            "正、负优势贡献按最终优势符号拆分同一个 M_PG。死锁 Δlogp 为死锁段对数概率变化总和。"
+            "[逐段明细](turn_absorption.csv) 中的贡献尚未除以 pg_divisor，动作位置从零开始。", "",
+            "| 更新轮 | 状态 | 同向/反向/不变/零优势段 | M_PG | M_G | M_U | 正优势贡献 | 负优势贡献 | 死锁 Δlogp | 自由动作 KL |",
+            "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|", *absorption])
     return lines
 
 
@@ -1765,6 +1835,8 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
     if turnwise:
         if any(updates):
             L.extend(_turn_training_report(rounds))
+            if any(u.get("turn_absorption") for u in updates):
+                _write_turn_absorption(os.path.join(out, "turn_absorption.csv"), rounds)
         else:
             L.extend(["## 分段策略更新", "", "尚无分段更新记录。"])
     else:
