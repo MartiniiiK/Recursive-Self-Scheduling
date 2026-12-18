@@ -1017,71 +1017,6 @@ def write_agent_report(runner) -> None:
         pass
 
 
-def _memory_report(waves):
-    """Count shared menu exposures once and actual execution prompts per draw."""
-    groups, timings = {}, {}
-    revisions, contexts, views = [], [], []
-    for (r, wave), items in waves.items():
-        for _, info in items:
-            menu = next((x for x in info["archive_choices"] if x.get("kind") == "memory"), None)
-            if menu and menu["representative_draws"]:
-                groups[r, wave, info["start_group"]] = (menu, info.get("parent_draw"))
-            start = next((x for x in info["archive_choices"] if x.get("kind") == "start"), None)
-            if start and start.get("timing_rows"):
-                for row in start["timing_rows"]:
-                    if row["option"] == start["choice"]:
-                        timings[r, wave, info["start_group"]] = row
-            if info.get("revision"):
-                revisions.append(info["revision"])
-            contexts.extend(s["draft_context"] for s in info["segments"] if s.get("draft_context"))
-            views.extend(s["reference_manifest"] for s in info["segments"] if s.get("reference_manifest"))
-    if not groups and not contexts and not views:
-        return []
-    selected = [(m["selected_representative"], parent) for m, parent in groups.values()
-                if m["selected_representative"]]
-    changes = [rev["verified_change"] for rev in revisions if "verified_change" in rev]
-    lines = ["", "### 历史经验与实际修订", "",
-            f"共有 {len(groups)} 组选单直接展示了其他资源开局的代表，"
-            f"其中 {len(selected)} 组直接选读，{sum(d == parent for d, parent in selected)} 组从所读代表续排。"
-            "同组选单只统计一次。",
-            f"共有 {len(revisions)} 条提案选择修订底稿，{len(changes)} 条通过完工验证，"
-            f"其中 {sum(bool(c['changed_orders']) for c in changes)} 条改变了资源取得顺序或分组，"
-            f"{sum(bool(c['timing_only']) and not c['changed_orders'] for c in changes)} 条仅改变了资源取得时间。"]
-    if contexts:
-        lines.append(f"旧版有 {len(contexts)} 个执行段展示了单项底稿对照。")
-    if timings:
-        earlier = sum(bool(t["earliest"]) and t["earliest"]["arrival"] < t["arrival"]
-                      for t in timings.values())
-        shorter = sum(bool(t["shortest"]) and t["remaining"] is not None
-                      and t["shortest"]["remaining"] < t["remaining"] for t in timings.values())
-        lines.append(f"共 {len(timings)} 组选择了带时间对照的历史起点。"
-                     f"其中 {earlier} 组展示了更早到达同一赋时状态的完工案例，"
-                     f"{shorter} 组展示了比所选完工底稿余程更短的案例。两项可重叠。")
-    if views:
-        tables = [m for m in views if m["events"]]
-        shown = sum(len(m["shown_ids"]) for m in views)
-        chosen = sum(len(m["selected_ids"]) for m in views)
-        partial = sum(m["level"] in ("partial", "minimal") for m in views)
-        missing = sum(len(m["missing"]) + m["omitted_events"] for m in views)
-        replay = [m for m in views if m["reference_J"] is not None]
-        lines.extend([
-            f"按执行段计，{len(views)} 段中有 {len(tables)} 段展示了事件表，"
-            f"其中 {sum(any(e['relation']=='different' for e in m['events']) for m in tables)} 段含跨标识对照。"
-            f"{len(replay)} 段标出了提案开始时冻结的完工参照。",
-            f"已选历史及其来源说明共展示 {shown}/{chosen} 次，{partial} 段仅展示部分信息，"
-            f"缺失或因预算省略的事件共 {missing} 条。展示次数不能证明模型采纳了某项经验。"])
-        progress = [m for m in views if m.get("progress") or m.get("omitted_progress")]
-        if progress:
-            rows = [e for m in progress for e in m["progress"]]
-            observed = sum(e["status"] == "measured" for e in rows)
-            omitted = sum(m["omitted_progress"] for m in progress)
-            lines.append(f"{len(progress)} 个执行段按现场进度对照所选案例。按案例和合法变迁计，"
-                         f"{observed} 行展示了同序次触发的实测时间，{len(rows)-observed} 行标明缺少观测，"
-                         f"{omitted} 行因预算省略。序次相同不能确定工件身份。")
-    return lines
-
-
-
 def _start_decision_report(draws, rounds, records):
     from collections import defaultdict
     from statistics import median
@@ -1127,7 +1062,6 @@ def _start_decision_report(draws, rounds, records):
         lines.append(f"| {rr} | {cells[0]} | {cells[1]} | {' / '.join(map(str, counts))} | "
                      f"{feasible} / {len(deltas)} / {sum(x > 0 for x in deltas)} / "
                      f"{_num(median(deltas) if deltas else None)} |")
-    lines.extend(_memory_report(waves))
     if records:
         lines += ["", "### 自产纪录的后续使用", "",
                   "按后续轮次的提案计数。末列仅统计后来从初态生成且工期不高于该纪录 105% 的排程。",

@@ -65,7 +65,8 @@ from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
-from rss.evolve.system_training import apply_feasibility_credit, start_choice_audit, system_samples
+from rss.evolve.system_training import start_choice_samples
+from rss.evolve.system_training import apply_feasibility_credit, system_samples
 from rss.evolve.fresh_quality import fresh_references, open_quality
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
@@ -237,14 +238,7 @@ class AgentProposalRunner(RecordSearchRunner):
         judgement, the label table and the answer instruction are always kept, and whole
         evidence sections are dropped from the middle until the budget is met.
         """
-        encode = self.policy.encode_schedule_prompt
-        if kind == "system_segment":
-            encode = getattr(self.policy, "encode_schedule_prompt_full", encode)
-        ids = encode(messages)
-        if kind == "system_segment":
-            limit = getattr(getattr(self.policy, "cfg", None), "max_prompt_tokens", None)
-            if len(ids) > self.cfg.token_budget or (limit and len(ids) > limit):
-                raise ValueError("system prompt changed after budgeting")
+        ids = self.policy.encode_schedule_prompt(messages)
         text = json.dumps(messages, ensure_ascii=False)
         budget = int(self.cfg.token_budget)
         if len(ids) > budget:
@@ -4639,9 +4633,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
         deferred = {}
         retried_fresh_credit = []
         if self._system is not None:
-            # Keep the selected menu and both outcomes observable. Only executed
-            # scheduling decisions may enter this path's optimizer batch.
-            focus_stats["start_audit"] = start_choice_audit(self, gen, policy_version)
+            choices, focus_stats["start_credit"] = start_choice_samples(self, gen, policy_version)
+            samples.extend(choices)
             previous = self.store.con.execute(
                 "select stats_json from block where block_id=? and status='skipped'", (r // every - 1,)
             ).fetchone()
@@ -4722,8 +4715,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
         ref = None
         if kl_coef and kl_mode in ("sample_corrected", "on_policy"):
             _release_cuda()
-            # Preserve the exact row order and selection used by plan_block_step.
-            scored = [row for row in block.rows if row.J is not None or row.feasibility_credit is not None]
+            # ``plan_block_step`` filters on ``J is not None`` while preserving order, so
+            # the reference must be scored on exactly that filtered list or the indices
+            # silently shift.
+            scored = [row for row in block.rows if row.J is not None or row.feasibility_credit is not None or row.start_advantage is not None]
             ref = reference_plan_logps(self.policy, scored, self.allowed, self.net.n_t,
                                        batch_size=max(1, min(int(self.cfg.micro_batch), 8)),
                                        label_ids=self.labels, return_tokens=(kl_mode == "on_policy"))

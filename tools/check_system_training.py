@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rss  # noqa: E402,F401  (must precede torch)
 from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_pg_weights  # noqa: E402
 from rss.evolve.fresh_resources import measurements, role
-from rss.evolve.runner import AgentProposalV2Runner
 from rss.evolve.sampling import Store  # noqa: E402
 from rss.evolve.plan_experience import initialize, validate  # noqa: E402
 from rss.evolve.system_training import SYSTEM_TOKENS, system_samples
@@ -48,43 +47,6 @@ def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
     }
 
 
-def check_start_audit(runner, parent):
-    """Reproducing a strong draft alongside failed peers cannot train a menu."""
-    version = runner.policy.version
-    labels = runner.policy.policy_choice_labels(2)
-    sha = runner.store.put_prompt("archive_choice", "choose start", 1, [4])
-    choices = []
-    for i in range(5):
-        replay = i < 2
-        draw = fixture(runner, f"choice-{i}", parent["actual"], parent["J"],
-                       parent_id="self-parent" if replay else None,
-                       reference=parent["J"] if replay else None)
-        idx = int(replay)
-        menu = dict(kind="start", options=["root", "self-parent@1"], choice=idx,
-                    version=version, logq=-0.7, label=labels[idx], prompt_sha=sha)
-        system = draw["anchor"]["system"]
-        system.update(wave=1 if i < 4 else 2, start_group=i-i%2,
-                      parent_draw=draw["anchor"]["parent_draw"],
-                      archive_choices=[menu] if i < 4 else [])
-        if not replay:
-            draw.update(terminal="rejected", exact=False, replay_ok=False, J=None)
-            system.update(physical_deadlock=True, failure="physical deadlock")
-        choices.append(draw)
-    context = SimpleNamespace(
-        policy=runner.policy, cfg=SimpleNamespace(update_every=1), block_log=[],
-        store=SimpleNamespace(con=runner.store.con, draws=lambda **kw: choices),
-        _recombine_samples=lambda draws: [], net=runner.net, labels=runner.labels,
-        _system=SimpleNamespace(feasibility=SimpleNamespace(training_choices=lambda lo, hi: {})))
-    result = AgentProposalV2Runner._update_block(context, 2)
-    assert not result["updated"] and result["samples"] == 0
-    replay, failed, forced = result["start_audit"]
-    assert replay["start"] == "self-parent@1" and replay["outcomes"] == [90., 90.]
-    assert failed["outcomes"] == [None, None] and failed["failures"] == ["physical deadlock"] * 2
-    assert failed["prompt_sha"] == sha and failed["logq"] == -0.7
-    assert forced["draw_ids"] == ["choice-4"] and forced["logq"] is None
-    assert all("advantage" not in row for row in result["start_audit"])
-
-
 def main():
     binding = dict(guard="READY_WAITER", effect=3., lost_ready_start=False, conditions=["WORK_IN_PROGRESS"])
     card = dict(source=1,state="s",facts=dict(effects=[binding],route=False,lead=2.,terminal=False))
@@ -114,7 +76,6 @@ def main():
             "values (1,0,'self-parent','system',?,1,1,1,'completed',0,0,90,?,?,?)",
             (SYSTEM_TOKENS, plan, plan, json.dumps(a["witness"])),
         )
-        check_start_audit(runner, a)
         # A witnessed failed prefix can train a later completion. Missing prior
         # makespan stays unknown and a mismatched cut clock cannot earn credit.
         step = dict(action=1, marking=[1], residual=[0.], clock=1.)

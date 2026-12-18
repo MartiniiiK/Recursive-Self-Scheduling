@@ -31,10 +31,15 @@ class FreshHistory:
         seen = [[action, *facts[action]] for action in sorted(menu) if action in facts]
         if not seen:
             return None
-        slow = self.slow.get(key, {})
-        longer = [[action, *slow[action]] for action, best, _, _ in seen
-                  if action in slow and slow[action][0] > best + 1e-9]
-        return dict(state=key, clock=clock, target=self.target, seen=seen, slower_continuations=longer)
+        other = None
+        if max(row[1] for row in seen) - min(row[1] for row in seen) <= 1e-9:
+            slow = self.slow.get(key, {})
+            candidates = [[action, *slow[action]] for action, best, _, _ in seen
+                          if action in slow and slow[action][0] > best + 1e-9]
+            if not candidates:
+                return None
+            other = max(candidates, key=lambda row: row[1])
+        return dict(state=key, clock=clock, target=self.target, seen=seen, slower_continuation=other)
 
 
 def opportunity_text(fact, label):
@@ -43,6 +48,7 @@ def opportunity_text(fact, label):
     costs = ", ".join(f"{label(a)}={remaining:g}" for a,remaining,_,_ in fact["seen"])
     text = (f"Arrival clock {fact['clock']:g}. Same queues and timers: best witnessed remaining "
             f"duration by first choice: {costs}.")
-    for other in fact["slower_continuations"]:
+    other = fact["slower_continuation"]
+    if other:
         text += f" Another completion starting with {label(other[0])} took {other[1]:g} remaining."
     return text + " Each duration includes all later choices. Unlisted choices are unmeasured."

@@ -285,10 +285,12 @@ def system_status_block(net, state, legal: Mapping[int, float], *,
         )
         positions = sorted(ongoing, key=lambda p: (-topology.tail[p], p))
         details = []
-        for p in positions:
+        for p in positions[:3]:
             active = ",".join(f"{remaining:g}" for remaining in ongoing[p] if remaining > 0)
             details.append(f"p{p}×{marking[p]}" + (f"[{active}]" if active else ""))
         locations = " ".join(details) or "-"
+        if len(positions) > 3:
+            locations += f" +{len(positions) - 3} places"
         label = "/".join(f"p{p}" for p in sources)
         progress.append((done == total, -unprocessed, label,
                          f"{label} {done}/{total} at goal, "
@@ -324,9 +326,11 @@ def system_status_block(net, state, legal: Mapping[int, float], *,
             productive, held = occupancy
             text += f", {productive} processing, {held} held by ready jobs"
         if shortages:
-            text += " | ready queued " + ", ".join(_lab(t) for t in shortages)
+            text += " | ready queued " + ", ".join(_lab(t) for t in shortages[:3])
+            if len(shortages) > 3:
+                text += f" (+{len(shortages) - 3})"
         if ready:
-            text += " | can start " + ", ".join(_lab(t) for t in ready)
+            text += " | can start " + ", ".join(_lab(t) for t in ready[:3])
         if releasing:
             wait, transition = min(releasing)
             text += f" | earliest enabled release {_lab(transition)} at +{wait:g}"
@@ -348,7 +352,7 @@ def system_status_block(net, state, legal: Mapping[int, float], *,
         if dest is not None and net.op_time[dest]:
             impacts.append(f"p{source}→p{dest} starts {net.op_time[dest]:g} work")
         if unlocked:
-            impacts.append("enables " + ", ".join(_lab(other) for other in unlocked))
+            impacts.append("enables " + ", ".join(_lab(other) for other in unlocked[:3]))
         changes.append((not unlocked, t, f"{_lab(t)} +{wait:g}: " + ", ".join(impacts)))
     if changes:
         lines.append("Immediate effects of selected enabled firings. "

@@ -340,13 +340,10 @@ class StepLoRAPolicy:
     # it conditions every later action decision of that attempt.  It has to be trainable
     # for the same reason actions are: the only way to learn "which intention to propose"
     # is to keep the probability of the intention itself in the objective.
-    def encode_intent_prompt_full(self, messages: Sequence[dict]) -> List[int]:
+    def encode_intent_prompt(self, messages: Sequence[dict]) -> List[int]:
         """Token ids of a proposal prompt (no action prefix, unlike observations)."""
         ids = self.tok(self.render(messages), add_special_tokens=False)["input_ids"]
-        return [int(x) for x in ids]
-
-    def encode_intent_prompt(self, messages: Sequence[dict]) -> List[int]:
-        return self.encode_intent_prompt_full(messages)[-self.cfg.max_prompt_tokens:]
+        return [int(x) for x in ids[-self.cfg.max_prompt_tokens:]]
 
     def policy_choice_labels(self, size: int) -> List[int]:
         """Bare letters at the start of a chat answer, outside the dispatch PLAN prefix."""
@@ -1145,13 +1142,10 @@ class StepScheduleMixin:
             raise ValueError("schedule labels are not distinct tokens")
         return out
 
-    def encode_schedule_prompt_full(self, messages: Sequence[dict]) -> List[int]:
+    def encode_schedule_prompt(self, messages: Sequence[dict]) -> List[int]:
         ids = self.tok(self.render(messages) + SCHEDULE_PREFIX,
                        add_special_tokens=False)["input_ids"]
-        return [int(x) for x in ids]
-
-    def encode_schedule_prompt(self, messages: Sequence[dict]) -> List[int]:
-        return self.encode_schedule_prompt_full(messages)[-self.cfg.max_prompt_tokens:]
+        return [int(x) for x in ids[-self.cfg.max_prompt_tokens:]]
 
     @torch.no_grad()
     def choice_distribution(self, prompt_ids: Sequence[int], allowed: Sequence[int],
@@ -1451,7 +1445,7 @@ class StepScheduleMixin:
 # Bind the proposal protocol onto the policy.  They are written as a mixin body only so
 # that the whole-schedule protocol stays in one block of this file instead of being
 # interleaved with the action head it must not be confused with.
-for _name in ("schedule_labels", "encode_schedule_prompt_full", "encode_schedule_prompt", "sample_schedule_batch",
+for _name in ("schedule_labels", "encode_schedule_prompt", "sample_schedule_batch",
               "score_schedule_tokens", "reference_schedule_tokens",
               "choice_distribution", "masked_distributions"):
     setattr(StepLoRAPolicy, _name, getattr(StepScheduleMixin, _name))

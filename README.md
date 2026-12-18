@@ -37,52 +37,30 @@ path (`--no-model`) uses a scripted policy.
 From the repository root on `RSS-V2`, use the existing Qwen environment with
 `RSS_MODEL` and `RSS_PN_ROOT` set to the model and simulator directories.
 
-For a **new run of ChenFig6_444 only**, use
-
 ```bash
-python -u tools/run_sys2.py --only ChenFig6_444 --from-scratch
-```
-
-The launcher prints a new directory under `runs/` and starts from Qwen with
-a fresh adapter and empty replay history. It runs startup self-distillation
-and **48 online rounds** of 16 proposals each (768 online proposals). It will
-refuse a nonempty explicit `--out`. To resume
-an interrupted run from a saved checkpoint, omit `--from-scratch` and pass
-`--only ChenFig6_444 --out PATH` with the printed campaign directory.
-Keep `protocol.json`, both CSVs, the attempt log, `record.sqlite` and
-`report.md` for analysis. The launcher reads the archived comparison after
-the run.
-
-For the full four-instance queue, use
-
-```bash
-python -u tools/run_sys2.py
+python -u tools/run_sys2_96.py
 ```
 
 This runs Full RSS sequentially on `ChenFig6_444`, `333`, `222`, then `111`.
 Each instance starts independently with seed 1, 384 self-generated startup
 proposals and up to 48 distillation targets for 3 epochs. A single policy and
-replay archive carry through 48 rounds of 16 proposals, updating every round.
-The queue saves checkpoints at rounds 24 and 48. Rerun the same command after
+replay archive carry through 96 rounds of 16 proposals, updating every round.
+The queue saves checkpoints at rounds 48 and 96. Rerun the same command after
 an interruption to skip completed instances and resume the current one from
-round 24 if available. Use `--out PATH` for a separate run or `--dry-run` to
+round 48 if available. Use `--out PATH` for a separate run or `--dry-run` to
 inspect the commands.
 
-After each instance, check `summary.csv` in the printed campaign directory
-(`runs/sys2_48_s1/` for the default queue) for the within-run
-best at rounds 24 and 48 (including startup), the reduction, time per half,
+After each instance, check `runs/sys2_96_s1/summary.csv` for the within-run
+best at rounds 48 and 96 (including startup), the reduction, time per half,
 and the first proposal attaining the online best. The archived 48-round
-score is a separate reference.
+score is a separate reference. The total round count can appear in prompts,
+so the new first half can differ from the archive even with the same seed.
 `by_half.csv` splits fresh and replay proposals by half. Its hit rate counts
-verified completions at or below this run's round-24 incumbent divided by
+verified completions at or below this run's round-48 incumbent divided by
 all proposals of that type, including failures. The `fast_rate` column uses the
 same denominator and the first half's 25th percentile of completed makespans
 for that source as a fixed threshold. Each instance folder contains
 the attempt logs and run directories with `record.sqlite` and `report.md`.
-
-The earlier 96-round protocol remains available with `--rounds 96` or the
-legacy `tools/run_sys2_96.py` launcher. It uses its own output directory and
-compares rounds 48 and 96. Keep each campaign's original round count on resume.
 
 ### Single instance
 
@@ -142,89 +120,27 @@ Within each round the first wave executes before the second wave chooses its sta
 Both waves use the same adapter. The second wave sees the first wave's outcomes,
 ancestry, common prefix length and frozen timing references. Historical cases
 come from committed earlier rounds. Reading a case still allows starting from
-the initial marking. Each displayed cut shows its arrival and remaining duration.
-For the same marking and residual timers, E gives a completed schedule with
-the earliest observed arrival and S gives one with the shortest remaining
-duration. Both times come from the named visit. The two witnesses may differ.
-An unfinished case has no remaining duration. Both waves use evidence from
-earlier rounds. Bounds describe the selected prefix and never exclude a cut.
-The first screen rotates other verified representatives from `system_opening`
-through the available menu space. It shows measured processing differences
-and direct revision outcomes. Full history, the incumbent and fresh generation
-remain available. No representative has a reserved proposal.
+the initial marking. Each candidate cut shows a physical finish lower bound,
+the fastest observed tail if available, and recent lineage outcomes.
 
 The final start menu stores its semantic options, sampled token, log probability
-and adapter version. `block.stats_json.start_audit` links the chosen start
-to its sibling outcomes. Neither navigation nor the start label enters the
-optimizer. The executed proposal supplies the makespan advantage across its
-eligible sampled choices. Copied spans and forced actions receive no makespan
-credit. An online record can trigger up to two further measured-KL
+and adapter version. Each sibling cohort contributes at most one start decision
+to the update with weight 0.1. Within a wave RSS compares equal-sized cohorts
+that chose different prefixes. Both non-completions tie, a completion beats a
+non-completion, and two completions are compared by relative makespan. Navigation
+pages are excluded. An online record can trigger up to two further measured-KL
 backtracks. If the block is rejected for KL, the next block may reuse the record
 once with the same behaviour weights. The round report separates independent
 and case-informed starts and follows subsequent use of each record.
 
-Planning and dispatch receive the selected cases, current shop and legal choices.
-A read-only case remains available during free generation. Only explicit editing
-permission and an exact match of marking and residual timers allow the executor
-to rejoin a draft. The policy can ignore or change the orders it reads.
-
-At every original decision boundary the policy sees two views of its selected
-cases. The original edit points stay attached to their source draw and cut.
-The live view uses the actual number of times each legal transition has fired,
-including inherited, sampled and copied actions. For each selected case the
-next occurrence gives a historical cut, firing time, wait and concurrent work
-when available. If that occurrence has no observed state, the view marks the
-gap explicitly. Counts identify events within an order and do not establish
-job identity or authorize copying across states.
-An unavailable transition has a missing input or capacity requirement and no
-current wait. Overlap measures the time shared by a new operation and a running
-token after the firing delay, separately for each surviving token. Releasing
-capacity, enabling a waiting operation and actually starting it are distinct.
-A common transition number, elapsed clock or machine does not identify a job.
-When no intermediate rejoin is observed, a duration difference applies to the
-complete interval. It does not establish the effect of an individual action.
-
-The renderer uses the same segment boundaries, proposal slots and one-step
-successors as the sampler. At the original prompt budget, compression applies
-to all selected events together. Compact views group simultaneous acquisitions
-by machine and retain timestamps. An overview keeps totals. Larger inputs can
-require partial views. The report counts these and missing event rows.
-
-To audit a draw, inspect `draw.anchor_json.system` and the `prompt` table.
-
-* `archive_choices[].timing_rows` contains the displayed option indices and
-  arrival/remaining pairs. Match `option` to the final start's `choice`.
-* `selected_evidence` records source draws, cuts, measured intervals and selection
-  prompt hashes. `planning_manifest` describes the shared replay planning input.
-* Each segment's `reference_manifest` lists selected and shown evidence IDs,
-  event comparisons, omissions, legal actions and a digest of the delivered
-  token IDs. The training reader verifies the digest before using the segment.
-  `events` retains the original references. `progress` reports the dynamic
-  comparisons by source and transition, including missing observations.
-  `executed_actions` and `firing_times` refer only to actual execution.
-* `revision.verified_change` and `free_revision` record the first actual difference,
-  resource order or timing changes and performance against both the chosen draft
-  and the frozen entry reference when available. Failed attempts have no
-  measured makespan. Display and action agreement alone cannot establish causality.
-
-### Read-only semantic checks
-
-With the same simulator as a run, the following checks use archived witnesses.
-The tokenizer checks use a local Qwen tokenizer and load no model weights.
-The progress check requires the tokenizer for the 2600-token limit.
-The wave fixture feeds recorded
-actions into the current executor and verifies sibling reuse, execution and
-training inputs without generating new proposals.
-
-```bash
-python tools/check_resource_facts.py --ledger
-python tools/check_resource_facts.py --ledger docs/results/verify_ChenFig5_33_f87174e/record.sqlite.gz --instance ChenFig5_33
-python tools/check_resource_facts.py --ledger docs/results/huang_1111_role_3c1cc7b/record.sqlite.gz --instance Huang2012Fig1Revised_1111
-python tools/check_reference_ledger.py --tokenizer "$RSS_MODEL"
-python tools/check_reference_wave.py --tokenizer "$RSS_MODEL"
-python tools/check_timed_selection.py --tokenizer "$RSS_MODEL"
-python tools/check_progress_ledger.py --tokenizer "$RSS_MODEL"
-```
+Planning and dispatch receive the measured shop state, legal actions and the selected
+cases. A case supplies local wait and remaining time when its timed state matches.
+The agent can request a grounded resource-policy menu for a measured pair it selected.
+Each draw records the named cases, optional contrast, and the prompt hashes and
+selected labels of archive decisions in `anchor_json.system`. A historical best
+at the selected state is frozen separately for scoring. A verified prefix of a failed
+case can be resumed even when that state has no known completion. No makespan is
+assigned to the failed parent.
 
 The paper and the current `evolve` profile agree on startup self-distillation.
 The following distinctions matter when interpreting a run.

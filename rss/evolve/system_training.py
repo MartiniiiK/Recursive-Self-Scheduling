@@ -7,7 +7,7 @@ import math
 from collections import defaultdict
 from numbers import Real
 
-from rss.evolve.system_rollout import OpeningGrammar, token_digest
+from rss.evolve.system_rollout import OpeningGrammar
 
 
 SYSTEM_TOKENS = "system_tokens"
@@ -75,16 +75,6 @@ def _branch_blocks(segment, n_trans):
             raise ValueError("invalid branch grammar restriction")
         blocks.append((prefix, actions))
     return tuple(blocks)
-
-
-def _verified_prompt(runner, segment):
-    sha = segment.get("prompt_sha")
-    ids = runner.store.prompt_ids(sha) if sha else None
-    manifest = segment.get("reference_manifest")
-    if manifest and (manifest.get("prompt_sha") != sha or manifest.get("n_tokens") != len(ids or ())
-                     or manifest.get("token_digest") != token_digest(ids or ())):
-        raise ValueError("execution and training prompt metadata disagree")
-    return ids
 
 
 def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> list[dict]:
@@ -228,7 +218,8 @@ def system_samples(runner, draw: dict, policy_version: str, mask_cache=None) -> 
         labels = [int(runner.labels[t]) for t in plan]
         if labels != segment.get("label_ids"):
             return []
-        ids = _verified_prompt(runner, segment)
+        prompt_sha = segment.get("prompt_sha")
+        ids = runner.store.prompt_ids(prompt_sha) if prompt_sha else None
         if not ids:
             return []
 
@@ -339,7 +330,7 @@ def _completion_sample(runner, draw, parts, contrast):
         return None
     new = part is None
     if new:
-        ids = _verified_prompt(runner, seg)
+        ids = runner.store.prompt_ids(seg["prompt_sha"])
         if not ids:
             return None
         # This row carries completion preference only. Its missing J never ranks against a schedule.
@@ -377,46 +368,61 @@ def apply_feasibility_credit(runner, draws, samples, policy_version, lo, hi):
     return {"feasibility_credit": details}
 
 
-def start_choice_audit(runner, draws, version):
-    """Associate each start with all its outcomes, including unpaired or failed draws.
-
-    The final menu can be forced (a single option). In that case there is no
-    sampled label or behaviour probability. Neither case creates a training unit.
-    """
-    cohorts = defaultdict(list)
+def start_choice_samples(runner, draws, version):
+    """One sampled final commitment per sibling cohort. Compare outcomes only within its wave."""
+    from collections import defaultdict
+    cohorts = defaultdict(lambda: defaultdict(list))
     for draw in draws:
         system = (draw.get("anchor") or {}).get("system") or {}
         if "start_group" in system and draw.get("policy_id") == version:
-            cohorts[draw["round"], system["wave"], system["start_group"]].append(draw)
-
-    audit = []
-    for (rr, wave, group), siblings in cohorts.items():
-        anchor = siblings[0]["anchor"]
-        system = anchor["system"]
-        prefix = anchor["prefix"]
-        parent = system.get("parent_draw")
-        start = f"{parent}@{len(prefix)}" if parent else "root"
-        choice = next((c for c in system["archive_choices"] if c.get("kind") == "start"), {})
-        if choice:
+            cohorts[draw["round"], system["wave"]][system["start_group"]].append(draw)
+    samples, audit = [], []
+    for (rr, wave), groups in cohorts.items():
+        decisions = []
+        for group, siblings in groups.items():
+            first = siblings[0]
+            system = first["anchor"]["system"]
+            choice = next((x for x in system["archive_choices"] if x.get("kind") == "start"), None)
+            if not choice or choice["version"] != version:
+                continue
             options, idx = choice["options"], choice["choice"]
             vocab = runner.policy.policy_choice_labels(len(options))
-            if (choice["version"] != version or not 0 <= idx < len(options)
-                    or vocab[idx] != choice["label"] or not _finite(choice["logq"])
-                    or options[idx] != start):
+            if not 0 <= idx < len(options) or vocab[idx] != choice["label"] or not math.isfinite(choice["logq"]):
                 raise ValueError("invalid stored start menu")
-        results, failures = [], []
-        for draw in siblings:
-            other = draw["anchor"]["system"]
-            if draw["anchor"]["prefix"] != prefix or other.get("parent_draw") != parent:
-                raise ValueError("siblings disagree on the executed start")
-            verified = (draw["rss_proposed"] and draw["exact"] and draw["replay_ok"]
-                        and draw["terminal"] == "completed" and _finite(draw["J"]))
-            results.append(draw["J"] if verified else None)
-            failures.append(None if verified else other.get("failure") or draw["terminal"])
-        audit.append(dict(group=f"r{rr:02d}-start-{group}", wave=wave, start=start,
-                          draw_ids=[d["draw_id"] for d in siblings],
-                          prompt_sha=choice.get("prompt_sha"), logq=choice.get("logq"),
-                          version=version, reference_J=system.get("baseline"),
-                          finish_bound=system.get("target_finish_bound"),
-                          outcomes=results, failures=failures))
-    return audit
+            prefix = tuple(first["anchor"]["prefix"])
+            expected = f"{system['parent_draw']}@{len(prefix)}" if system.get("parent_draw") else "root"
+            if options[idx] != expected or any(tuple(d["anchor"]["prefix"]) != prefix for d in siblings):
+                raise ValueError("executed prefix disagrees with the recorded start")
+            if any(not ((d["rss_proposed"] and d["exact"] and d["replay_ok"] and d["J"] is not None)
+                        or d["anchor"]["system"].get("physical_deadlock")) for d in siblings):
+                continue  # Incomplete telemetry cannot establish a dispatch outcome.
+            # Unverified runs carry completion information but no synthetic makespan.
+            results = [d["J"] if d["rss_proposed"] and d["exact"] and d["replay_ok"] else None for d in siblings]
+            decisions.append((group, prefix, results, choice, vocab))
+        for group, prefix, results, choice, vocab in decisions:
+            peers = [ys for g, p, ys, _, _ in decisions if p != prefix and len(ys) == len(results)]
+            if not peers:
+                continue
+            margins = []
+            for ys in peers:
+                for x in results:
+                    for y in ys:
+                        if x is None or y is None:
+                            margins.append(float(x is not None) - float(y is not None))
+                        else:
+                            margins.append((y - x) / max(1., x, y))
+            advantage = 0.1 * sum(margins) / len(margins)
+            if abs(advantage) < 1e-12:
+                continue
+            idx = choice["choice"]
+            ident = f"r{rr:02d}-start-{group}"
+            samples.append(dict(draw_id=ident, unit=ident, prompt_ids=runner.store.prompt_ids(choice["prompt_sha"]),
+                                label_ids=[vocab[idx]], plan=[idx], menu_vocab=vocab,
+                                temperature=choice["temperature"], logq_old=choice["logq"],
+                                allowed=lambda prefix, n=len(vocab): range(n),
+                                J=None, outcome="start_choice", training_protocol="start_choice",
+                                parent_J=None, start_advantage=advantage,
+                                update_key=("start", rr, wave)))
+            audit.append(dict(group=ident, start=choice["options"][idx], outcomes=results,
+                              other_groups=len(peers), advantage=advantage))
+    return samples, audit
