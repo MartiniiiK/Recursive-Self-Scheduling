@@ -5,7 +5,7 @@ identity is always (draw, cut). Time and firing counts are observations only.
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import numpy as np
 
@@ -99,6 +99,127 @@ def _event(net, topology, case, k):
     if k not in case._reference_events:
         case._reference_events[k] = historical_event(net, topology, case, k)
     return case._reference_events[k]
+
+
+def _occurrences(case):
+    """Absolute cuts include the inherited part of an incomplete schedule.
+
+    A missing witness at a particular cut must never advance the index to
+    a later firing of the same transition.
+    """
+    if not hasattr(case, "_cuts_by_transition"):
+        cuts = defaultdict(list)
+        for k, t in enumerate(case.actions):
+            cuts[int(t)].append(k)
+        case._cuts_by_transition = dict(cuts)
+    return case._cuts_by_transition
+
+
+def _progress_rows(net, topology, episode, cases, aliases, facts, rows):
+    """One observation per legal transition and selected case, without ranking.
+
+    Use actual execution (prefix, sampled AND copied firings). Equal firing
+    counts do not imply equal jobs, equal states, or permission to copy.
+    """
+    counts = Counter(episode.actions)
+    records = []
+    for draw, case in cases.items():
+        positions = _occurrences(case)
+        for t, current in facts.items():
+            cuts = positions.get(t, ())
+            i = counts[t]
+            k = cuts[i] if i < len(cuts) else None
+            row = dict(draw=draw, alias=aliases[draw], transition=t, occurrence=i+1,
+                       cut=k, live_wait=current.wait)
+            records.append(row)
+            if k is None:
+                row["status"] = "absent" if case.cost is not None else "unobserved"
+                continue
+            if k not in case.steps:
+                row["status"] = "unmeasured"
+                continue
+            past = _event(net, topology, case, k)
+            mark, residual, _, _ = case.steps[k]
+            same = np.array_equal(mark, episode.state.marking)
+            exact = same and np.array_equal(np.ravel(residual), np.ravel(episode.state.residual))
+            other = State(mark, residual, past.arrival_clock)
+            before = _residual_rows(net, other)
+            touched = sorted({p for p, _ in past.take + past.give})
+            row.update(status="measured", source_time=past.firing_clock,
+                       source_wait=past.wait, overlap_then=past.overlap, overlap_now=current.overlap,
+                       relation="timed_state" if exact else "marking" if same else "different",
+                       capacity=[(p, _capacity(net,topology,other,before,p),
+                                  _capacity(net,topology,episode.state,rows,p)) for p in touched])
+    return records
+
+
+def progress_table(view, level):
+    """Compress columns uniformly. Never suppress an alternative based on its value."""
+    if not view["progress"] or level == "minimal":
+        return "", []
+    detailed = level in ("full", "compact")
+    if level not in ("full", "compact", "overview"):
+        # Leave room for acquisition timing and the agent's original anchors.
+        # The action table already contains the live wait and resource arcs.
+        grouped = defaultdict(list)
+        shown = []
+        for row in view["progress"]:
+            desc = row["alias"]
+            if row["cut"] is not None:
+                desc += f"@{row['cut']}"
+            if row["status"] == "measured":
+                desc += f"={row['source_time']:g}/{row['source_wait']:g}"
+            else:
+                desc += "=" + row["status"]
+            entry = {k:v for k,v in row.items()
+                     if k not in ("capacity","overlap_then","overlap_now","relation")}
+            if level != "partial" and row["status"] == "measured":
+                # The live windows are already in the immediate effects table.
+                overlap = entry["overlap_then"] = row["overlap_then"]
+                if overlap is None:
+                    desc += "[?]"
+                elif overlap:
+                    desc += "[" + ",".join(f"p{p}={dt:g}" for p,_,dt in overlap) + "]"
+            grouped[row["transition"], row["occurrence"]].append(desc)
+            shown.append(entry)
+        header = "T#next count (order only, job ID unknown), case@cut=fire time/wait."
+        if level != "partial":
+            header += " [prior overlap by place, ? unknown]"
+        lines = [header]
+        lines.extend(f"T{t}#{count} " + " ".join(values) for (t, count), values in grouped.items())
+        return "\n".join(lines), shown
+    header = ("Legal T#next firing count in live order. Same count is not job identity. "
+              "Source @cut time, wait then/now. absent=not in completed order, "
+              "unobserved=incomplete, unmeasured=no clock.")
+    header += " Overlap then/now (- none, ? unknown)."
+    if detailed:
+        header += " Capacity free/processing/ready-held then>now."
+    lines, shown = [], []
+    for original in view["progress"]:
+        event = original.copy()
+        shown.append(event)
+        k = event["cut"]
+        line = f"{event['alias']} T{event['transition']}#{event['occurrence']}"
+        if k is not None:
+            line += f" @{k}"
+        if event["status"] != "measured":
+            lines.append(f"{line} {event['status']}")
+            continue
+        line += f" {event['source_time']:g} w{event['source_wait']:g}/{event['live_wait']:g}"
+        then, now = event["overlap_then"], event["overlap_now"]
+        overlap = _windows(then, now)
+        if overlap:
+            line += " " + overlap
+        elif then is None or now is None:
+            line += " overlap unknown"
+        if detailed:
+            line += "".join(f" p{p} {a}>{b}" for p,a,b in event["capacity"])
+        else:
+            del event["capacity"]
+        if event["relation"] != "different":
+            line += " same timed state" if event["relation"] == "timed_state" else " same marking only"
+        lines.append(line)
+    return "\n".join([header, *lines]), shown
 
 
 def _comparison(net, topology, live, rows, facts, alias, case, k):
@@ -200,12 +321,14 @@ def build_reference(net, topology, episode, facts, key):
                           _timeline(net,topology,[*prefix,*actual])))
     if missing:
         header.append("No recorded state for " + ",".join(missing))
+    progress = _progress_rows(net, topology, episode, cases, aliases, facts, rows)
     return dict(header="\n".join(header), events=events, event_lines=event_lines, long_lines=long_lines,
+                progress=progress,
                 timelines=timelines, missing=missing, reference_J=ref)
 
 
 def history_text(view, level):
-    if level == "partial" or not view["timelines"]:
+    if level in ("focus", "partial") or not view["timelines"]:
         return ""
     if level == "full":
         header, field = "Machine events by time [T -take +return].", 0
@@ -241,14 +364,21 @@ def live_text(net, topology, state):
             ("\nReady inputs blocked " + " ".join(blocked) if blocked else ""))
 
 
-def compact_links(net):
+def compact_links(net, available=None):
     def outputs(t):
         return ",".join(f"p{p}" + (f"x{int(net.plus[p,t])}" if net.plus[p,t] != 1 else "")
                         + (f"({net.op_time[p]:g})" if net.op_time[p] else "")
                         for p in net.job_places if net.plus[p,t]) or "-"
     def arcs(places, matrix, t):
         return _units((p,int(matrix[p,t])) for p in places if matrix[p,t])
-    return " ".join(
-        f"{choice_label(t)}=T{t} " + arcs(net.job_places,net.minus,t) + ">" +
-        outputs(t) + " -" + arcs(net.resource_places,net.minus,t) +
-        " +" + arcs(net.resource_places,net.plus,t) for t in range(net.n_t))
+    links = []
+    for t in range(net.n_t):
+        label = f"{choice_label(t)}=T{t}"
+        if available is None or t in available:
+            label += " " + arcs(net.job_places,net.minus,t) + ">" + outputs(t)
+            for sign, matrix in (("-", net.minus), ("+", net.plus)):
+                units = arcs(net.resource_places,matrix,t)
+                if units != "-":
+                    label += " " + sign + units
+        links.append(label)
+    return " ".join(links)

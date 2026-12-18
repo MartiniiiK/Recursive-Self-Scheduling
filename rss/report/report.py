@@ -1019,13 +1019,18 @@ def write_agent_report(runner) -> None:
 
 def _memory_report(waves):
     """Count shared menu exposures once and actual execution prompts per draw."""
-    groups = {}
+    groups, timings = {}, {}
     revisions, contexts, views = [], [], []
     for (r, wave), items in waves.items():
         for _, info in items:
             menu = next((x for x in info["archive_choices"] if x.get("kind") == "memory"), None)
             if menu and menu["representative_draws"]:
                 groups[r, wave, info["start_group"]] = (menu, info.get("parent_draw"))
+            start = next((x for x in info["archive_choices"] if x.get("kind") == "start"), None)
+            if start and start.get("timing_rows"):
+                for row in start["timing_rows"]:
+                    if row["option"] == start["choice"]:
+                        timings[r, wave, info["start_group"]] = row
             if info.get("revision"):
                 revisions.append(info["revision"])
             contexts.extend(s["draft_context"] for s in info["segments"] if s.get("draft_context"))
@@ -1044,6 +1049,14 @@ def _memory_report(waves):
             f"{sum(bool(c['timing_only']) and not c['changed_orders'] for c in changes)} 条仅改变了资源取得时间。"]
     if contexts:
         lines.append(f"旧版有 {len(contexts)} 个执行段展示了单项底稿对照。")
+    if timings:
+        earlier = sum(bool(t["earliest"]) and t["earliest"]["arrival"] < t["arrival"]
+                      for t in timings.values())
+        shorter = sum(bool(t["shortest"]) and t["remaining"] is not None
+                      and t["shortest"]["remaining"] < t["remaining"] for t in timings.values())
+        lines.append(f"共 {len(timings)} 组选择了带时间对照的历史起点。"
+                     f"其中 {earlier} 组展示了更早到达同一赋时状态的完工案例，"
+                     f"{shorter} 组展示了比所选完工底稿余程更短的案例。两项可重叠。")
     if views:
         tables = [m for m in views if m["events"]]
         shown = sum(len(m["shown_ids"]) for m in views)
@@ -1057,6 +1070,14 @@ def _memory_report(waves):
             f"{len(replay)} 段标出了提案开始时冻结的完工参照。",
             f"已选历史及其来源说明共展示 {shown}/{chosen} 次，{partial} 段仅展示部分信息，"
             f"缺失或因预算省略的事件共 {missing} 条。展示次数不能证明模型采纳了某项经验。"])
+        progress = [m for m in views if m.get("progress") or m.get("omitted_progress")]
+        if progress:
+            rows = [e for m in progress for e in m["progress"]]
+            observed = sum(e["status"] == "measured" for e in rows)
+            omitted = sum(m["omitted_progress"] for m in progress)
+            lines.append(f"{len(progress)} 个执行段按现场进度对照所选案例。按案例和合法变迁计，"
+                         f"{observed} 行展示了同序次触发的实测时间，{len(rows)-observed} 行标明缺少观测，"
+                         f"{omitted} 行因预算省略。序次相同不能确定工件身份。")
     return lines
 
 

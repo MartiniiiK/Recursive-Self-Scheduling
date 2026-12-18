@@ -17,7 +17,7 @@ from rss.evolve.decision_feedback import wave_lessons
 from rss.evolve.fresh_handoff import audit_handoffs
 from rss.evolve.fresh_opportunity import FreshHistory, opportunity_text
 from rss.evolve.resource_facts import observe_moves, move_text
-from rss.evolve.schedule_reference import build_reference, history_text, live_text, compact_links
+from rss.evolve.schedule_reference import build_reference, history_text, live_text, compact_links, progress_table
 from rss.evolve.fresh_resources import resource_text
 from rss.evolve.fresh_quality import fresh_references
 from rss.evolve.plan_experience import (hypothesis_observations,
@@ -183,7 +183,7 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     rng = np.random.default_rng([int(runner.cfg.seed or 0) % (2**32), round_id,
                                 prompt_slot, len(episode.segments)])
     rng.shuffle(offered)
-    now = "  ".join(f"{choice_label(t)} advances clock by {legal[t]:g}" for t in offered)
+    now = " ".join(f"{choice_label(t)}={legal[t]:g}" for t in offered)
     intent = {
         "replay": "Decide which past arrangements to retain or change for an earlier finish.",
         "coverage": "Explore a legal opening or route not well represented in this run.",
@@ -193,8 +193,7 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                 f"Clock {state.clock:g}; executed firings {len(episode.actions)}; "
                 f"inherited firings {len(episode.prefix)}.\n"
                 f"Goal: minimize the completion time of all jobs. {intent}\n"
-                f"Offered first choices before sibling exclusions (current wait): {now}\n"
-                f"Decide which resources and alternatives matter here.")
+                f"Offered first choices before sibling exclusions (label=wait): {now}")
     if episode.target is not None:
         finish_bound = state.clock + remaining_time_bound(net, M, R, status_topology.tail)
         required += f"\nOptimistic finish bound here {finish_bound:g} (ignores contention)."
@@ -203,8 +202,7 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     if episode.draft:
         required += (f"\nEditing {episode.draft.draw} (makespan {episode.draft.cost:g}), "
                      f"chosen draft cuts {episode.edit_cuts}. Last draft anchor {episode.draft_cursor}. "
-                     "Draft positions refer to the original run. On reaching a later identical "
-                     "timed state the executor keeps the draft up to the next chosen edit or finish.")
+                     "Only an exact timed rejoin permits copying to the next edit or finish.")
     key = dispatch_state_key(state.marking, state.residual)
     # A loss belongs to the exact live timed state. A resource analogy below
     # must never transfer another state's reference, outcome or credit.
@@ -261,9 +259,8 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     selected_ids = [item["id"] for item in refs]
     feedback_lines = [feedback, f"Recent firings: {prior}" if prior else ""]
     previous = f"Your earlier plan: {episode.plan}" if episode.plan and not episode.example else ""
-    guide = ("You may retain, revise or ignore any past arrangement. New orders are allowed. "
-             "Overlaps are measured pairwise at firing, not time saved. "
-             "Ready means zero wait, not actual execution. Events refer to their own schedules.")
+    guide = ("Keep, revise or ignore any example. New orders are allowed. "
+             "Overlap measures concurrent processing. Ready means zero wait.")
     evidence = "\n".join(item["text"] for item in refs) or episode.contrast
     options = ("# Immediate effects of offered choices\n"
                + "\n".join(f"{choice_label(t)}={move_text(facts[t])}" for t in offered))
@@ -277,9 +274,9 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
                 f"T{t}={seen[t][0]:g}" for t in offered if t in seen)
     if not planning and episode.example:
         previous = "Your optional hypothesis: " + episode.plan
-    # Required live information, the frozen entry comparison and the complete
-    # selected-event table survive every ordinary level. Compression is by column.
-    for level in ("full", "compact", "summary", "overview", "partial", "minimal"):
+    # The agent's original anchors and the event for each live option have
+    # distinct semantics. Compress columns uniformly across selected sources.
+    for level in ("full", "compact", "summary", "overview", "brief", "focus", "partial", "minimal"):
         full = level == "full"
         rich = full or level == "compact"
         keep = level not in ("partial","minimal")
@@ -287,9 +284,15 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
         table = view["long_lines"] if rich else view["event_lines"]
         table_text = ""
         if table and not tiny:
-            table_text = ("Selected events. Wait and overlap values are draft/live; - absent, ? unknown."
+            table_text = ("Original anchors (fixed cuts). Wait and overlap values are draft/live; - absent, ? unknown."
                           + (" Capacity free/processing/ready-held then>now." if rich else "")
                           + "\n" + "\n".join(table))
+        progress_text, progress = progress_table(view, level)
+        legend = compact
+        if level in ("focus", "partial"):
+            # Retain all action labels. Shorten only the arc descriptions of
+            # transitions which are not legal at this decision point.
+            legend = compact_links(net, legal)
         selected_text = evidence if keep else ""
         if not keep and (refs or episode.cases):
             selected_text = ("Partial historical detail. "
@@ -298,10 +301,10 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
         parts = [
             required, guide if not tiny else "", status if full else compact_status,
             "# Transition labels\n" + links if full else
-            ("Legend input>output(duration) -take +return\n" + compact if not tiny else ""),
-            options if not tiny else "",
+            ("Legend input>output(duration) -take +return\n" + legend if not tiny else ""),
+            options if not tiny else "", view["header"], progress_text,
             "\n".join(filter(None,feedback_lines)) if rich else "",
-            previous if not tiny else "", view["header"],
+            previous if not tiny else "",
             resource_text(roles) if full else "",
             "# Earlier attempt at this timed state\n" + loss if loss and not tiny else "",
             direct_text if not tiny else "", selected_text,
@@ -330,11 +333,16 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
             omitted.extend(["per-event queues and capacities", "round narrative"])
             if handoffs:
                 omitted.append("interval details")
+        if level in ("focus", "partial", "minimal"):
+            omitted.extend(["machine totals", "arcs for unavailable transitions"])
         if not keep:
-            omitted.extend(["source descriptions", "machine totals"])
+            omitted.append("source descriptions")
+        if view["progress"] and level == "partial":
+            omitted.append("progress overlap")
         if tiny:
-            omitted.extend(["event rows", "action effects", "same-state history", "previous plan"])
+            omitted.extend(["event rows", "action effects", "same-state history", "previous plan", "progress rows"])
         manifest = dict(level=level, hypothesis_matches=matches, selected_ids=selected_ids, shown_ids=selected_ids if keep else [],
+                        progress=progress, omitted_progress=len(view["progress"])-len(progress),
                         events=[] if tiny else [e if rich else {k:v for k,v in e.items() if k != "capacity"}
                                                      for e in view["events"]], missing=view["missing"],
                         omitted_fields=omitted, omitted_events=len(table) if tiny else 0,

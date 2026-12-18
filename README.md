@@ -40,12 +40,13 @@ From the repository root on `RSS-V2`, use the existing Qwen environment with
 For a **new run of ChenFig6_444 only**, use
 
 ```bash
-python -u tools/run_sys2_96.py --only ChenFig6_444 --from-scratch
+python -u tools/run_sys2.py --only ChenFig6_444 --from-scratch
 ```
 
 The launcher prints a new directory under `runs/` and starts from Qwen with
 a fresh adapter and empty replay history. It runs startup self-distillation
-and 96 online rounds. It will refuse a nonempty explicit `--out`. To resume
+and **48 online rounds** of 16 proposals each (768 online proposals). It will
+refuse a nonempty explicit `--out`. To resume
 an interrupted run from a saved checkpoint, omit `--from-scratch` and pass
 `--only ChenFig6_444 --out PATH` with the printed campaign directory.
 Keep `protocol.json`, both CSVs, the attempt log, `record.sqlite` and
@@ -55,29 +56,33 @@ the run.
 For the full four-instance queue, use
 
 ```bash
-python -u tools/run_sys2_96.py
+python -u tools/run_sys2.py
 ```
 
 This runs Full RSS sequentially on `ChenFig6_444`, `333`, `222`, then `111`.
 Each instance starts independently with seed 1, 384 self-generated startup
 proposals and up to 48 distillation targets for 3 epochs. A single policy and
-replay archive carry through 96 rounds of 16 proposals, updating every round.
-The queue saves checkpoints at rounds 48 and 96. Rerun the same command after
+replay archive carry through 48 rounds of 16 proposals, updating every round.
+The queue saves checkpoints at rounds 24 and 48. Rerun the same command after
 an interruption to skip completed instances and resume the current one from
-round 48 if available. Use `--out PATH` for a separate run or `--dry-run` to
+round 24 if available. Use `--out PATH` for a separate run or `--dry-run` to
 inspect the commands.
 
-After each instance, check `runs/sys2_96_s1/summary.csv` for the within-run
-best at rounds 48 and 96 (including startup), the reduction, time per half,
+After each instance, check `summary.csv` in the printed campaign directory
+(`runs/sys2_48_s1/` for the default queue) for the within-run
+best at rounds 24 and 48 (including startup), the reduction, time per half,
 and the first proposal attaining the online best. The archived 48-round
-score is a separate reference. The total round count can appear in prompts,
-so the new first half can differ from the archive even with the same seed.
+score is a separate reference.
 `by_half.csv` splits fresh and replay proposals by half. Its hit rate counts
-verified completions at or below this run's round-48 incumbent divided by
+verified completions at or below this run's round-24 incumbent divided by
 all proposals of that type, including failures. The `fast_rate` column uses the
 same denominator and the first half's 25th percentile of completed makespans
 for that source as a fixed threshold. Each instance folder contains
 the attempt logs and run directories with `record.sqlite` and `report.md`.
+
+The earlier 96-round protocol remains available with `--rounds 96` or the
+legacy `tools/run_sys2_96.py` launcher. It uses its own output directory and
+compares rounds 48 and 96. Keep each campaign's original round count on resume.
 
 ### Single instance
 
@@ -137,9 +142,12 @@ Within each round the first wave executes before the second wave chooses its sta
 Both waves use the same adapter. The second wave sees the first wave's outcomes,
 ancestry, common prefix length and frozen timing references. Historical cases
 come from committed earlier rounds. Reading a case still allows starting from
-the initial marking. Each candidate cut shows a physical finish lower bound,
-the fastest observed tail if available, and cumulative outcomes for revisions
-starting there. Bounds describe the selected prefix and never exclude a cut.
+the initial marking. Each displayed cut shows its arrival and remaining duration.
+For the same marking and residual timers, E gives a completed schedule with
+the earliest observed arrival and S gives one with the shortest remaining
+duration. Both times come from the named visit. The two witnesses may differ.
+An unfinished case has no remaining duration. Both waves use evidence from
+earlier rounds. Bounds describe the selected prefix and never exclude a cut.
 The first screen rotates other verified representatives from `system_opening`
 through the available menu space. It shows measured processing differences
 and direct revision outcomes. Full history, the incumbent and fresh generation
@@ -160,7 +168,14 @@ A read-only case remains available during free generation. Only explicit editing
 permission and an exact match of marking and residual timers allow the executor
 to rejoin a draft. The policy can ignore or change the orders it reads.
 
-Each observation compares every selected event by original draw and cut.
+At every original decision boundary the policy sees two views of its selected
+cases. The original edit points stay attached to their source draw and cut.
+The live view uses the actual number of times each legal transition has fired,
+including inherited, sampled and copied actions. For each selected case the
+next occurrence gives a historical cut, firing time, wait and concurrent work
+when available. If that occurrence has no observed state, the view marks the
+gap explicitly. Counts identify events within an order and do not establish
+job identity or authorize copying across states.
 An unavailable transition has a missing input or capacity requirement and no
 current wait. Overlap measures the time shared by a new operation and a running
 token after the firing delay, separately for each surviving token. Releasing
@@ -177,11 +192,15 @@ require partial views. The report counts these and missing event rows.
 
 To audit a draw, inspect `draw.anchor_json.system` and the `prompt` table.
 
+* `archive_choices[].timing_rows` contains the displayed option indices and
+  arrival/remaining pairs. Match `option` to the final start's `choice`.
 * `selected_evidence` records source draws, cuts, measured intervals and selection
   prompt hashes. `planning_manifest` describes the shared replay planning input.
 * Each segment's `reference_manifest` lists selected and shown evidence IDs,
   event comparisons, omissions, legal actions and a digest of the delivered
   token IDs. The training reader verifies the digest before using the segment.
+  `events` retains the original references. `progress` reports the dynamic
+  comparisons by source and transition, including missing observations.
   `executed_actions` and `firing_times` refer only to actual execution.
 * `revision.verified_change` and `free_revision` record the first actual difference,
   resource order or timing changes and performance against both the chosen draft
@@ -191,8 +210,9 @@ To audit a draw, inspect `draw.anchor_json.system` and the `prompt` table.
 ### Read-only semantic checks
 
 With the same simulator as a run, the following checks use archived witnesses.
-The last two commands use a local Qwen tokenizer and load no model weights.
-Without `--tokenizer` they check text only. The wave fixture feeds recorded
+The tokenizer checks use a local Qwen tokenizer and load no model weights.
+The progress check requires the tokenizer for the 2600-token limit.
+The wave fixture feeds recorded
 actions into the current executor and verifies sibling reuse, execution and
 training inputs without generating new proposals.
 
@@ -202,6 +222,8 @@ python tools/check_resource_facts.py --ledger docs/results/verify_ChenFig5_33_f8
 python tools/check_resource_facts.py --ledger docs/results/huang_1111_role_3c1cc7b/record.sqlite.gz --instance Huang2012Fig1Revised_1111
 python tools/check_reference_ledger.py --tokenizer "$RSS_MODEL"
 python tools/check_reference_wave.py --tokenizer "$RSS_MODEL"
+python tools/check_timed_selection.py --tokenizer "$RSS_MODEL"
+python tools/check_progress_ledger.py --tokenizer "$RSS_MODEL"
 ```
 
 The paper and the current `evolve` profile agree on startup self-distillation.

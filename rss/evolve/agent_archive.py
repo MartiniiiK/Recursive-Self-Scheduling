@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 import hashlib
 import json
@@ -13,6 +13,9 @@ import numpy as np
 
 from rss.core.full_schedule import remaining_time_bound
 from rss.evolve.plan_experience import select_programs
+from rss.evolve.replay_timing import (
+    CutTimes, LEGEND as TIMING_LEGEND, Observation, timed_observations as _timed_observations,
+)
 from rss.evolve.archive_evidence import (
     case_reference, measured_reference, pair_reference, revision_change,
 )
@@ -211,7 +214,38 @@ def _compact(text, width):
     return text[:n].rsplit(" ", 1)[0] + " [...] " + text[-n:].split(" ", 1)[-1]
 
 
-def _encode_screen(runner, question, options):
+@dataclass(frozen=True)
+class _CutLabel:
+    times: CutTimes
+    detail: str
+    folded: str = ""
+    role: str = ""
+
+    def render(self, width=None):
+        core = self.role + self.times.text()
+        if width is None or len(core) + len(self.detail) <= width:
+            return core + self.detail
+        # The two measurements belong to one witnessed visit. Never slice
+        # through a source ID, drop its partner time or compress away a cut.
+        return core + (self.folded if width >= 120 else "") + " [...]"
+
+
+def _visible_labels(page):
+    return (page[0][0],) if len(page) == 1 else (page[0][0], page[-1][0])
+
+
+def _page_label(page, width=None):
+    labels = _visible_labels(page)
+    if not any(isinstance(item, _CutLabel) for item in labels):
+        text = labels[0] if len(page) == 1 else f"Browse {len(page)} entries: {labels[0]} ... {labels[-1]}"
+        return _compact(text, width)
+    size = width // len(labels) if width else None
+    ends = [item.render(size) if isinstance(item, _CutLabel) else _compact(item, size)
+            for item in labels]
+    return ends[0] if len(page) == 1 else f"Browse {len(page)} entries: {ends[0]} ... {ends[-1]}"
+
+
+def _encode_screen(runner, question, options, *, timed_pages=None):
     # The Qwen encoder left-truncates at the model cap. Fit the same screen
     # before storing it so no labelled option silently disappears.
     budget = runner.cfg.token_budget
@@ -221,7 +255,11 @@ def _encode_screen(runner, question, options):
     encode = getattr(runner.policy, "encode_intent_prompt_full", None) or runner.policy.encode_intent_prompt
     for width in (None, 360, 240, 120, 60, 36):
         context = _compact(question, width * 6) if width else question
-        labels = [_compact(text, width) for text in options]
+        if timed_pages:
+            context += TIMING_LEGEND
+            labels = [_page_label(page, width) for page in timed_pages] if width else options
+        else:
+            labels = [_compact(text, width) for text in options]
         body = context + "\n" + "\n".join(f"{choice_label(k)} {s}" for k, s in enumerate(labels))
         messages = [{"role":"system","content":"You direct the next scheduling proposals. Minimize verified makespan."},
                     {"role":"user","content":body+"\nChoose one letter."}]
@@ -247,18 +285,20 @@ def _browse(runner, menus, questions, audits, *, final=False, version=None, memo
             width = math.ceil(len(items) / (9 if optional else 10))
             pages = [[entries[0]]] if optional else []
             pages.extend(items[k:k+width] for k in range(0, len(items), width))
-            options = [p[0][0] if len(p)==1 else f"Browse {len(p)} entries: {p[0][0]} ... {p[-1][0]}"
-                       for p in pages]
+            options = [_page_label(p) for p in pages]
             # Shuffle rendered positions, preserving the full content of every page.
             seed = hashlib.sha256(f"{runner.cfg.seed}|{questions[i]}|{options}".encode()).digest()
             order = np.random.default_rng(int.from_bytes(seed[:8], "little")).permutation(len(pages))
             pages = [pages[j] for j in order]
             options = [options[j] for j in order]
-            messages, ids = _encode_screen(runner, questions[i], options)
+            timing_rows = [dict(option=k, **item.times.audit()) for k, page in enumerate(pages)
+                           for item in _visible_labels(page) if isinstance(item, _CutLabel)]
+            messages, ids = _encode_screen(runner, questions[i], options,
+                                           timed_pages=pages if timing_rows else None)
             sha = runner.store.put_prompt("archive_choice", json.dumps(messages), len(ids), ids)
             screens.append(pages)
             encoded.append(ids)
-            active.append((i, sha, "[...]" in messages[-1]["content"]))
+            active.append((i, sha, "[...]" in messages[-1]["content"], timing_rows))
         pending = {}
         if encoded:
             if final:
@@ -274,8 +314,10 @@ def _browse(runner, menus, questions, audits, *, final=False, version=None, memo
             else:
                 choices = select_programs(runner.policy, encoded, screens, runner.cfg.temperature, batch)
             runner.cost["model_calls"] += math.ceil(len(encoded)/batch)
-            for draw_no, ((i, sha, compact), options, idx) in enumerate(zip(active, screens, choices)):
+            for draw_no, ((i, sha, compact, timing_rows), options, idx) in enumerate(zip(active, screens, choices)):
                 decision = {"prompt_sha": sha, "choice": idx, "partial_menu": compact}
+                if timing_rows:
+                    decision["timing_rows"] = timing_rows
                 if memory:
                     # Record the rendered order, not the rotation before shuffling.
                     keys = [page[0][1] for page in options]
@@ -547,6 +589,8 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
     menus, questions = [], []
     keys = {dispatch_state_key(*step[:2]) for cases in selected for case in cases for step in case.steps.values()}
     witnesses = runner._system._witnesses(sorted(keys)) if keys else {}
+    initial_key = dispatch_state_key(runner.net.start, runner._roll().R0.ravel()) if keys else None
+    observations = _timed_observations(runner.store.con, keys, rr, costs, initial_key)
     for i, cases in enumerate(selected):
         if len(cases) == 2 and not contrasts[i]:
             refs[i].append(pair_reference(*cases, selection[i][cases[1].draw][1]))
@@ -580,26 +624,38 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
                 ident = f"{case.draw}@{cut}"
                 if ident not in details:
                     key = dispatch_state_key(mark, residual)
-                    fastest = min((v for v in witnesses.get(key, {}).values()
-                                   if costs.get(v[1]) is not None), default=None)
+                    early, short = observations.get(key, (None, None))
+                    # Preserve the scorer's exact witness in a tie. A ledger
+                    # opened for retrospective auditing may already have
+                    # overwritten that action with a later round's witness.
+                    frozen = min((v for v in witnesses.get(key, {}).values()
+                                  if costs.get(v[1]) is not None), default=None)
+                    if frozen and (not short or frozen[0] <= short.remaining):
+                        remaining, ref, ref_cut = frozen
+                        short = Observation(ref, ref_cut, costs[ref] - remaining, remaining)
+                    own = Observation(case.draw, cut, clock, case.cost-clock if case.cost is not None else None)
+                    times = CutTimes(own, early, short)
                     lb = clock + remaining_time_bound(runner.net, mark, residual, runner._system.tail,
                                                       shape=runner._system.shape)
-                    text = (f"{ident} clock {clock:g}, optimistic finish bound {lb:g}, "
+                    text = (f", optimistic finish bound {lb:g}, "
                             f"legal {','.join(map(str, legal))}, took T{case.actions[cut]} waited {wait:g}")
                     held = [f"p{p}={int(mark[p])}/{int(runner.net.start[p])}" for p in runner.net.resource_places
                             if mark[p] < runner.net.start[p]]
                     text += ". Free capacity " + (", ".join(held) or "all available")
-                    if fastest:
-                        remaining, ref, ref_cut = fastest
-                        arrival = costs[ref] - remaining
-                        text += (f". Same-state best tail {remaining:g} at {ref}@{ref_cut} "
-                                 f"(arrived {arrival:g}), finish here {clock+remaining:g}")
+                    folded = f" bound {lb:g}"
                     if best and lb >= best[0]:
                         text += ". This prefix cannot beat the run best"
-                    if fastest and lb >= clock + remaining:
+                        folded += " no record"
+                    if short and lb >= clock + short.remaining:
                         text += ". No room to beat this tail"
-                    text += ". Starts here: " + revisions[case.draw, cut].describe(case.cost)
-                    details[ident] = text
+                        folded += " no tail gain"
+                    history = revisions[case.draw, cut]
+                    text += ". Starts here: " + history.describe(case.cost)
+                    if history.compared:
+                        folded += f" {history.beat_reference}/{history.compared} beat frozen reference"
+                    if history.attempts and case.cost is not None:
+                        folded += f" {history.improved} beat draft"
+                    details[ident] = _CutLabel(times, text, folded)
                     locations[ident] = (case, cut, lb)
                 opts.append((details[ident], ident))
         menus.append(opts)
@@ -614,7 +670,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
         for ident in dict.fromkeys([nominees[i], *measured_cuts.get(i, ())]):
             if ident in locations:
                 role = "Compared edit" if ident in measured_cuts.get(i, ()) else "Nominated cut"
-                opts.append((role + ": " + details[ident], ident))
+                opts.append((replace(details[ident], role=role + ": "), ident))
         final_menus.append(opts)
         questions.append(summary + f" Slots {groups[i]}. Choose the actual start. " + selected_description(i))
     starts = _browse(runner, final_menus, questions, audits, final=True, version=version)
@@ -626,14 +682,15 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
         opts = []
         if case and case.cost is not None:
             opts = [("Generate the entire remaining suffix freely", None),
-                    ("Revise here, then keep the rest of this draft on exact rejoin", (cut,))]
+                    (_CutLabel(details[start].times, "",
+                               role="Revise here, then keep the rest of this draft on exact rejoin. "), (cut,))]
             for later in case.steps:
                 ident = f"{case.draw}@{later}"
                 if later > cut and ident in details:
-                    mark, _, clock, wait = case.steps[later]
+                    mark, _, _, wait = case.steps[later]
                     legal = ",".join(f"T{t}" for t in np.flatnonzero(runner.net.enabled(np.asarray(mark))))
-                    opts.append((f"Also edit cut {later}: clock {clock:g}, draft T{case.actions[later]} "
-                                 f"wait {wait:g}, legal {legal}",
+                    description = f", draft T{case.actions[later]} wait {wait:g}, legal {legal}"
+                    opts.append((_CutLabel(details[ident].times, description, role="Also edit "),
                                  (cut, later)))
         revisions.append(opts)
         revision_questions.append(f"Choose edits to draft {start}. Replacements may use any legal firing. "
@@ -677,7 +734,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version):
             case, cut, lb = locations[start]
             mark, residual, clock, _ = case.steps[cut]
             key = dispatch_state_key(mark, residual)
-            # The start screen and scoring use one frozen observation.
+            # Keep the frozen scoring reference independent of menu display.
             best = min((v for v in witnesses.get(key, {}).values()
                         if costs.get(v[1]) is not None), default=None)
             remaining, ref, ref_cut = best if best else ((case.cost-clock,case.draw,cut) if case.cost is not None else (None,None,None))

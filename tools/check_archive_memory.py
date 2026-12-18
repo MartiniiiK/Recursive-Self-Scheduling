@@ -36,6 +36,7 @@ def check(con):
       create table system_opening(draw_id, round_id, J, family);
       create table system_outcome(draw_id, J, exact, parent_draw, cut);
       create table system_resource_contrast(round_id, state_key, facts);
+      create table system_visit(draw_id,cut,round_id,state_key,action,arrival,remaining);
     """)
     def add(draw, first, cost, rr=1, parent=None, last=9):
         witness = dict(g=[0, cost], states=[[1], [1]], rs=[[0], [0]])
@@ -110,6 +111,50 @@ def check(con):
         targets, fresh = archive.choose_agendas(runner, 4, [0,1], 1, "", "v")
         assert not targets and fresh[0].draft is None
         assert fresh[0].references[0]["draw"] == fresh[0].cases[0].draw
+    check_cut_times(runner)
+
+
+def check_cut_times(runner):
+    """One exact state, different arrivals and tails, including the same next action."""
+    con = runner.store.con
+    state, other = (archive.dispatch_state_key([1], [clock]) for clock in (1, 2))
+    visits = [
+        ("slow", 3, 1, state, 5, 3, 25), ("fast", 6, 2, state, 5, 9, 4),
+        ("different-timer", 3, 1, other, 5, 1, 1),
+        ("same-round", 1, 3, state, 5, 2, 1), ("later", 1, 4, state, 5, 1, 1),
+    ]
+    con.executemany("insert into system_visit values (?,?,?,?,?,?,?)", visits)
+    costs = {draw: a+r for draw, _, _, _, _, a, r in visits}
+    # Supply future costs deliberately. The round cutoff must also be in the lookup.
+    prior = archive._timed_observations(con, {state}, 3, costs, None)
+    early, short = prior[state]
+    assert early == ("slow", 3, 3, 25) and short == ("fast", 6, 9, 4)
+    assert archive._timed_observations(con, {state}, 4, costs, None)[state][0].draw == "same-round"
+    own = archive.Observation("failed", 1, 5., None)
+    orphan = archive.CutTimes(own, None, None)
+    assert orphan.text() == "failed@1 clock 5/? E=- S=-"
+    # Exercise both page ends under the actual menu shrinking path. No model obtains
+    # the unobserved sum of the two measurements as a finish or a suggestion.
+    labels = [archive._CutLabel(archive.CutTimes(own._replace(cut=i), early, short), " detail"*400)
+              for i in range(37)]
+    menu = [(label, i) for i, label in enumerate(labels)]
+    audits = [[]]
+    policy = runner.policy
+    start = runner.cost["model_calls"]
+    with patch.object(policy, "sample_schedule_batch", return_value=[dict(plan=[0])]):
+        chosen, = archive._browse(runner, [menu], ["Pick"], audits)
+    assert len(audits[0]) == runner.cost["model_calls"]-start == 2
+    assert any(r["cut"] == chosen and r["option"] == 0 for r in audits[0][-1]["timing_rows"])
+    assert len(audits[0][0]["timing_rows"]) == 19
+    for decision in audits[0]:
+        prompt = decision["prompt_sha"]
+        assert decision["partial_menu"] and "arrival/remaining" in prompt
+        assert "finish here" not in prompt and "same-round" not in prompt
+        for row in decision["timing_rows"]:
+            line = prompt.splitlines()[row["option"]+1]
+            assert labels[row["cut"]].times.text() in line
+            assert row["remaining"] is None and row["earliest"] == early._asdict()
+            assert row["shortest"] == short._asdict()
 
 
 def check_real_menus(r):
