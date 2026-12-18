@@ -33,7 +33,14 @@ def trajectory(path: Path, *, dispatch: bool, evolve: bool = False):
         experience = list(db.execute(
             "select * from dispatch_outcome order by round_id, draw_id")) if dispatch else []
         if evolve:
+            # Compare the complete causal Turn ledger across the restart.
+            # Timing measurements are intentionally excluded.
+            turns = list(db.execute(
+                "select round_id,json_extract(update_json,'$.turn_rounds'),"
+                "json_extract(update_json,'$.turn_credit'),json_extract(update_json,'$.updated') "
+                "from round order by round_id"))
             experience = list(db.execute("select * from system_outcome order by round_id, draw_id"))
+            experience += turns
             experience += list(db.execute("select * from system_lesson order by round_id, state_key, slower, faster"))
             experience += list(db.execute("select * from system_opening order by opening"))
             experience += list(db.execute("select * from system_evidence order by draw_id, cut"))
@@ -167,7 +174,13 @@ def check_resume(out: Path, *flags: str, dispatch: bool = False, evolve: bool = 
                 assert len(set(starts)) <= 1, "siblings must observe the same state and prompt"
             updates = [json.loads(raw) for raw, in db.execute(
                 "select update_json from round where round_id > 2 and update_json is not null")]
-        assert any(row["updated"] and row.get("system_proposals") for row in updates)
+        assert updates and all(row["system_proposals"] for row in updates)
+        for row in updates:
+            assert len(row["turn_credit"]) == cfg["slots"]
+            signal = any(abs(t["advantage"]) >= 1e-12 for d in row["turn_credit"] for t in d["turns"])
+            assert row["updated"] == signal, row.get("reason")
+            if not signal:
+                assert row["reason"] == "every advantage is zero in this block"
 
 
 def main():

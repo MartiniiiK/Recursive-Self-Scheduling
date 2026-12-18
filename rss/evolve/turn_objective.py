@@ -1,0 +1,206 @@
+"""Online Turn credit for the absolute best verified makespan.
+
+Only executed policy decisions enter the score. Each verified improvement
+is shared among the proposals that achieved it. Only the auxiliary utility
+is averaged over proposals. No gradients flow through the archive or baseline.
+"""
+import json
+import math
+from statistics import median
+
+import numpy as np
+
+from rss.evolve.system_training import turn_samples
+
+PROTOCOL = "absolute_makespan_turn_v1"
+FEATURES = ("intercept", "fired_before", "elapsed_before", "enabled_before",
+            "active_before")
+
+
+def _verified(draw):
+    j = draw.get("J")
+    return (j is not None and math.isfinite(j) and j >= 0 and draw.get("exact")
+            and draw.get("terminal") == "completed" and draw.get("rss_proposed")
+            and draw.get("replay_ok") and not draw.get("moved") and not draw.get("inserted")
+            and draw.get("actual") == draw.get("plan"))
+
+
+def _values(costs, references, best):
+    """Reprice all proposals with *this* round's frozen distribution.
+
+    Integrate the empirical upper tail with prefix sums. A deadlock has no
+    makespan and zero delivery utility. No artificial completion time is used.
+    """
+    if best is None or not references:
+        return np.zeros(len(costs), dtype=np.float64)
+    x = np.sort(np.asarray(references, dtype=np.float64))
+    suffix = np.r_[np.cumsum(x[::-1])[::-1], 0.]
+    capped = np.asarray([max(best, c) if c is not None else x[-1] for c in costs])
+    pos = np.searchsorted(x, capped, side="right")
+    return np.maximum(0., suffix[pos] - (len(x) - pos) * capped) / len(x)
+
+
+def delivery_gains(costs, best):
+    """Allocate the measured drop once, with zero for noncontributors.
+
+    Split each interval of improved makespan equally between the completed
+    proposals reaching that threshold. This is the Shapley allocation for
+    v(S)=max_{i in S}(best-J_i)_+. One sort and a sweep suffice.
+    """
+    gains = [0.] * len(costs)
+    if best is None:
+        return gains
+    improvements = sorted((best - j, i) for i, j in enumerate(costs)
+                          if j is not None and j < best)
+    previous = share = 0.
+    for k, (amount, i) in enumerate(improvements):
+        share += (amount - previous) / (len(improvements) - k)
+        gains[i] = share
+        previous = amount
+    return gains
+
+
+def freeze(history, references, best):
+    """Fit E[U | pre-Turn facts] with mass one per historical proposal."""
+    prior = [item for item in history if item["outcome"] in ("completed", "physical_deadlock")]
+    labels = _values([d["J"] for d in prior], references, best)
+    peak = float(_values([best], references, best)[0])
+    scale = math.sqrt(float(np.mean(labels**2))) if labels.size else 0.
+    beta = np.zeros(len(FEATURES))
+    x, y, weight = [], [], []
+    rank = 0
+    for d, u in zip(prior, labels):
+        k = len(d["turns"])
+        for t in d["turns"]:
+            x.append(t["pre_features"])
+            y.append(u)
+            weight.append(1. / math.sqrt(k))
+    if x and peak:
+        w = np.asarray(weight)
+        beta, _, rank, _ = np.linalg.lstsq(np.asarray(x) * w[:, None],
+                                           np.asarray(y) * w, rcond=None)
+    if not np.isfinite(beta).all() or not math.isfinite(scale):
+        raise ArithmeticError("invalid historical Turn fit")
+    return {"features": list(FEATURES), "coefficients": beta.tolist(), "rank": int(rank),
+            "history_proposals": len(prior), "history_turns": len(x),
+            "references": list(references), "utility_cap": peak,
+            "rms": scale, "scale": scale or 1.}
+
+
+def _past_blocks(runner, lo):
+    # The checkpoint stores block_log. Rebuild from the compact credit records
+    # on a database-only restart, without decoding any old prompts or witnesses.
+    expected = list(range(1, lo))
+    blocks = [b for b in runner.block_log if b.get("rounds") and max(b["rounds"]) < lo]
+    if [r for b in blocks for r in b["rounds"]] != expected:
+        blocks = [json.loads(row[0]) for row in runner.store.con.execute(
+            "select stats_json from block where status in ('done','skipped') "
+            "and json_extract(rounds_json,'$[#-1]')<? order by block_id", (lo,))]
+    if ([r for b in blocks for r in b["rounds"]] != expected
+            or any(b.get("turn_protocol") != PROTOCOL for b in blocks)):
+        raise ValueError("missing or incompatible Turn history; start a new evolve run")
+    return blocks
+
+
+def _annotate(draw, parts, utility, fit, r, gain, local_weight):
+    complete = _verified(draw)
+    outcome = "completed" if complete else ("physical_deadlock" if parts else "unscored")
+    system = (draw.get("anchor") or {}).get("system") or {}
+    entry = dict(round_id=r, draw_id=draw["draw_id"], root=system.get("root"),
+                 parent_draw=system.get("parent_draw"), J=draw["J"] if complete else None,
+                 outcome=outcome, delivery_gain=gain,
+                 utility=utility if outcome != "unscored" else None, turns=[])
+    occupied = set()
+    for s in parts:
+        if s["outcome"] != outcome or s["unit"] != draw["draw_id"] or s["J"] != entry["J"]:
+            raise ValueError(f"inconsistent Turn source {draw['draw_id']}")
+        f = s["pre_features"]
+        baseline = float(np.clip(np.dot(f, fit["coefficients"]), 0., fit["utility_cap"]))
+        residual = utility - baseline
+        advantage = (gain + local_weight * residual) / fit["scale"]
+        if not complete and (gain != 0. or utility != 0. or advantage > 0.):
+            raise ArithmeticError("a failed proposal cannot earn positive Turn credit")
+        indices = [s["start"] + k for k, w in enumerate(s["token_mask"] or [1]*len(s["plan"])) if w]
+        if not indices or occupied.intersection(indices) or not math.isfinite(advantage):
+            raise ValueError(f"invalid or duplicate score in {s['unit']}")
+        occupied.update(indices)
+        s.update(turn_round=r, turn_advantage=advantage, update_key=(r, PROTOCOL))
+        entry["turns"].append(dict(start=s["start"], index=s["turn_index"],
+                                   active=len(indices), action_indices=indices,
+                                   prompt_sha=s["prompt_sha"], pre_features=list(f),
+                                   baseline=baseline, residual=residual, advantage=advantage))
+    return entry
+
+
+def turn_block(runner, draws, lo, hi, policy_version, skipped):
+    """Read only pre-round evidence for baseline, scale and reference values.
+
+    Process a multi-round update in chronological order, even though all its
+    proposals were sampled under the same policy. The round table is an
+    independent cross-check of the absolute, once-per-round delivery ledger.
+    """
+    con = runner.store.con
+    boot = [float(j) for j, in con.execute(
+        "select J from draw where round_id=0 and training_protocol='self_distillation' "
+        "and terminal='completed' and exact=1 and replay_ok=1 and J is not null")]
+    best = min(boot, default=None)
+    initial = best
+    refs = [float(median(boot))] if boot else []
+    history = []
+    for block in _past_blocks(runner, lo):
+        history.extend(block["turn_credit"])
+        for prev in block["turn_rounds"]:
+            if prev["B_before"] != best:
+                raise ValueError("inconsistent prior delivery ledger")
+            best = prev["B_after"]
+            if initial is None:
+                initial = best
+            if prev["round_best"] is not None:
+                refs.append(prev["round_best"])
+    horizon = int(runner.cfg.rounds)
+    if not 1 <= lo <= hi <= horizon:
+        raise ValueError("Turn block outside configured run horizon")
+    samples, credit, summaries = [], [], []
+    cache = {}
+    for r in range(lo, hi + 1):
+        batch = [d for d in draws if int(d["round"]) == r]
+        n = len(batch)
+        if (n != int(runner.cfg.slots) or n == 0 or len({d["draw_id"] for d in batch}) != n
+                or any(d.get("training_protocol") != "system_tokens" for d in batch)):
+            raise ValueError(f"round {r} has an incomplete or mixed proposal ledger")
+        fit = freeze(history, refs, best)
+        lam = (horizon - r) / (horizon - 1) if horizon > 1 else 0.
+        costs = [float(d["J"]) if _verified(d) else None for d in batch]
+        round_best = min((j for j in costs if j is not None), default=None)
+        after = min((j for j in (best, round_best) if j is not None), default=None)
+        recorded = con.execute("select incumbent_before,incumbent_after from round where round_id=?",
+                               (r,)).fetchone()
+        if recorded is None or tuple(recorded) != (best, after):
+            raise ValueError(f"verified costs disagree with round {r} incumbents {best}, {after}")
+        # If bootstrap failed, first delivery establishes the origin. No
+        # fictitious infinite saving or finite penalty for an unsolved instance.
+        if initial is None:
+            initial = after
+        delta = best - after if best is not None else 0.
+        gains = delivery_gains(costs, best)
+        if not math.isclose(math.fsum(gains), delta, rel_tol=1e-12, abs_tol=1e-12):
+            raise ArithmeticError("proposal delivery gains must sum to the verified drop")
+        summary = dict(fit, round_id=r, horizon=horizon, proposals=n, round_best=round_best,
+                       B_before=best, B_after=after, initial=initial, delta=delta,
+                       absolute_return=-after if after is not None else None,
+                       local_weight=lam/n, contributors=sum(g > 0 for g in gains))
+        summary["lambda"] = lam
+        summaries.append(summary)
+        for d, u, gain in zip(batch, _values(costs, refs, best), gains):
+            parts = turn_samples(runner, d, policy_version, cache)
+            if not parts:
+                skipped.append({"reason": "no verified freely sampled system Turn",
+                                "draw": d["draw_id"]})
+            entry = _annotate(d, parts, float(u), fit, r, gain, lam/n)
+            samples.extend(parts)
+            credit.append(entry)
+            history.append(entry)
+        if round_best is not None:
+            refs.append(round_best)
+        best = after
+    return samples, dict(turn_protocol=PROTOCOL, turn_rounds=summaries, turn_credit=credit)

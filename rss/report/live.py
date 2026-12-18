@@ -1,8 +1,6 @@
-"""Live run figure: rewritten after every round, never only at the end.
+"""The evolve monitor follows committed online rounds, including empty rounds.
 
-The point is to watch the *mechanism* while it runs, not to look at a pretty picture
-afterwards.  Each panel answers one question the last 48-round post-mortem had to be
-answered with SQL:
+The legacy dashboard retains its original diagnostics:
 
 1. is the incumbent actually moving, and where did it move?
 2. which channel produces the good candidates?
@@ -19,13 +17,10 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Optional
-
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.ticker import MaxNLocator  # noqa: E402
 
 FAMILY = {
     "anchor_suffix": "edit",
@@ -42,6 +37,32 @@ COLOR = {"edit": "#1f77b4", "plan": "#9467bd", "recombine": "#2ca02c",
 
 
 # ----------------------------------------------------------------------- data
+def _progress(store) -> dict:
+    """Round zero is a starting record. Only verified online draws enter the points."""
+    db = store.con
+    rows = list(db.execute("""
+        with online as (
+            select round_id, case when terminal='completed' and exact=1 and replay_ok=1
+                and rss_proposed=1 then J end as cost
+            from draw where lane='system' and round_id>0
+        )
+        select r.round_id, r.incumbent_before, r.incumbent_after,
+               count(d.round_id), count(d.cost), min(d.cost)
+        from round r left join online d on d.round_id=r.round_id
+        where r.round_id>0 group by r.round_id order by r.round_id
+    """))
+    initial = rows[0][1] if rows else db.execute(
+        "select min(J) from draw where round_id=0 and replay_ok=1 and exact=1"
+    ).fetchone()[0]
+    series = [dict(round=r, proposals=n, completed=c, round_best=best, incumbent=after)
+              for r, _, after, n, c, best in rows]
+    last = rows[-1][0] if rows else 0
+    return dict(rounds=[row[0] for row in rows], B0=initial, series=series,
+                record=[(r, j) for r, j in db.execute(
+                    "select round_id, new_J from record where round_id between 1 and ? "
+                    "order by seq", (last,))])
+
+
 def _rows(store, sql: str, args: tuple = ()) -> list:
     try:
         return list(store.con.execute(sql, args))
@@ -49,8 +70,13 @@ def _rows(store, sql: str, args: tuple = ()) -> list:
         return []
 
 
-def collect(store) -> dict:
+def collect(store, *, evolve: Optional[bool] = None) -> dict:
     """Everything the figure needs, read from committed rows only."""
+    if evolve is None:  # Standalone tools/live_plot.py has no runner.
+        evolve = bool(_rows(store, "select 1 from draw where lane='system' "
+                                   "or training_protocol='self_distillation' limit 1"))
+    if evolve:
+        return _progress(store)
     rounds = _rows(store, "select round_id, incumbent_before, incumbent_after, "
                           "metrics_json, update_json from round order by round_id")
     draws = _rows(store, "select round_id, lane, training_protocol, J, parent_j, exact "
@@ -98,6 +124,8 @@ def collect(store) -> dict:
 
 # --------------------------------------------------------------------- figure
 def _panel(fig, idx, title: str):
+    from matplotlib.ticker import MaxNLocator
+
     ax = fig.add_subplot(3, 2, idx)
     ax.set_title(title, fontsize=9, loc="left")
     ax.tick_params(labelsize=7)
@@ -106,11 +134,80 @@ def _panel(fig, idx, title: str):
     return ax
 
 
+@contextmanager
+def _atomic_file(path):
+    """Each writer gets its own temporary file, even with a concurrent watcher."""
+    tmp = NamedTemporaryFile(dir=Path(path).parent, delete=False)
+    try:
+        with tmp:
+            yield tmp
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def _fmt(value):
+    return "n/a" if value is None else f"{value:g}"
+
+
+def _draw_progress(data, path, net_name):
+    from matplotlib.figure import Figure
+    from matplotlib.ticker import MaxNLocator
+
+    series, initial = data["series"], data["B0"]
+    latest = series[-1] if series else dict(round=0, incumbent=initial, round_best=None)
+    r = latest["round"]
+    total = data.get("total_rounds")
+    label = f"{r}/{total}" if total else str(r)
+    stats = (f"Start  {_fmt(initial)}      Round best  {_fmt(latest['round_best'])}"
+             f"      Best so far  {_fmt(latest['incumbent'])}")
+    if series:
+        stats += f"      Completed  {latest['completed']}/{latest['proposals']}"
+    fig = Figure(figsize=(9.6, 4.6), dpi=130)
+    fig.text(.09, .91, f"{net_name or 'RSS'}    |    Round {label}",
+             size=15, weight="bold", color="#18334c")
+    fig.text(.09, .845, stats, size=11, color="#18334c")
+    ax = fig.add_axes([.09, .21, .88, .58])
+    xs = data["rounds"]
+    ax.plot(xs, [s["round_best"] for s in series], "o", color="#176cb1", ms=5,
+            label="Round best", zorder=3)
+    ax.step([0] + xs, [initial] + [s["incumbent"] for s in series], where="post",
+            lw=2, color="#cf382e", label="Best so far")
+    if initial is not None:
+        ax.plot(0, initial, "D", color="#cf382e", ms=5, label="Start")
+    empty = [s["round"] for s in series if not s["completed"]]
+    if empty:
+        ax.plot(empty, [.025] * len(empty), "x", transform=ax.get_xaxis_transform(),
+                color="#596470", ms=5, label="No completion")
+    ax.set_xlim(-.35, max(1, r) + .35)
+    ax.xaxis.set_major_locator(MaxNLocator(nbins=12, integer=True))
+    if latest["incumbent"] is None:
+        ax.set_yticks([])
+        ax.text(.5, .5, "Awaiting a verified schedule", ha="center", transform=ax.transAxes)
+    else:
+        ax.margins(y=.12)
+    ax.set_xlabel("Round")
+    ax.set_ylabel("Makespan")
+    ax.grid(alpha=.2)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    fig.legend(loc="lower center", ncol=4, frameon=False, fontsize=9)
+    with _atomic_file(path) as tmp:
+        fig.savefig(tmp, format="png")
+    return path
+
+
 def render(data: dict, path: str, *, net_name: str = "", refs: Optional[dict] = None,
            state: Optional[dict] = None) -> str:
+    import matplotlib
+    matplotlib.use("Agg")
+    if "series" in data:
+        return _draw_progress(data, path, net_name)
+    import matplotlib.pyplot as plt
+
     refs = refs or {}
-    rounds = data["rounds"] or [0]
-    last = max(rounds)
+    rounds = data["rounds"]
+    last = max(rounds, default=0)
 
     fig = plt.figure(figsize=(13.0, 11.0), dpi=130)
     fig.suptitle(f"{net_name}: self-evolution round {last}"
@@ -218,29 +315,52 @@ def render(data: dict, path: str, *, net_name: str = "", refs: Optional[dict] = 
     ax.legend(fontsize=6)
 
     fig.tight_layout(rect=(0, 0, 1, 0.97))
-    tmp = f"{path}.tmp"
-    fig.savefig(tmp, format="png")
-    plt.close(fig)
-    os.replace(tmp, path)
+    try:
+        with _atomic_file(path) as tmp:
+            fig.savefig(tmp, format="png")
+    finally:
+        plt.close(fig)
     return path
 
 
+_PAGE = b"""<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RSS live makespan</title>
+<img id="plot" alt="RSS live makespan" style="display:block;width:min(100%,1248px);margin:auto"
+     src="live.png">
+<script>setInterval(() => {
+  document.getElementById("plot").src = "live.png?t=" + Date.now();
+}, 5000);</script>"""
+
+
 def write_live(runner, *, name: str = "live.png") -> str:
-    """Rewrite the run's live figure from its own committed rows.  Never raises."""
+    """Publish the image before advancing the JSON round counter."""
+    out = Path(runner.cfg.out_dir)
+    path = str(out / name)
+    evolve = getattr(runner.cfg, "search_policy", "") == "evolve"
+    data = collect(runner.store, evolve=evolve)
+    incumbent = runner.ledger.best_J
+    snapshot = dict(rounds=data["rounds"][-1] if data["rounds"] else 0,
+                    rss_best=runner.ledger.rss_best_J, incumbent=incumbent,
+                    records=data["record"])
+    if evolve:
+        data["total_rounds"] = runner.cfg.rounds
+        snapshot.update(B0=data["B0"], total_rounds=runner.cfg.rounds, series=data["series"],
+                        round_best=data["series"][-1]["round_best"] if data["series"] else None)
+    render(data, path, net_name=getattr(runner.net, "name", ""),
+           state="" if incumbent is None else f"RSS incumbent {incumbent:g}")
+    if name == "live.png" and not (out / "live.html").exists():
+        with _atomic_file(out / "live.html") as tmp:
+            tmp.write(_PAGE)
+    with _atomic_file(out / "live.json") as tmp:
+        tmp.write(json.dumps(snapshot, allow_nan=False).encode("utf-8"))
+    return path
+
+
+def refresh_live(runner, r: int) -> None:
+    """A plotting error must be visible without interrupting the optimizer."""
     try:
-        out = str(getattr(runner.cfg, "out_dir", "."))
-        path = os.path.join(out, name)
-        data = collect(runner.store)
-        best = runner.ledger.rss_best_J
-        incumbent = runner.ledger.best_J
-        state = "" if incumbent is None else f"RSS incumbent {float(incumbent):g}"
-        render(data, path, net_name=getattr(runner.net, "name", ""),
-               state=state)
-        with open(os.path.join(out, "live.json"), "w") as f:
-            json.dump({"rounds": data["rounds"][-1] if data["rounds"] else 0,
-                       "rss_best": best,
-                       "incumbent": incumbent,
-                       "records": data["record"]}, f, default=str)
-        return path
-    except Exception:                                        # noqa: BLE001
-        return ""
+        path = write_live(runner)
+        print(f"[plot] {path} (r{r}, best={_fmt(runner.ledger.best_J)})", flush=True)
+    except Exception as exc:
+        print(f"[plot] failed at r{r}: {exc!r}", flush=True)

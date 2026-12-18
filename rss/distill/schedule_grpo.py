@@ -243,6 +243,7 @@ class PlanRow:
     feasibility_credit: Optional[tuple] = None
     step_logps: Optional[list] = None
     length_weighted: bool = False
+    turn_round: Optional[int] = None
 
 
 @dataclass
@@ -254,6 +255,11 @@ class PlanBlock:
 
     def __len__(self) -> int:
         return len(self.rows)
+
+    def scored_rows(self):
+        """One row order for the frozen reference, gradient and trust check."""
+        return [r for r in self.rows if r.turn_round is not None or r.J is not None
+                or r.feasibility_credit is not None or r.start_advantage is not None]
 
 
 def fresh_proposal_credit(outcomes, reference, sigma, variant):
@@ -293,7 +299,12 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
     """
     blk = PlanBlock()
     buckets: Dict[tuple, List[int]] = {}
+    turns = any("turn_round" in s for s in samples)
     for s in samples:
+        if turns and (s.get("turn_round") is None or not math.isfinite(s["turn_advantage"])
+                      or any(s.get(k) is not None for k in (
+                          "feasibility_credit", "start_advantage", "record_advantage", "fresh_reference"))):
+            raise ValueError("inconsistent or mixed Turn credit")
         blk.rows.append(PlanRow(
             draw_id=s["draw_id"], sample=len(blk.rows),
             prompt_ids=list(s["prompt_ids"]), label_ids=list(s["label_ids"]),
@@ -307,10 +318,17 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             menu_vocab=s.get("menu_vocab"), start_advantage=s.get("start_advantage"),
             feasibility_credit=s.get("feasibility_credit"),
             step_logps=s.get("step_logps"),
-            length_weighted=bool(s.get("length_weighted"))))
+            length_weighted=bool(s.get("length_weighted")),
+            turn_round=s.get("turn_round")))
         buckets.setdefault(group_key(s), []).append(len(blk.rows) - 1)
     n_flat = 0
     for key, idx in buckets.items():
+        if turns:
+            for i in idx:
+                blk.rows[i].advantage = float(samples[i]["turn_advantage"])
+            n_flat += int(all(blk.rows[i].advantage == 0 for i in idx))
+            blk.groups.append(list(idx))
+            continue
         # One utility per *unit* (a whole proposal), not per row.  A recombination is
         # several menu choices with one makespan; scoring each choice against the others
         # inside the same proposal would give a flat group, and weighting by the number of
@@ -490,7 +508,19 @@ def _objective_scales(rows):
 
 
 def system_pg_weights(rows):
-    """Share a proposal's terminal advantage over its actually sampled choices."""
+    """A Turn multiplies its score sum. Legacy units share terminal credit."""
+    if any(r.turn_round is not None for r in rows):
+        weights = []
+        for row in rows:
+            if row.J is None and row.advantage > 0:
+                raise ValueError(f"uncompleted Turn with positive advantage: {row.draw_id}")
+            mask = np.asarray(row.token_mask if row.token_mask is not None
+                              else np.ones(len(row.label_ids)), dtype=np.float64)
+            if (row.turn_round is None or mask.shape != (len(row.label_ids),)
+                    or not np.isin(mask, (0., 1.)).all() or not mask.any()):
+                raise ValueError(f"invalid Turn mask for {row.draw_id}")
+            weights.append(mask * row.advantage)
+        return weights
     whole = {}
     whole_sizes = Counter()
     for i, row in enumerate(rows):
@@ -574,7 +604,8 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     Two things changed relative to v1, both of which alter the actual gradient:
 
     * **Gradient accumulation.**  Every chunk's contribution is already normalised by the
-      block's own denominator (``N`` plans, ``n_kl`` sampled plans), so it is back-propagated
+      block's own denominator (rounds for Turn PG, units for legacy PG and
+      sampled unit mass for KL), so it is back-propagated
       as is and the optimiser takes exactly **one** step after the last chunk.  The v1 code
       divided each chunk by ``n_chunks`` as well, which made the gradient scale depend on
       ``micro_batch``.
@@ -605,12 +636,14 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     stats = {"updated": False, "reason": "", "samples": len(block.rows),
              "groups": len(block.groups), "kl_mode": kl_mode,
              "denom_mode": denom_mode, "update_mode": update_mode}
-    rows = [r for r in block.rows if r.J is not None or r.feasibility_credit is not None or r.start_advantage is not None]
+    rows = block.scored_rows()
     if not rows:
         stats["reason"] = "no scored plan in the block"
         return stats
     task = system_pg_weights(rows)
     if update_mode == "ppo":
+        if any(r.turn_round is not None and r.step_logps is None for r in rows):
+            raise ValueError("Turn PPO requires per-firing behaviour probabilities")
         task = [w if r.step_logps is not None else None for w, r in zip(task, rows)]
     eligible = [i for i, (row, weights) in enumerate(zip(rows, task))
                 if ((abs(row.advantage) >= 1e-12 or row.feasibility_credit is not None) if weights is None
@@ -627,8 +660,19 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     unit_keys = [r.unit or r.draw_id for r in rows]
     unit_sizes = Counter(unit_keys)
     row_weights = [1.0 / unit_sizes[u] for u in unit_keys]
-    N = float(len(unit_sizes))
-    speed_scale, feasibility_scale = _objective_scales(rows)
+    # Delivery credit already sums to the improvement over proposals. Only
+    # the auxiliary residual contains 1 / proposal count. Average across
+    # rounds, including empty rounds in a multi-round block.
+    turn_rounds = {r.turn_round for r in rows if r.turn_round is not None}
+    if turn_rounds:
+        pg_divisor = float(block.info.get("turn_round_count", len(turn_rounds)))
+        if pg_divisor < len(turn_rounds):
+            raise ValueError("inconsistent Turn round count")
+        speed_scale, feasibility_scale = 1., 1.
+    else:
+        pg_divisor = float(len(unit_sizes))
+        speed_scale, feasibility_scale = _objective_scales(rows)
+    stats["pg_divisor"] = pg_divisor
     stats["units"] = len(unit_sizes)
     # KL is estimated on a subset when the block is larger than the row budget; the subset is
     # drawn uniformly without replacement from a seed the caller controls, and the ids are
@@ -741,7 +785,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     else:
                         penalty = on_policy_kl(tok_i, ref_frozen[i], w)
                     kls.append(penalty * row_weights[i])
-            pg = torch.stack(pgs).sum() / N
+            pg = torch.stack(pgs).sum() / pg_divisor
             kl = (torch.stack(kls).sum().double() / n_kl) if kls else torch.zeros((),
                                                                                  dtype=torch.float64)
             if kl_coef and kl_mode in ("sample_corrected", "on_policy"):

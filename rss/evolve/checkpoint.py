@@ -25,7 +25,8 @@ _RUNNER_STATE = (
     "_tree", "_replay", "_replay_seen", "_replay_templates", "replay_rows",
 )
 _RUNNER_RNGS = ("rng", "_positions_rng", "_parent_rng", "_intention_rng")
-_POLICY_STATE = ("_ref_state", "_ref_improve", "reference_source", "_kl_scale")
+_POLICY_STATE = ("_ref_state", "_ref_improve", "reference_source", "_kl_scale",
+                 "_reference_bias", "_scripted_draws")
 
 
 def _parameters(policy):

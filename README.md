@@ -38,29 +38,26 @@ From the repository root on `RSS-V2`, use the existing Qwen environment with
 `RSS_MODEL` and `RSS_PN_ROOT` set to the model and simulator directories.
 
 ```bash
-python -u tools/run_sys2_96.py
+python -u tools/run_sys2.py
 ```
 
-This runs Full RSS sequentially on `ChenFig6_444`, `333`, `222`, then `111`.
-Each instance starts independently with seed 1, 384 self-generated startup
-proposals and up to 48 distillation targets for 3 epochs. A single policy and
-replay archive carry through 96 rounds of 16 proposals, updating every round.
-The queue saves checkpoints at rounds 48 and 96. Rerun the same command after
-an interruption to skip completed instances and resume the current one from
-round 48 if available. Use `--out PATH` for a separate run or `--dry-run` to
-inspect the commands.
+This starts only `ChenFig6_444` in a new directory under `runs/`. Defaults are
+seed 1, 384 startup proposals, up to 48 self-distillation targets, three epochs,
+then 48 rounds of 16 proposals with one update opportunity per round.
+`--rounds L` sets the horizon before launch. Use `--dry-run` to inspect the
+command or `--out PATH` to name a new or empty experiment directory.
 
-After each instance, check `runs/sys2_96_s1/summary.csv` for the within-run
-best at rounds 48 and 96 (including startup), the reduction, time per half,
-and the first proposal attaining the online best. The archived 48-round
-score is a separate reference. The total round count can appear in prompts,
-so the new first half can differ from the archive even with the same seed.
-`by_half.csv` splits fresh and replay proposals by half. Its hit rate counts
-verified completions at or below this run's round-48 incumbent divided by
-all proposals of that type, including failures. The `fast_rate` column uses the
-same denominator and the first half's 25th percentile of completed makespans
-for that source as a fixed threshold. Each instance folder contains
-the attempt logs and run directories with `record.sqlite` and `report.md`.
+The launcher prints the path to `run/live.html`. It reloads `live.png` every
+five seconds. View it alongside the PNG in the same directory. The image
+and `live.json` update after bootstrap and immediately after each round commits,
+before the LoRA update. Points show each round's best verified completion.
+The staircase shows the best delivered makespan including bootstrap. Crosses
+mark rounds without completions. `terminal.log` and `protocol.json` are in the
+parent directory. The final database, checkpoint and report are under `run/`.
+
+See [Turn credit and audit](docs/TURN_OBJECTIVE.md) for formulas, database
+fields, replay checks and the RSS-77 rollback point. The older four-instance
+96-round queue is a separate command in `tools/run_sys2_96.py`.
 
 ### Single instance
 
@@ -123,22 +120,18 @@ come from committed earlier rounds. Reading a case still allows starting from
 the initial marking. Each candidate cut shows a physical finish lower bound,
 the fastest observed tail if available, and recent lineage outcomes.
 
-The final start menu stores its semantic options, sampled token, log probability
-and adapter version. Each sibling cohort contributes at most one start decision
-to the update with weight 0.1. Within a wave RSS compares equal-sized cohorts
-that chose different prefixes. Both non-completions tie, a completion beats a
-non-completion, and two completions are compared by relative makespan. Navigation
-pages are excluded. An online record can trigger up to two further measured-KL
-backtracks. If the block is rejected for KL, the next block may reuse the record
-once with the same behaviour weights. The round report separates independent
-and case-informed starts and follows subsequent use of each record.
+The final start menu records its options, sampled token, log probability
+and adapter version. Navigation and the shared start choice are logged.
+Only freely sampled scheduling actions enter the Turn update. A record
+round allows two additional measured-KL backtracks at the same tolerance.
+Rejected steps are rolled back without reusing the sample in a later block.
 
 Planning and dispatch receive the measured shop state, legal actions and the selected
 cases. A case supplies local wait and remaining time when its timed state matches.
 The agent can request a grounded resource-policy menu for a measured pair it selected.
 Each draw records the named cases, optional contrast, and the prompt hashes and
 selected labels of archive decisions in `anchor_json.system`. A historical best
-at the selected state is frozen separately for scoring. A verified prefix of a failed
+at the selected state is kept for replay evidence. A verified prefix of a failed
 case can be resumed even when that state has no known completion. No makespan is
 assigned to the failed parent.
 
@@ -164,7 +157,8 @@ as the first argument for another run.
 
 Each checkpoint contains the committed database and the training state for that
 round. Resume in a new output directory. The checkpoint supplies the model and
-search configuration, and `--rounds` sets the final round number.
+search configuration. Resume evolve runs with the original horizon and the
+same Turn protocol. Old checkpoints require the corresponding old code.
 
 ```bash
 python -m rss --resume-from runs/huang1111_coordination_s1/checkpoints/round-0008 \
@@ -198,13 +192,10 @@ residual clocks, enabled actions, and clock increment in `draw.anchor_json.syste
 The terminal marking and the sampled failure segment are stored separately from the
 actually executed suffix. A deadlock has no makespan. `system_feas_visit` compares
 executions by physical marking. `system_feas_pair` links the last marking on a failed
-continuation also visited in a completed one to a witnessed alternative. An observed
-completion after the disputed firing withdraws its failure association. An immediate
-deadlock or observations from two distinct failed rounds qualify for local training.
-Signed completion credit applies to on-policy actions available under their original
-decoder masks. The ledger retains their sources and positions in
-`round.update_json.feasibility_credit`. The agent can inspect failure cases independently
-of whether they qualified for credit.
+continuation also visited in a completed one to a witnessed alternative.
+These observations remain available to replay. A physical deadlock has zero
+delivery gain and nonpositive Turn advantages. No separate feasibility bonus
+is applied.
 
 On each round boundary, new completions are compared with slower historical
 continuations at matching markings and residual clocks. RSS skips shared
@@ -213,24 +204,12 @@ retained lead at every later shared endpoint and completion. The ledger stores
 one witnessed comparison per qualifying divergence in `system_retained_interval`. Its
 measured timing and overlap can enter a matching prompt in the following round.
 
-Fresh completions in `evolve` use a reference frozen before their round. RSS
-takes the lower quartile of verified fresh makespans, requiring that at least
-two distinct prior rounds reached that quality. The training threshold can
-tighten over time. For reference `H` and verified makespan `J`, the historical
-score is `u = (H - J) / max(H, J)` (zero when both are zero). Each draw gets
-`u - 0.5 * min(0, mean_peer_u)`. Peers are other verified fresh completions
-from the same round, wave, start group and behaviour policy. Each trajectory
-counts once across its segments. A singleton uses its historical score alone.
-Before calibration, completions in the same group use the existing relative
-advantage. A global record keeps its whole-proposal override.
-`block.stats_json.fresh_credit` records each draw and its makespan, peer
-draw IDs and makespans, frozen reference, historical and mean peer scores,
-candidate fresh advantage, and the advantage actually used. Block status
-identifies whether the optimizer accepted that update.
-
-Replay continuations use the signed change against their verified selection-time
-reference. The archive keeps measured elapsed times and losses in
-`system_replay_loss`, including cases where an early lead disappears.
+Fresh and replay proposals share the [Turn objective](docs/TURN_OBJECTIVE.md).
+Only verified proposals that beat the incoming record share the measured
+reduction. A second signal compares a proposal's terminal utility with a
+pre-Turn prediction fitted on prior rounds of this run. The archive keeps
+measured elapsed times and losses in `system_replay_loss`, including cases
+where an early lead disappears.
 
 The per-round `metrics.system.fresh_quality` and `report.md` cover every
 proposal generated from the initial state. They include completion rate,
@@ -438,13 +417,12 @@ observations from completed schedules available before the round:
   together. Mixed and contrary observations remain in the counts; each source
   state votes once. No historical action sequence is required for a match.
 
-Each verified fresh proposal contributes one terminal advantage across its
-freely sampled firings, including its first executable segment. Historical
-opportunity and resource comparisons are prompt evidence. They do not
-override the signed terminal outcome. Verified completion/deadlock feedback
-and replay start selection remain separate objectives.
+Each executed segment receives a Turn advantage across its freely sampled
+firings, including the first executable segment. Historical opportunity
+and resource comparisons inform the prompt. They supply no separate reward.
 
 In `draw.anchor_json.system`, `proposal_mode=executable_fresh` identifies
 this path. Each segment stores its prompt hash, executed labels, sampled
 log probabilities and boundaries. Join its draw and policy version to
-`block.stats_json.fresh_credit` to inspect the proposal's terminal advantage.
+`block.stats_json.turn_credit` to inspect each Turn, its eligible actions
+and its advantage. The block status indicates whether the update was accepted.

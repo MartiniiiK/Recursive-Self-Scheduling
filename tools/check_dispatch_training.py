@@ -23,14 +23,21 @@ def add_dispatch(runner, slot, plan, *, repaired=False, wrong_choice=False, stal
     choice_sha = runner.store.put_prompt("dispatch", "menu", len(choice_ids), choice_ids)
     suffix_sha = runner.store.put_prompt("suffix", "new state", len(suffix_ids), suffix_ids)
     label = 0 if wrong_choice else 1
-    runner.store.put_choice_step(draw_id, 0, choice_sha, label, 2, 0.0)
+    def score(prompt, labels, mask):
+        return float(runner.policy.score_schedule_tokens(
+            [prompt], [labels], mask, runner.net.n_t, temperature=runner.store.cfg_temperature,
+            requires_grad=False, label_ids=runner.labels)[0])
+
+    logq = score(choice_ids, [label], lambda _: [0, 1])
+    runner.store.put_choice_step(draw_id, 0, choice_sha, label, 2, logq)
     runner._commit_draw({
         "slot": slot, "draw_id": draw_id, "lane": "dispatch",
         "policy_id": "stale" if stale else runner.policy.version,
         "context_sha": suffix_sha, "label_ids": plan[2:],
         "anchor": {"prefix": prefix, "marking": [1], "dispatch": {
             "cut": 1, "action": 2, "actions": [3, 2], "state_key": f"state-{slot}"}},
-        "logq": 0.0 if plan[2:] else None, "training_protocol": "anchor_suffix",
+        "logq": score(suffix_ids, plan[2:], runner._grammar([1])) if plan[2:] else None,
+        "training_protocol": "anchor_suffix",
         "parent_J": 100.0, "J": 90.0, "plan": plan, "actual": plan,
         "outcome": "completed", "exact": True, "replay_ok": True,
         "rss_proposed": True, "moved": int(repaired),
@@ -41,6 +48,7 @@ def add_dispatch(runner, slot, plan, *, repaired=False, wrong_choice=False, stal
 
 def main():
     runner = object.__new__(AgentProposalV2Runner)
+    runner._system = None
     runner.policy = ScriptedPolicy()
     runner.store = Store(":memory:", cfg_temperature=0.7)
     runner.net = SimpleNamespace(n_t=4)
@@ -82,7 +90,9 @@ def main():
         assert choice.prompt_ids == [21] and choice.allowed([]) == [0, 1]
         assert by_id["r01-dispatch-1#dispatch"].unit == "r01-dispatch-1"
         assert len(stats["skipped"]) == 3
-        assert float(runner.policy.bias[0].detach()) > 0.0
+        # Offered menu [3,2] selected index 1. The suffix then selected T3.
+        bias = runner.policy.bias.detach()
+        assert bias[1] > 0 > bias[0] and bias[3] > 0 > bias[2]
     print("check_dispatch_training OK: exact menu and suffix share one unit")
     return 0
 

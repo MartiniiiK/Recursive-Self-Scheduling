@@ -15,10 +15,22 @@ from rss.distill.schedule_grpo import build_plan_block, plan_block_step, system_
 from rss.evolve.fresh_resources import measurements, role
 from rss.evolve.sampling import Store  # noqa: E402
 from rss.evolve.plan_experience import initialize, validate  # noqa: E402
+from rss.evolve.system_rollout import OpeningGrammar
 from rss.evolve.system_training import SYSTEM_TOKENS, system_samples
 from rss.policy.scripted import ScriptedPolicy  # noqa: E402
 from rss.intention.feasibility import FeasibilityMemory
 from rss.intention.system_experience import _SCHEMA
+
+
+def score_segment(runner, segment):
+    """Record the behavior law for this exact fixture, including altered menus."""
+    mask = OpeningGrammar(runner._grammar(tuple(segment["marking"]), physical=True),
+                          segment["first_actions"], segment.get("branch_blocks"))
+    ids = runner.store.prompt_ids(segment["prompt_sha"])
+    scores = runner.policy.score_schedule_tokens([ids], [segment["label_ids"]], mask, runner.net.n_t,
+                                                  label_ids=runner.labels, temperature=0.9,
+                                                  requires_grad=False, return_tokens=True)[0].tolist()
+    segment.update(logq=sum(scores), step_logps=scores)
 
 
 def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
@@ -29,12 +41,12 @@ def fixture(runner, draw_id, plan, cost, *, parent_id=None, reference=None):
         prompt = [3 + k]
         sha = runner.store.put_prompt("system", f"{draw_id}-{k}", len(prompt), prompt)
         labels = plan[start:stop]
-        logq = float(runner.policy.score_schedule_tokens([prompt], [labels], requires_grad=False)[0])
         segments.append({
-            "prompt_sha": sha, "label_ids": labels, "logq": logq,
+            "prompt_sha": sha, "label_ids": labels,
             "start": start, "stop": stop, "marking": [start],
             "first_actions": [0, 2] if start == 0 else None,
         })
+        score_segment(runner, segments[-1])
     return {
         "lane": "system", "training_protocol": SYSTEM_TOKENS,
         "round": 2, "draw_id": draw_id, "policy_id": runner.policy.version,
@@ -108,15 +120,14 @@ def main():
         # still belongs to the same proposal and receives the whole return.
         forced = deepcopy(a)
         forced["anchor"]["system"].update(root=True, proposal_mode="executable_fresh")
-        for seg in forced["anchor"]["system"]["segments"]:
-            seg["step_logps"] = [seg["logq"] / len(seg["label_ids"])] * len(seg["label_ids"])
         forced["anchor"]["system"]["segments"][0]["first_actions"] = None
         def grammar(marking, **kwargs):
             if marking == (0,):
                 return lambda prefix: [forced["actual"][len(prefix)]]
             return lambda prefix: [0, 1, 2, 3]
-        discretionary = system_samples(SimpleNamespace(**{**vars(runner), "_grammar": grammar}),
-                                       forced, policy.version)
+        forced_runner = SimpleNamespace(**{**vars(runner), "_grammar": grammar})
+        score_segment(forced_runner, forced["anchor"]["system"]["segments"][0])
+        discretionary = system_samples(forced_runner, forced, policy.version)
         assert [p["start"] for p in discretionary] == [4]
         assert discretionary[0]["unit"] == forced["draw_id"]
         forced["anchor"]["system"]["segments"][0]["step_logps"][0] -= 1
@@ -179,6 +190,7 @@ def main():
                 branch_actions=draw["actual"][1:4], reference_draw="self-parent", reference_cut=1)
         rival["anchor"]["system"]["segments"][0]["branch_blocks"] = [
             {"prefix": [2], "actions": [3]}]
+        score_segment(runner, rival["anchor"]["system"]["segments"][0])
         initialize(db)
         # A single offered action and a menu that omitted the disputed
         # alternative supply no evidence of voluntary avoidance.
@@ -226,9 +238,7 @@ def main():
         first = info["segments"][0]
         first.update(stop=2,label_ids=first["label_ids"][:1])
         for seg in info["segments"]:
-            ids = runner.store.prompt_ids(seg["prompt_sha"])
-            score = float(policy.score_schedule_tokens([ids],[seg["label_ids"]],requires_grad=False)[0])
-            seg.update(logq=score,step_logps=[score])
+            score_segment(runner, seg)
         editable = system_samples(runner,revised,policy.version)
         assert [p["start"] for p in editable] == [1,4]
         db.execute("insert into system_revision_interval values "

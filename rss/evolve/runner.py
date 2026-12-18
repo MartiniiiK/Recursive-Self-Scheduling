@@ -65,8 +65,7 @@ from rss.evolve.meta import BudgetAdapter, EditMemory, PositionBandit
 from rss.evolve.positions import HEURISTICS, choose_positions, score_positions
 from rss.evolve.saturation import ChannelSaturation
 from rss.evolve.system_rollout import sample_system_rollouts
-from rss.evolve.system_training import start_choice_samples
-from rss.evolve.system_training import apply_feasibility_credit, system_samples
+from rss.evolve.turn_objective import PROTOCOL as TURN_PROTOCOL, turn_block
 from rss.evolve.fresh_quality import fresh_references, open_quality
 from rss.intention.dispatch_experience import DispatchExperience
 from rss.intention.system_experience import SystemExperience
@@ -857,6 +856,9 @@ class AgentProposalRunner(RecordSearchRunner):
                     if int(d["round"]) == rr and d["J"] is not None and d["replay_ok"]]
             if rr == 0 or rows:
                 self._publish_graph(rr, rows)
+        if getattr(cfg, "live_plot", False) and getattr(cfg, "search_policy", "") == "evolve":
+            from rss.report.live import refresh_live
+            refresh_live(self, start - 1)
         pending = list(self.store.con.execute(
             "select block_id from block where status='pending' order by block_id"))
         for (block_id,) in pending:
@@ -866,6 +868,8 @@ class AgentProposalRunner(RecordSearchRunner):
                 "update block set status=?, stats_json=?, finished=? where block_id=?",
                 ("done" if stats and stats.get("updated") else "skipped",
                  json.dumps(stats or {}, default=str), time.time(), block_id))
+            self.store.con.execute("update round set update_json=? where round_id=?",
+                                   (json.dumps(stats or {}, default=str), r))
             self.store.con.commit()
         for r in range(start, int(cfg.rounds) + 1):
             self.round_once(r)
@@ -991,6 +995,7 @@ INTERVALS = ("left_forward", "left_backward", "right_forward")
 class AgentProposalV2Config(RecordConfig):
     slots: int = 16
     search_policy: str = "legacy"
+    turn_protocol: str = TURN_PROTOCOL
     trajectory_reuse: bool = True
     segment_cap: int = 8            # cards per menu screen
     max_segments: int = 24          # pieces one composition may name
@@ -1127,6 +1132,8 @@ class AgentProposalV2Config(RecordConfig):
         if str(getattr(self, "mask_mode", "physical")) not in ("physical", "abstract"):
             raise ValueError("mask_mode must be 'physical' or 'abstract'")
         self.mask_mode = str(getattr(self, "mask_mode", "physical"))
+        if self.search_policy == "evolve" and self.turn_protocol != TURN_PROTOCOL:
+            raise ValueError("incompatible evolve Turn protocol")
         if self.search_policy not in ("legacy", "dispatch", "evolve"):
             raise ValueError("search_policy must be 'legacy', 'dispatch' or 'evolve'")
         if not self.trajectory_reuse and self.search_policy != "evolve":
@@ -3882,10 +3889,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 self._commit_replay(row, r, query)
             else:
                 self._commit_decision_v2(row, r, mode_info, query)
-        self.store.con.commit()
-
+        # Commit the delivery and any pending update together. Watching the
+        # verified curve must never require waiting for the gradient step.
         update = None
-        t_update = time.time()
         every = int(self.cfg.update_every)
         if every > 0 and r % every == 0:
             block_id = r // every
@@ -3895,7 +3901,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
                 (block_id, "pending",
                  json.dumps(list(range(max(1, r - every + 1), r + 1))),
                  self.policy.version, "{}", time.time(), None))
-            self.store.con.commit()
+        self.store.con.commit()
+        if getattr(self.cfg, "live_plot", True):
+            from rss.report.live import refresh_live
+            refresh_live(self, r)
+        t_update = time.time()
+        if every > 0 and r % every == 0:
             update = self._update_block(r)
             if self._edit_replay is not None:
                 update["edit_replay"] = self._distill_replayed_edits(r)
@@ -3933,17 +3944,6 @@ class AgentProposalV2Runner(AgentProposalRunner):
         self.store.con.commit()
         self.last_feedback = feedback
         self.last_recap = recap
-        # Every number this figure needs is committed by now, so it is rewritten per round
-        # instead of at the end of the run: the point is to watch the mechanism move.
-        if bool(getattr(self.cfg, "live_plot", True)):
-            try:
-                from rss.report.live import write_live
-
-                path = write_live(self)
-                if path:
-                    print(f"[plot] {path} (r{r})", flush=True)
-            except Exception as exc:                # noqa: BLE001 - never stop a round
-                print(f"[plot] failed: {exc!r}", flush=True)
         rec = {"round": r, "metrics": metrics, "update": update, "query": query,
                "thought": thought,
                "seconds": round(seconds, 2), "modes": modes, "mode_info": mode_info,
@@ -4368,6 +4368,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
                       f"同态异分叉 {system['distinct_branch_groups']}/{system['replay_groups']} 组，"
                       f"状态续写 {system['segments']} 段，"
                       f"最长复用前缀 {system['max_reused_prefix']} 步")
+            step = rec.get("update") or {}
+            if step.get("turn_rounds"):
+                latest = step["turn_rounds"][-1]
+                verdict = "已更新" if step.get("updated") else f"未更新 {step.get('reason')}"
+                intent += (f" ｜ 本轮纪录降低 {latest['delta']:g}，贡献提案 {latest['contributors']}，"
+                           f"本次更新的非零段 {step['system_pg_segments_selected']}，{verdict}")
         thought = ""
         if "dispatch" not in m and "system" not in m:
             record = m.get("thought") or {}
@@ -4461,15 +4467,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                policy_version, float(draw["temperature"]), "anchor_suffix")}
 
     def _update_block(self, r: int) -> Optional[dict]:
-        """One on-policy update over the exact draws of the last ``update_every`` rounds.
-
-        Two filters decide what can be learned from, and both are on explicit fields:
-
-        * ``exact`` -- the plan the model wrote is the plan that ran.  A repaired or
-          reordered plan earned its makespan from the decoder's fallback, so its advantage
-          would be credited to tokens that were overwritten.
-        * ``parent_J`` -- an anchored draw is scored against the schedule it rewrites, not
-          against its siblings.  Whole-plan draws have no parent and keep the group form.
+        """One on-policy update. Evolve uses executed Turns, including valid
+        physical deadlocks. Other protocols retain their own exact-plan filters.
         """
         every = max(1, int(self.cfg.update_every))
         lo = max(1, r - every + 1)
@@ -4482,48 +4481,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
         skipped: List[dict] = []
         dispatch_choices: Dict[str, dict] = {}
         system_rows: List[dict] = []
-        system_masks = {}
-        record_gains = {
-            draw: (old, new) for draw, old, new in self.store.con.execute(
-                "select draw_id,old_J,new_J from record where round_id between ? and ? "
-                "and old_J is not null and new_J<old_J and replay_ok=1", (lo, r))
-        }
-        record_credit = {}
-        fresh_thresholds = {}
+        focus_stats = {}
         policy_version = self.policy.version
+        if self._system is not None:
+            system_rows, focus_stats = turn_block(self, draws, lo, r, policy_version, skipped)
         for d in gen:
-            if not d.get("exact"):
-                continue
-            if d.get("training_protocol") == SYSTEM_TOKENS:
-                segments = system_samples(self, d, policy_version, system_masks)
-                if segments and d["anchor"]["system"].get("root"):
-                    rr = int(d["round"])
-                    system = d["anchor"]["system"]
-                    reference = system.get("fresh_references")
-                    if reference is None:
-                        # A resumed update block can include draws from an older checkpoint.
-                        if rr not in fresh_thresholds:
-                            fresh_thresholds[rr] = fresh_references(self.store.con, rr)
-                        reference = fresh_thresholds[rr]
-                    # The existing key includes round, behaviour version and temperature.
-                    # A legacy draw without an identifiable cohort can only compare to history.
-                    cohort = (system.get("wave"), system.get("start_group"))
-                    if None in cohort:
-                        cohort = ("unpaired", d["draw_id"])
-                    for segment in segments:
-                        segment["fresh_reference"] = reference["training"]
-                        segment["update_key"] += (cohort,)
-                if segments and d["draw_id"] in record_gains:
-                    old, new = record_gains[d["draw_id"]]
-                    if new == d["J"]:
-                        gain = (old - new) / max(1.0, abs(old))
-                        for segment in segments:
-                            segment["record_advantage"] = gain
-                        record_credit[d["draw_id"]] = dict(previous=old, makespan=new, advantage=gain)
-                if not segments:
-                    skipped.append({"reason": "incomplete system rollout behaviour",
-                                    "draw": d["draw_id"]})
-                system_rows.extend(segments)
+            if d.get("training_protocol") == SYSTEM_TOKENS or not d.get("exact"):
                 continue
             if d.get("lane") == "dispatch":
                 choice = self._dispatch_choice_sample(d, policy_version)
@@ -4627,37 +4590,6 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                            else m.get("token_mask")),
                             "update_key": key}
                            for m in members if m.get("label_ids"))
-        focus_stats = {}
-        if self._system is not None:
-            focus_stats.update(apply_feasibility_credit(self, gen, system_rows, policy_version, lo, r))
-        deferred = {}
-        retried_fresh_credit = []
-        if self._system is not None:
-            choices, focus_stats["start_credit"] = start_choice_samples(self, gen, policy_version)
-            samples.extend(choices)
-            previous = self.store.con.execute(
-                "select stats_json from block where block_id=? and status='skipped'", (r // every - 1,)
-            ).fetchone()
-            prior = json.loads(previous[0]) if previous else {}
-            if prior.get("policy_version") == policy_version:
-                pending = prior.get("deferred_records") or {}
-                if pending:
-                    prior_fresh = {entry["draw"]: entry for entry in prior.get("fresh_credit", ())}
-                    for draw in self.store.draws(since=max(1,lo-every), upto=lo-1):
-                        key = draw["draw_id"]
-                        if key not in pending:
-                            continue
-                        parts = system_samples(self, draw, policy_version, system_masks)
-                        for part in parts:
-                            part.update(record_advantage=pending[key]["advantage"],
-                                        update_key=("deferred_record", key))
-                        if parts:
-                            deferred[key] = pending[key]
-                            if key in prior_fresh:
-                                retried_fresh_credit.append(dict(prior_fresh[key], record_override=True,
-                                                                 record_retry=True, advantage=parts[0]["record_advantage"]))
-                            samples.extend(parts)
-            focus_stats["record_retry"] = list(deferred)
         samples.extend(dispatch_choices.values())
         samples.extend(system_rows)
         samples.extend(self._recombine_samples(gen))
@@ -4679,8 +4611,8 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  "dispatch_proposals": len(dispatch_choices),
                  "system_proposals": len({row["unit"] for row in system_rows}),
                  "system_segments": len(system_rows),
-                 "system_pg_segments_selected": len(system_rows),
-                 "system_record_credit": record_credit,
+                 "system_pg_segments_selected": sum(abs(s["turn_advantage"]) >= 1e-12
+                                                    for s in system_rows),
                  "composed": sum(1 for d in draws
                                  if d.get("training_protocol") == SEGMENT_REFS),
                  "recombine_rows": sum(d.get("training_protocol") == SEGMENT_CHOICES
@@ -4698,12 +4630,14 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  **focus_stats}
         if not samples:
             stats.update(updated=False, samples=0,
-                         reason="no exact training draw with a parent or peer comparison")
+                         reason=("no verified freely sampled Turn" if self._system is not None
+                                 else "no exact training draw with a parent or peer comparison"))
             self.block_log.append(stats)
             return stats
         block = build_plan_block(samples, self.sigma, group_key=lambda s: s["update_key"],
                                  variant="v2", fail_scale=float(self.cfg.fail_scale))
-        focus_stats["fresh_credit"] = block.fresh_credit + retried_fresh_credit
+        if self._system is not None:
+            block.info["turn_round_count"] = len(focus_stats["turn_rounds"])
         main = str(self.cfg.update_mode) == "pg"
         kl_coef = float(self.cfg.kl_coef or 0.0)
         kl_mode = str(self.cfg.kl_mode)
@@ -4713,12 +4647,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
             stats["kl_disabled"] = "policy has no frozen reference"
             kl_coef = 0.0
         ref = None
-        if kl_coef and kl_mode in ("sample_corrected", "on_policy"):
+        if (kl_coef and kl_mode in ("sample_corrected", "on_policy")
+                and (not system_rows or stats["system_pg_segments_selected"])):
             _release_cuda()
-            # ``plan_block_step`` filters on ``J is not None`` while preserving order, so
-            # the reference must be scored on exactly that filtered list or the indices
-            # silently shift.
-            scored = [row for row in block.rows if row.J is not None or row.feasibility_credit is not None or row.start_advantage is not None]
+            # Freeze the reference in exactly the same order as the scorer,
+            # including stochastic segments that ended in physical deadlock.
+            scored = block.scored_rows()
             ref = reference_plan_logps(self.policy, scored, self.allowed, self.net.n_t,
                                        batch_size=max(1, min(int(self.cfg.micro_batch), 8)),
                                        label_ids=self.labels, return_tokens=(kl_mode == "on_policy"))
@@ -4736,7 +4670,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                    target_kl_per_token=(float(self.cfg.target_kl_per_token)
                                                         if main else None),
                                    max_shrinks=int(self.cfg.max_shrinks),
-                                   record_backtracks=2 if record_credit or deferred else 0)
+                                   record_backtracks=2 if any(
+                                       row["delta"] > 0 for row in focus_stats.get("turn_rounds", ())
+                                   ) else 0)
 
         batch = max(1, int(self.cfg.micro_batch))
         fallback = 0
@@ -4760,12 +4696,10 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                           "anchor_suffix_rows", "anchor_suffix_samples",
                                           "dispatch_proposals",
                                           "system_proposals", "system_segments",
-                                          "system_pg_segments_selected", "system_record_credit",
+                                          "system_pg_segments_selected",
                                           "recombine_rows", "recombine_samples",
                                           "positives")})
         out.update(focus_stats)
-        if not out.get("updated") and str(out.get("reason", "")).startswith("every step exceeded"):
-            out["deferred_records"] = record_credit
         out["policy_version_after"] = self.policy.version
         out["next_block_first_version"] = (self.policy.version if r < int(self.cfg.rounds)
                                            else "none (last block of this run)")

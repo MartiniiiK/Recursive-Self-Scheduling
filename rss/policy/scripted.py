@@ -4,9 +4,8 @@ It exists so the entire loop — catalogue, judgement, both proposal channels, s
 recap, reporting and one GRPO block — can be exercised without a GPU and without a 4B model.
 That matters for collaborators: a smoke test that needs weights is a smoke test nobody runs.
 
-The "distribution" is a softmax over a trainable bias truncated to the number of candidates,
-so gradients are real and an update can be observed to change a choice probability. Sampling
-is deterministic given a hash of the prompt, so two runs with the same seed agree exactly.
+Sampling and training use the same masked softmax. A checkpointed draw counter
+separates repeated copies of a prompt and preserves reproducibility across batches.
 """
 
 from __future__ import annotations
@@ -26,8 +25,10 @@ class ScriptedPolicy(nn.Module):
     def __init__(self, n_out: int = 64, lr: float = 0.5, seed: int = 0) -> None:
         super().__init__()
         self.bias = nn.Parameter(torch.zeros(n_out))
+        self.snapshot_reference()
         self.opt = torch.optim.SGD([self.bias], lr=lr)
         self.seed = int(seed)
+        self._scripted_draws = 0
         self.model = self
 
     # ------------------------------------------------------------- plumbing
@@ -52,22 +53,26 @@ class ScriptedPolicy(nn.Module):
     def render(self, messages: Sequence[dict]) -> str:
         return json.dumps(list(messages), ensure_ascii=False)
 
-    def _probs(self, seed_text: str, n: int) -> torch.Tensor:
+    def snapshot_reference(self) -> None:
+        self._reference_bias = self.bias.detach().clone()
+
+    def _menu_logps(self, seed_text, opts, temperature, *, reference=False):
+        """Sample and score the same prefix-dependent masked distribution."""
+        if not opts or len(set(opts)) != len(opts) or min(opts) < 0 or max(opts) >= len(self.bias):
+            raise ValueError("invalid scripted action menu")
+        if not temperature > 0:
+            raise ValueError("temperature must be positive")
         h = int.from_bytes(hashlib.sha256(f"{self.seed}|{seed_text}".encode()).digest()[:8],
                            "little")
         g = torch.Generator().manual_seed(h)
-        noise = torch.rand(int(n), generator=g) * 0.5
-        return torch.softmax(self.bias[:int(n)] + noise, dim=0)
+        noise = torch.rand(max(opts) + 1, generator=g) * 0.5
+        bias = self._reference_bias if reference else self.bias
+        return torch.log_softmax((bias[opts] + noise[opts]) / temperature, dim=0)
 
-    def _pick_generator(self, seed_text: str) -> "torch.Generator":
-        """A generator that depends only on the seed and the prompt.
-
-        ``torch.multinomial`` without a generator draws from the global torch RNG,
-        which nothing seeds in the ``--no-model`` path, so two runs with the same
-        ``--seed`` used to produce different plans from an identical prompt.  A
-        stateless generator derived from the prompt hash makes a CPU run
-        reproducible without introducing any cross-call state.
-        """
+    def _pick_generator(self, seed_text: str, ordinal: int) -> "torch.Generator":
+        """Split random draws by prompt occurrence, never the distribution itself."""
+        if ordinal:
+            seed_text += f"|draw={ordinal}"
         h = int.from_bytes(
             hashlib.sha256(f"{self.seed}|{seed_text}|pick".encode()).digest()[:8],
             "little")
@@ -80,9 +85,7 @@ class ScriptedPolicy(nn.Module):
         opts = [int(x) for x in allowed]
         if not opts:
             return []
-        probs = self._probs(text, max(opts + [0]) + 1)
-        w = torch.tensor([float(probs[o].detach()) for o in opts])
-        return [float(x) for x in (w / w.sum()).tolist()]
+        return self._menu_logps(f"{text}|0", opts, temperature).detach().exp().tolist()
 
     # ------------------------------------------------------------- sampling
     def sample_schedule_batch(self, prompts, allowed, n_steps: int, n_trans: int,
@@ -90,6 +93,8 @@ class ScriptedPolicy(nn.Module):
                               batch_size: int = 16, stop_label: int = None, *, capture_choice=False):
         rows = []
         for i, ids in enumerate(prompts):
+            ordinal = self._scripted_draws
+            self._scripted_draws += 1
             fn = allowed[i] if isinstance(allowed, (list, tuple)) else allowed
             text = bytes([int(x) & 0xFF for x in ids]).decode("utf-8", "ignore")
             plan: List[int] = []
@@ -99,16 +104,17 @@ class ScriptedPolicy(nn.Module):
                     break
                 if stop_label is not None and opts == [int(stop_label)]:
                     break
-                probs = self._probs(f"{text}|{step}", max(opts + [0]) + 1)
-                weights = torch.tensor([float(probs[o].detach()) for o in opts])
-                pick = opts[int(torch.multinomial(weights / weights.sum(), 1,
+                logps = self._menu_logps(f"{text}|{step}", opts, temperature).detach()
+                pick = opts[int(torch.multinomial(logps.exp(), 1,
                                                   generator=self._pick_generator(
-                                                      f"{text}|{step}")).item())]
+                                                      f"{text}|{step}", ordinal)).item())]
                 plan.append(pick)
-            rows.append({"prompt_ids": list(ids), "label_ids": list(plan), "plan": plan})
+            labels = [label_ids[t] for t in plan] if label_ids is not None else list(plan)
+            rows.append({"prompt_ids": list(ids), "label_ids": labels, "plan": plan})
             if capture_choice:
-                rows[-1]["label_ids"] = [label_ids[pick]]
-                rows[-1]["choice_logq"] = float((weights[opts.index(pick)] / weights.sum()).log())
+                if len(plan) != 1:
+                    raise ValueError("single-choice capture requires one sampled action")
+                rows[-1]["choice_logq"] = float(logps[opts.index(pick)])
         return rows
 
     # -------------------------------------------------------------- scoring
@@ -116,25 +122,33 @@ class ScriptedPolicy(nn.Module):
                               temperature: float = 0.9, requires_grad: bool = True,
                               batch_size: int = 8, label_ids=None,
                               return_tokens: bool = False):
+        with torch.set_grad_enabled(requires_grad):
+            return self._scores(prompts, labels, allowed, n_trans, label_ids, temperature, return_tokens, False)
+
+    def _scores(self, prompts, labels, allowed, n_trans, label_ids, temperature, return_tokens, reference):
+        if len(prompts) != len(labels):
+            raise ValueError("one action sequence per prompt is required")
         out = []
-        for ids, label in zip(prompts, labels):
-            # One differentiable pseudo log-probability per token, so the token-masked
-            # objective and the KL probe have the same shape as the real policy's.
-            if label_ids and label_ids[0] == 1000:
-                text = bytes([int(x) & 0xFF for x in ids]).decode("utf-8", "ignore")
-                probs = self._probs(f"{text}|0", len(label_ids))
-                x = probs.log()[[label_ids.index(token) for token in label]]
-            else:
-                x = self.bias[0] * torch.ones(len(label), dtype=self.bias.dtype)
-            x = x if requires_grad else x.detach()
+        decode = {token: t for t, token in enumerate(label_ids)} if label_ids is not None else None
+        for i, (ids, label) in enumerate(zip(prompts, labels)):
+            fn = allowed[i] if isinstance(allowed, (list, tuple)) else allowed
+            text = bytes([int(x) & 0xFF for x in ids]).decode("utf-8", "ignore")
+            prefix, scores = [], []
+            for step, token in enumerate(label):
+                opts = ([int(t) for t in fn(prefix)] if fn is not None
+                        else list(range(n_trans or len(decode or {}) or len(self.bias))))
+                action = decode[token] if decode is not None else token
+                lp = self._menu_logps(f"{text}|{step}", opts, temperature, reference=reference)
+                scores.append(lp[opts.index(action)])
+                prefix.append(action)
+            x = torch.stack(scores) if scores else self.bias.new_empty((0,))
             out.append(x if return_tokens else x.sum())
         return out
 
-    def reference_schedule_tokens(self, prompts, labels, *args,
-                                  return_tokens: bool = False, **kwargs):
-        if return_tokens:
-            return [torch.zeros(len(label), dtype=torch.float64) for label in labels]
-        return [0.0 for _ in labels]
+    def reference_schedule_tokens(self, prompts, labels, allowed=None, n_trans=None, *,
+                                  temperature=0.9, label_ids=None, return_tokens=False, **kwargs):
+        with torch.no_grad():
+            return self._scores(prompts, labels, allowed, n_trans, label_ids, temperature, return_tokens, True)
 
     # ------------------------------------------------------------ free text
     def generate(self, prompts: Sequence[str], temperature: float = 0.9,

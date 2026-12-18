@@ -1017,6 +1017,78 @@ def write_agent_report(runner) -> None:
         pass
 
 
+def _credited_turns(credit):
+    """Only free decisions with a nonzero coefficient contribute to the PG term."""
+    return [t for t in credit["turns"] if t["active"] > 0 and t["advantage"] != 0]
+
+
+def _accepted_turns(rounds):
+    """Index accepted policy terms by sampling round, even for multi-round blocks."""
+    accepted = {}
+    for row in rounds:
+        update = row.get("update") or {}
+        if not update.get("updated"):
+            continue
+        for credit in update.get("turn_credit", ()):
+            turns = _credited_turns(credit)
+            if turns:
+                accepted.setdefault(credit["round_id"], {})[credit["draw_id"]] = len(turns)
+    return accepted
+
+
+def _turn_training_report(rounds):
+    """Render the committed advantage ledger without recomputing rewards from draws."""
+    lines = [
+        "## 分段策略更新", "",
+        "每行对应提案生成轮。更新列标出实际执行更新的轮次和结果。"
+        "轮末交付工期为 B，绝对回报为 −B。尚无交付时不填工期。",
+        "仅严格改善轮前纪录的完工提案分摊工期下降量 Δ。分摊合计按提案计算，每条只计一次。"
+        "段内残差的权重为 λ 除以提案数。物理死锁段的最终优势应小于或等于零。",
+        "完工数和分段数来自优势账本，包含未通过更新的批次。"
+        "只统计含自由采样变迁的段。每段的输入特征、基线、残差及最终优势见 "
+        "`round.update_json.turn_credit`。", "",
+        "| 生成轮 | 轮前 B | 轮后 B | 绝对回报 | Δ | 分摊合计 | 轮前尺度 | λ | 完工/提案 | 正/零/负优势段 | 其中死锁段正/零/负 | 更新轮及结果 |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+
+    def signs(credits):
+        values = [t["advantage"] for c in credits for t in c["turns"] if t["active"] > 0]
+        return f"{sum(a > 0 for a in values)}/{values.count(0)}/{sum(a < 0 for a in values)}"
+
+    audit = []
+    for row in rounds:
+        update = row.get("update") or {}
+        if "turn_rounds" not in update:
+            continue
+        verdict = "接受" if update.get("updated") else "未更新"
+        if not update.get("updated") and update.get("reason"):
+            verdict += " " + str(update["reason"]).replace("|", "/").replace("\n", " ")
+        for item in update.get("turn_rounds", ()):
+            rr = item["round_id"]
+            credits = [c for c in update["turn_credit"] if c["round_id"] == rr]
+            completed = sum(c["J"] is not None for c in credits)
+            deadlocks = [c for c in credits if c["outcome"] == "physical_deadlock"]
+            total_gain = sum(c["delivery_gain"] for c in credits)
+            lines.append(f"| {rr} | {_num(item['B_before'])} | {_num(item['B_after'])} | "
+                         f"{_num(item['absolute_return'])} | {_num(item['delta'])} | {_num(total_gain)} | "
+                         f"{_fmt(item['scale'], 4)} | {_fmt(item['lambda'], 4)} | "
+                         f"{completed}/{len(credits)} | {signs(credits)} | {signs(deadlocks)} | "
+                         f"{row['round']} {verdict} |")
+        if "policy_version" in update:
+            median = (update.get("audit") or {}).get("median_abs_delta")
+            audit.append(f"| {row['round']} | {update['policy_version']} | "
+                         f"{update.get('policy_version_after', '—')} | {_fmt(median, 6)} | "
+                         f"{_fmt(update.get('pg_loss'), 5)} | {_fmt(update.get('post_kl_per_token'), 6)} | "
+                         f"{_fmt(update.get('target_kl_per_token'), 6)} |")
+    if audit:
+        lines.extend(["", "### 更新审计", "",
+                      "采样偏差为重算与采样对数概率之差的绝对值中位数。"
+                      "KL 列取最后一次尝试的结果，可能对应已回滚的参数。", "",
+                      "| 更新轮 | 更新前策略 | 更新后策略 | 采样偏差 | 策略损失 | 每词元前向 KL | KL 上限 |",
+                      "|---:|---|---|---:|---:|---:|---:|", *audit])
+    return lines
+
+
 def _start_decision_report(draws, rounds, records):
     from collections import defaultdict
     from statistics import median
@@ -1065,7 +1137,7 @@ def _start_decision_report(draws, rounds, records):
     if records:
         lines += ["", "### 自产纪录的后续使用", "",
                   "按后续轮次的提案计数。末列仅统计后来从初态生成且工期不高于该纪录 105% 的排程。",
-                  "", "| 纪录 | J | 读后重排 / 读后续排 / 直接继承 | 纪录梯度被接受的轮次 | 再次接近 / 严格突破 |",
+                  "", "| 纪录 | J | 读后重排 / 读后续排 / 直接继承 | 该提案进入已接受更新的轮次 | 再次接近 / 严格突破 |",
                   "|---|---:|---|---|---|"]
         for rr, ident, _, _, j in records:
             later = [(d, info) for (r, _), items in waves.items() if r > rr for d, info in items]
@@ -1075,7 +1147,11 @@ def _start_decision_report(draws, rounds, records):
             accepted = []
             for row in rounds:
                 u = row.get("update") or {}
-                if u.get("updated") and (ident in u.get("system_record_credit", {}) or ident in u.get("record_retry", [])):
+                if "turn_credit" in u:
+                    credited = any(c["draw_id"] == ident and _credited_turns(c) for c in u["turn_credit"])
+                else:
+                    credited = ident in u.get("system_record_credit", {}) or ident in u.get("record_retry", [])
+                if u.get("updated") and credited:
                     accepted.append(str(row["round"]))
             js = [d["J"] for d, info in later if info["root"] and d["rss_proposed"] and d["J"] is not None]
             lines.append(f"| {ident} | {j:g} | {root} / {len(read)-root} / {parent} | "
@@ -1195,11 +1271,21 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
     system = search_policy == "evolve"
     pure = dispatch or system
     arm = getattr(runner, "replay_backend", None)
+    turnwise = False
     if system:
         history = [(row["metrics"] or {}).get("system") or {} for row in rounds]
         latest = history[-1] if history else {}
         updates = [row.get("update") or {} for row in rounds]
+        turnwise = (any("turn_rounds" in u for u in updates) or
+                    (not any(updates) and bool(getattr(runner.cfg, "turn_protocol", None))))
         credit = [u.get("decision_credit") or {} for u in updates if u.get("updated")]
+        if turnwise:
+            accepted_by_round = _accepted_turns(rounds)
+            L.append("- fresh 和 replay 共用分段优势。以下仅统计已接受更新中含非零优势的自由采样段。")
+            for name, root in (("fresh", True), ("replay", False)):
+                counts = [count for group in accepted_by_round.values() for draw, count in group.items()
+                          if by_draw[draw]["anchor"]["system"]["root"] is root]
+                L.append(f"- {name} 共 {len(counts)} 条提案和 {sum(counts)} 个段进入已接受更新。")
         L.extend(_start_decision_report(draws, rounds, records))
         fresh = [(d, info) for d in draws for info in [(d.get("anchor") or {}).get("system") or {}]
                  if info.get("root") and "opportunity_target" in info]
@@ -1214,7 +1300,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
             analog = sum(any(seg.get("resource_cards") for seg in info["segments"]) for _, info in fresh)
             resource = [c for u in updates if u.get("updated") for c in u.get("fresh_resource_credit", ())]
             L.append(f"- {analog} 条自主提案在动作提示中读到其他状态的资源对照。")
-            if any(info.get("proposal_mode") == "executable_fresh" for _, info in fresh):
+            if not turnwise and any(info.get("proposal_mode") == "executable_fresh" for _, info in fresh):
                 trained = [c for u in updates if u.get("updated") for c in u.get("fresh_credit", ())
                            if c.get("advantage") and
                            by_draw[c["draw"]]["anchor"]["system"].get("proposal_mode") == "executable_fresh"]
@@ -1256,26 +1342,29 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                      f"{sum(row.get('early_contention_requested', 0) for row in history)} 组，"
                      f"开局覆盖提案 {sum(row.get('coverage_slots', 0) for row in history)} 条。")
         L.append(f"- 接受的系统策略更新 "
-                 f"{sum(bool(row.get('updated') and row.get('system_proposals')) for row in updates)} 次。")
+                 f"{sum(bool(row.get('updated') and ('turn_rounds' in row or row.get('system_proposals'))) for row in updates)} 次。")
         if any(credit):
             L.append(f"- 已接受更新的局部改序信用覆盖 "
                  f"{sum(c.get('credited_proposals', 0) for c in credit)} 条提案、"
                  f"{sum(c.get('credited_tokens', 0) for c in credit)} 个变迁。")
         if any("feasibility_selected" in row for row in history):
-            contrasts = [c for u in updates if u.get("updated") for c in u.get("feasibility_credit", [])]
-            L.append(f"- 可行性对照重访 {sum(h.get('feasibility_selected',0) for h in history)} 组。"
-                     f"已接受更新中，完工对照动作获正信用 {sum(c['weight']>0 for c in contrasts)} 次，"
-                     f"死锁对照动作获负信用 {sum(c['weight']<0 for c in contrasts)} 次。")
+            L.append(f"- 可行性对照重访 {sum(h.get('feasibility_selected',0) for h in history)} 组。")
+            if not turnwise:
+                contrasts = [c for u in updates if u.get("updated") for c in u.get("feasibility_credit", [])]
+                L.append(f"- 已接受更新中，完工对照动作获正信用 {sum(c['weight']>0 for c in contrasts)} 次，"
+                         f"死锁对照动作获负信用 {sum(c['weight']<0 for c in contrasts)} 次。")
         if any("fresh_quality" in row for row in history):
             losses = [c for block in credit for c in block.get("comparisons", [])
                       if c.get("source") == "replay_loss"]
             if losses:
                 L.append(f"- 选点参照下的续排退化进入已接受更新 {len(losses)} 次。")
+            threshold = "" if turnwise else " 训练参照 |"
+            separator = "" if turnwise else "---:|"
             L.extend([
                       "", "### 自主开局提案质量", "",
                       "按轮统计从初态自主生成的提案。完工率和达标率使用相同的提案总数作为分母。",
-                      "", "| 轮次 | 训练参照 | 固定评价门槛 | 完工数/提案数 | 完工率 | 达标率 | 完工工期中位数 | 完工工期 P25 |",
-                      "|---:|---:|---:|---:|---:|---:|---:|---:|"])
+                      "", f"| 轮次 |{threshold} 固定评价门槛 | 完工数/提案数 | 完工率 | 达标率 | 完工工期中位数 | 完工工期 P25 |",
+                      f"|---:|{separator}---:|---:|---:|---:|---:|---:|"])
             def show(value, fmt):
                 return "—" if value is None else format(value, fmt)
 
@@ -1283,7 +1372,8 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                 q = h.get("fresh_quality")
                 if q is None:
                     continue
-                L.append(f"| {item['round']} | {show(q['training'],'g')} | {show(q['evaluation'],'g')} "
+                reference = "" if turnwise else f" {show(q['training'],'g')} |"
+                L.append(f"| {item['round']} |{reference} {show(q['evaluation'],'g')} "
                          f"| {q['completed']}/{q['proposals']} | {show(q['completion_rate'],'.1%')} "
                          f"| {show(q['hit_rate'],'.1%')} | {show(q['median'],'g')} | {show(q.get('p25'),'g')} |")
             L.append("")
@@ -1421,9 +1511,9 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                          + (f"，其中规则 {pool.get('rule_examples')} 条 × 权重 "
                             f"{pool.get('rule_weight')}" if pool.get("rule_examples") else ""))
             if probe:
-                L.append(f"- **post-SFT 探测**：32 条整计划最好 "
+                L.append(f"- **post-SFT 探测**：整计划最好 "
                          f"**{_fmt(probe.get('J_best'))}**，中位 {_fmt(probe.get('J_median'))}"
-                         "（预登记判据：最好应到 1400 附近）")
+                         "。")
         except Exception:
             pass
     L.append("")
@@ -1498,10 +1588,16 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         resource_decisions = any("resource_proposals" in s for s in history)
         plan_columns = "提议/支持/提示/执行" if resource_decisions else "对照/采纳/兑现"
         focus_column = "自选案例对照" if "agent_case_pairs" in latest else "早期争用"
-        L.append(f"| 轮 | 初态/重构 | 初态最优 | 初态中位 | {plan_columns} | 重构最优 | 覆盖/自由开局 | {focus_column} | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | 入训提案/段 |")
+        training_column = "已接受的非零优势提案/段" if turnwise else "入训提案/段"
+        L.append(f"| 轮 | 初态/重构 | 初态最优 | 初态中位 | {plan_columns} | 重构最优 | 覆盖/自由开局 | {focus_column} | 同态异分叉/复放 | 最长复用前缀 | 正式纪录 | {training_column} |")
         L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for row, s in zip(rounds, history):
             u = row.get("update") or {}
+            if turnwise:
+                counts = accepted_by_round.get(row["round"], {})
+                training = f"{len(counts)}/{sum(counts.values())}"
+            else:
+                training = f"{u.get('system_proposals', 0)}/{u.get('system_segments', 0)}"
             portfolio = s.get("portfolio") or {}
             fields = (("resource_proposals", "source_supported", "rule_prompts", "rule_followed")
                       if resource_decisions else ("plan_offers", "plan_adoptions", "plan_met"))
@@ -1515,7 +1611,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                      f"{opening_counts} | {s.get('agent_case_pairs', s.get('early_contention_selected', 0))} | "
                      f"{s.get('distinct_branch_groups', 0)}/{s.get('replay_groups', 0)} | "
                      f"{s.get('max_reused_prefix', 0)} | {_fmt(row['incumbent_after'])} | "
-                     f"{u.get('system_proposals', 0)}/{u.get('system_segments', 0)} |")
+                     f"{training} |")
     elif dispatch:
         L.append("| 轮 | 资源决策 | 精确完工 | 跨状态经验 | 同态胜出 | 正式纪录 | 决策入训 |")
         L.append("|---:|---:|---:|---:|---:|---:|---:|")
@@ -1593,7 +1689,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
     L.append("## 每轮")
     L.append("")
     L.append("| 轮 | 生成/组合 | 生成最低 | 组合最低 | 本轮最低 | 本轮新路线最低 | 累计最低 | "
-             "来源 | 首次发现轮 | 完工中位 | 完工/16 | 组合新路线 | 被过滤的旧闭合 | "
+             "来源 | 首次发现轮 | 完工中位 | 完工/提案 | 组合新路线 | 被过滤的旧闭合 | "
              "重选次数 | 检索/判断/生成/组合/提交 s |")
     L.append("|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|")
     first_seen: Dict[float, int] = {float(B0): 0} if B0 is not None else {}
@@ -1666,9 +1762,14 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         L.append("- 本次没有成功的组合提案。")
     L.append("")
 
-    L.append("## 每 8 轮的训练")
-    L.append("")
-    if summary.get("blocks"):
+    if turnwise:
+        if any(updates):
+            L.extend(_turn_training_report(rounds))
+        else:
+            L.extend(["## 分段策略更新", "", "尚无分段更新记录。"])
+    else:
+        L.extend(["## 策略更新", ""])
+    if not turnwise and summary.get("blocks"):
         L.append("| 块 | 轮 | 槽位 | 生成 | 组合 | 组大小 | 入训 | 单例 | 跳过 | 非零优势 | "
                  "审计中位 | 更新前版本 | 更新后版本 |")
         L.append("|---:|---|---:|---:|---:|---|---:|---:|---|---:|---:|---|---|")
@@ -1682,7 +1783,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                      f"{b.get('policy_version_after')} |")
         L.append("")
         L.append(f"- 下一块首次采样所用的策略版本：{summary['blocks'][-1].get('next_block_first_version')}")
-    else:
+    elif not turnwise:
         L.append("（尚未到达第一个更新边界）")
     L.append("")
 
@@ -1713,7 +1814,7 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
                  "完全相同，接下来的动作必须是记录的后缀。被遮蔽器重排过的候选在这里会显示"
                  "为不成立，那正是这张表存在的意义。")
     else:
-        L.append("（本次运行没有执行复用候选。）")
+        L.append("系统策略的历史复用见自主开局与两波选点。" if system else "（本次运行没有执行复用候选。）")
     L.append("")
 
     L.append("## 离线对照（运行结束后只读计算）")
