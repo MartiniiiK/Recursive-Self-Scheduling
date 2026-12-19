@@ -64,12 +64,6 @@ writes `run/turn_absorption.csv` at the report interval and on completion.
 Filter on `status=accepted` and inspect `advantage`, `delta_logp` and
 `direction`. A negative-advantage Turn is aligned when its likelihood **falls**.
 
-The rollback name **RSS-RL V2.1** refers to code `21b2291` and its results
-snapshot `db7c7dd`. The new [second-wave protocol](docs/WAVE_TWO.md) keeps
-the first wave and Turn objective intact. Include `run/prompt_samples.md`
-with the results. It contains one actual input per stage and wave, including
-the latest replay planning and scheduling examples when available.
-
 See [Turn credit and audit](docs/TURN_OBJECTIVE.md) for formulas, database
 fields, replay checks and the RSS-L and RSS-77 rollback points. The older four-instance
 96-round queue is a separate command in `tools/run_sys2_96.py`.

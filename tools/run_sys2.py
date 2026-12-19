@@ -73,10 +73,6 @@ def main(argv=None):
     if [(r["round"], r["proposals"]) for r in live["series"]] != [
             (r, SLOTS) for r in range(1, args.rounds + 1)]:
         raise RuntimeError(f"Incomplete online ledger. See {run / 'record.sqlite'}")
-    prompts = run / "prompt_samples.md"
-    if not prompts.is_file() or not prompts.stat().st_size or (run / "report_error.txt").exists():
-        raise RuntimeError(f"Check reporting in {run} before publishing. The completed ledger can be reused.")
-    print(f"Include {prompts} with the published run artifacts.", flush=True)
     print(f"Best makespan after {args.rounds} rounds: {live['incumbent']}. See {run}", flush=True)
 
 

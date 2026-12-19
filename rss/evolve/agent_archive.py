@@ -12,8 +12,6 @@ import math
 import numpy as np
 
 from rss.core.full_schedule import remaining_time_bound
-from rss.core.siphon import siphon_guard
-from rss.evolve.wave_experience import stratified_choices
 from rss.evolve.plan_experience import select_programs
 from rss.evolve.coordination import Path
 from rss.evolve.retained_intervals import preserved_intervals
@@ -87,7 +85,7 @@ def _read_case(runner, draw):
     return Case(draw, cost, actions, steps)
 
 
-def _browse(runner, menus, questions, audits, *, stage, final=False, version=None):
+def _browse(runner, menus, questions, audits, *, final=False, version=None):
     """Traverse balanced pages. Every row is reachable without a relevance cutoff."""
     answers = [None] * len(menus)
     pending = {i: list(menu) for i, menu in enumerate(menus) if menu}
@@ -135,7 +133,7 @@ def _browse(runner, menus, questions, audits, *, stage, final=False, version=Non
                 choices = select_programs(runner.policy, encoded, screens, runner.cfg.temperature, batch)
             runner.cost["model_calls"] += math.ceil(len(encoded)/batch)
             for draw_no, ((i, sha), options, idx) in enumerate(zip(active, screens, choices)):
-                decision = {"prompt_sha": sha, "choice": idx, "stage": stage}
+                decision = {"prompt_sha": sha, "choice": idx}
                 if final:
                     # These are concrete commitments only. Navigation is never trained.
                     keys = [p[0][1] for p in options]
@@ -152,87 +150,6 @@ def _browse(runner, menus, questions, audits, *, stage, final=False, version=Non
     return answers
 
 
-def _first_screen(runner, menus, questions, audits, records, sizes, rr, version):
-    """Substitute one shared softmax for the existing wave-two navigation batch.
-
-    A choice names evidence only. It is never a current-wave replay anchor,
-    a reward reference or a commitment to follow the demonstrated sequence.
-    """
-    n = len(menus)
-    policy = runner.policy
-    reason = None
-    if not records or n < 2 or len(set(sizes)) != 1:
-        reason = "no interchangeable cohort"
-    elif len(menus[0]) < 2:
-        # With no pre-existing navigation decision there is no call to reuse.
-        reason = "no original navigation call"
-    elif any(q != questions[0] for q in questions) or any(m != menus[0] for m in menus):
-        reason = "different contexts"
-    elif not callable(getattr(policy, "choice_distribution", None)):
-        reason = "no probability interface"
-    if reason:
-        answers = _browse(runner, menus, questions, audits, stage="evidence")
-        for log in audits:
-            if log:
-                log[0]["independent_reason"] = reason
-        return answers
-
-    budget = int(runner.cfg.token_budget)
-    cap = getattr(getattr(policy, "cfg", None), "max_prompt_tokens", None)
-    if cap:
-        budget = min(budget, int(cap)-1)
-    # The screen and the random assignment are independent of all slot IDs.
-    streams = np.random.SeedSequence([int(runner.cfg.seed or 0) % 2**32, rr, 2]).spawn(2)
-    order_rng, sample_rng = map(np.random.default_rng, streams)
-    for mode in ("full", "compact", "summary"):
-        options = list(menus[0])
-        if mode != "summary":
-            options.extend(("Read " + e.summary(mode == "compact"), e.draw) for e in records)
-        if len(options) > 52:
-            continue
-        try:
-            vocab = policy.policy_choice_labels(len(options))
-        except ValueError:
-            continue  # A full set of distinct single-token choices must fit.
-        if len(vocab) != len(options) or len(vocab) != len(set(vocab)):
-            continue
-        options = [options[j] for j in order_rng.permutation(len(options))]
-        fallback = ""
-        if mode == "summary":
-            fallback = "\nFirst-wave observations:\n" + "\n".join(e.summary(True) for e in records)
-        body = questions[0] + fallback + "\n" + "\n".join(
-            f"{choice_label(k)} {label}" for k,(label,_) in enumerate(options))
-        messages = [{"role":"system","content":"You direct the next scheduling proposals. Minimize verified makespan."},
-                    {"role":"user","content":body+"\nChoose one letter."}]
-        ids = policy.encode_intent_prompt(messages)
-        if len(ids) > budget:
-            continue
-        sha = runner.store.put_prompt("archive_choice", json.dumps(messages), len(ids), ids)
-        probs = policy.choice_distribution(ids, list(range(len(options))), len(options),
-                                           temperature=runner.cfg.temperature, label_ids=vocab)
-        runner.cost["model_calls"] += 1
-        draws = stratified_choices(probs, n, sample_rng)
-        p = np.asarray(probs, dtype=float)
-        if len(p) != len(options):
-            raise RuntimeError("wrong number of evidence probabilities")
-        p /= p.sum()
-        keys = [key for _,key in options]
-        answers = []
-        for log, draw in zip(audits, draws):
-            k = draw["choice"]
-            log.append(dict(**draw, stage="evidence", kind="wave_stratified", prompt_sha=sha,
-                            options=keys, probabilities=p.tolist(), strata=n, mode=mode,
-                            version=version, temperature=runner.cfg.temperature,
-                            marginal_logp=math.log(p[k]), label=int(vocab[k])))
-            answers.append(keys[k])
-        return answers
-    answers = _browse(runner, menus, questions, audits, stage="evidence")
-    for log in audits:
-        if log:
-            log[0]["independent_reason"] = "single screen does not fit"
-    return answers
-
-
 @dataclass
 class Agenda:
     cases: list
@@ -244,7 +161,6 @@ class Agenda:
     draft: Case | None = None
     edit_cuts: tuple = ()
     contrast_state: str = ""
-    observed: object = None
 
 
 def _measured_pairs(con, rr):
@@ -273,14 +189,9 @@ def _measured_pairs(con, rr):
     return pairs
 
 
-def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=()):
+def choose_agendas(runner, rr, slots, wave, feedback, version):
     """Each pair selects up to two cases and its starting position. No new rollout."""
     groups = [slots[k:k+2] for k in range(0, len(slots), 2)]
-    if observations and wave != 2:
-        raise ValueError("only wave two can study wave one")
-    live = {e.draw: e for e in observations}
-    observed = [None] * len(groups)
-    guard = siphon_guard(runner.net) if wave == 2 else None
     audits = [[] for _ in groups]
     by_round = defaultdict(list)
     origins, recent = {}, defaultdict(list)
@@ -318,27 +229,15 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
         return cached[draw]
 
     recent_rows = [entry for lineage in recent.values() for entry in lineage]
-    overview = (f"Round {rr} wave {wave}. Best verified: {best or 'none'}. "
+    summary = (f"Round {rr} wave {wave}. Best verified: {best or 'none'}. "
                f"Previous round: {sum(not p for p, _, _ in recent_rows)} fresh starts, "
-               f"{len(recent)} ancestry lines among {len(recent_rows)} archived proposals. ")
-    summary = overview + feedback
+               f"{len(recent)} ancestry lines among {len(recent_rows)} archived proposals. {feedback}")
     for side in range(2):
         round_menus, questions = [], []
-        for i,(group, cases) in enumerate(zip(groups, selected)):
-            # The direct options already contain all first-wave records. Do
-            # not spend the prompt budget repeating them before the menu.
-            context = overview if observations and not side else summary
-            question = f"{runner._instance_line()} {context} "
-            if wave == 1:
-                question += f"Slots {group}. "
-            if observed[i] is not None:
-                question += observed[i].summary() + ". You can also study a previous case or skip."
-            elif cases:
+        for group, cases in zip(groups, selected):
+            question = f"{runner._instance_line()} {summary} Slots {group}. "
+            if cases:
                 question += f"First case: {cases[0].describe()}. Choose a second case for comparison."
-            elif observations and not side:
-                question += ("Select a verified or partial schedule to study, browse history or use no case. "
-                             "Wave-one rows give actual route counts and measured resource use. "
-                             "You can retain, rethink or ignore these arrangements.")
             else:
                 question += "Choose a previous case to study or start without history."
             questions.append(question)
@@ -350,23 +249,14 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
                 opts.append((f"Read incumbent {best[1]}, J={best[0]:g}", "incumbent"))
             if by_round:
                 opts.append(("Browse all archived rounds and cases", "history"))
-            round_menus.append(opts if not side or len(cases) == 1 or observed[i] else [])
-        if not side and observations:
-            rounds = _first_screen(runner, round_menus, questions, audits, observations,
-                                   list(map(len,groups)), rr, version)
-            for i, answer in enumerate(rounds):
-                if answer in live:
-                    observed[i] = live[answer]
-                    rounds[i] = None
-        else:
-            rounds = _browse(runner, round_menus, questions, audits,
-                             stage="second_evidence" if side else "evidence")
+            round_menus.append(opts if not side or len(cases) == 1 else [])
+        rounds = _browse(runner, round_menus, questions, audits)
         history = [(("Round 0 self-distillation" if rnd == 0 else f"Round {rnd}") + f": {len(rows)} cases"
                     + (f", best {min(costs):g}" if costs else ", no completion"), rnd)
                    for rnd, rows in by_round.items()
                    for costs in [[row[1] for row in rows if row[1] is not None]]]
         chosen_rounds = _browse(runner, [history if pick == "history" else [] for pick in rounds],
-                                questions, audits, stage="archive_round")
+                                questions, audits)
         for i, pick in enumerate(rounds):
             if pick == "incumbent":
                 selected[i].append(load_case(best[1]))
@@ -375,7 +265,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
         if not side:
             pair_menus = [[("Skip comparison", None), *measured[rnd]] if rnd in measured else []
                           for rnd in rounds]
-            for i, pair in enumerate(_browse(runner, pair_menus, questions, audits, stage="contrast")):
+            for i, pair in enumerate(_browse(runner, pair_menus, questions, audits)):
                 if pair:
                     left, right, contrasts[i] = pair[:3]
                     if len(pair) > 3:
@@ -392,7 +282,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
                     outcome = f"J={cost:g}" if cost is not None else str(reason or "incomplete")[:60]
                     options.append((f"{draw}, {outcome}, {n} firings from {origin}, starts {opening}", draw))
             menus.append(options)
-        for cases, draw in zip(selected, _browse(runner, menus, questions, audits, stage="case")):
+        for cases, draw in zip(selected, _browse(runner, menus, questions, audits)):
             if draw:
                 cases.append(load_case(draw))
 
@@ -408,9 +298,6 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
             for cut, (mark, residual, clock, wait) in case.steps.items():
                 legal = np.flatnonzero(runner.net.enabled(np.asarray(mark)))
                 if (not cut and case.cost is None) or len(legal) < 2:
-                    continue
-                if guard is not None and case.cost is None and guard.certificate(mark):
-                    # A dead prefix remains readable even though it cannot be a start.
                     continue
                 ident = f"{case.draw}@{cut}"
                 if ident not in details:
@@ -433,8 +320,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
                     locations[ident] = (case, cut, lb)
                 opts.append((details[ident], ident))
         menus.append(opts)
-        chosen = (" " + observed[i].summary()) if observed[i] else ""
-        questions.append(summary + chosen + " Nominate a replay point for the final start decision. "
+        questions.append(summary + " Nominate a replay point for the final start decision. "
                          + " ".join(c.describe() for c in cases) + " " + contrasts[i])
         if len(cases) == 2 and all(case.cost is not None for case in cases):
             fast, slow = sorted(cases, key=lambda case: case.cost)
@@ -448,7 +334,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
                 if not cut or ident in locations:
                     forks[i] = (ident if cut else "root", retained)
                     break
-    nominees = _browse(runner, menus, questions, audits, stage="cut")
+    nominees = _browse(runner, menus, questions, audits)
     final_menus, questions = [], []
     for i, cases in enumerate(selected):
         opts = [("Start at the initial marking using the selected evidence", "root")]
@@ -462,10 +348,9 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
                     role = f"Measured divergence (observed retained lead {saved:g})"
                 opts.append((role + ": " + details[ident], ident))
         final_menus.append(opts)
-        context = f" Slots {groups[i]}." if wave==1 else (" " + observed[i].summary() if observed[i] else "")
-        questions.append(summary + context + " Choose the actual start. " + " ".join(c.describe() for c in cases)
+        questions.append(summary + f" Slots {groups[i]}. Choose the actual start. " + " ".join(c.describe() for c in cases)
                          + " " + contrasts[i])
-    starts = _browse(runner, final_menus, questions, audits, final=True, version=version, stage="start")
+    starts = _browse(runner, final_menus, questions, audits, final=True, version=version)
     # A completed case can serve as an editable draft. The model chooses where
     # to depart again; the executor only follows an explicitly authorized span.
     revisions, revision_questions = [], []
@@ -485,8 +370,8 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
                                  (cut, later)))
         revisions.append(opts)
         revision_questions.append(f"Choose edits to draft {start}. Replacements may use any legal firing. "
-                                  f"{contrasts[i]} {feedback}" + (" " + observed[i].summary() if observed[i] else ""))
-    edits = _browse(runner, revisions, revision_questions, audits, stage="revision")
+                                  f"{contrasts[i]} {feedback}")
+    edits = _browse(runner, revisions, revision_questions, audits)
     # Each additional choice advances the draft cursor; stopping is always available.
     pending = [i for i,cuts in enumerate(edits) if cuts and len(cuts)>1]
     while pending:
@@ -498,7 +383,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
             menus[i].extend((label, cuts[-1]) for label,cuts in revisions[i]
                             if cuts and cuts[-1] > last)
             questions[i] += f" Selected cuts {edits[i]}. Add a later edit or execute."
-        later = _browse(runner, menus, questions, audits, stage="later_edit")
+        later = _browse(runner, menus, questions, audits)
         pending = [i for i in pending if later[i] is not None]
         for i in pending:
             edits[i] += (later[i],)
@@ -514,10 +399,9 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
     requested = _browse(runner, [
         [("Use the selected observations directly", None), *cards.get(frozenset(c.draw for c in cases), ())]
         if start != "root" else [] for cases, start in zip(selected, starts)],
-        ["Choose which measured resource contrast to formulate a policy from."]*len(groups), audits, stage="policy")
+        ["Choose which measured resource contrast to formulate a policy from."]*len(groups), audits)
     targets, agendas = {}, {}
-    for group, cases, start, audit, card, contrast, cuts, obs in zip(
-            groups, selected, starts, audits, requested, contrasts, edits, observed):
+    for group, cases, start, audit, card, contrast, cuts in zip(groups, selected, starts, audits, requested, contrasts, edits):
         target = None
         if start != "root":
             case, cut, lb = locations[start]
@@ -533,8 +417,7 @@ def choose_agendas(runner, rr, slots, wave, feedback, version, *, observations=(
                                   ref, ref_cut, replay_kind="agent_selected")
         for slot in group:
             agendas[slot] = Agenda(cases, audit, group[0], card, contrast,
-                                 origins[target.parent_draw] if target else "", case if cuts else None, cuts or (),
-                                 contrast_states.get(group[0], ""), obs)
+                                 origins[target.parent_draw] if target else "", case if cuts else None, cuts or (), contrast_states.get(group[0], ""))
             if target:
                 targets[slot] = target
     return targets, agendas

@@ -98,7 +98,6 @@ class ScriptedPolicy(nn.Module):
             fn = allowed[i] if isinstance(allowed, (list, tuple)) else allowed
             text = bytes([int(x) & 0xFF for x in ids]).decode("utf-8", "ignore")
             plan: List[int] = []
-            excluded = []
             for step in range(int(n_steps)):
                 opts = [int(x) for x in fn(plan)]
                 if not opts:
@@ -106,18 +105,12 @@ class ScriptedPolicy(nn.Module):
                 if stop_label is not None and opts == [int(stop_label)]:
                     break
                 logps = self._menu_logps(f"{text}|{step}", opts, temperature).detach()
-                if getattr(fn, "guard", None) is not None:
-                    physical = fn.siphon_check(plan)["physical"]
-                    lp = self._menu_logps(f"{text}|{step}", physical, temperature).detach()
-                    excluded.append(min(1., sum(float(lp[i].exp()) for i,t in enumerate(physical) if t not in opts)))
                 pick = opts[int(torch.multinomial(logps.exp(), 1,
                                                   generator=self._pick_generator(
                                                       f"{text}|{step}", ordinal)).item())]
                 plan.append(pick)
             labels = [label_ids[t] for t in plan] if label_ids is not None else list(plan)
             rows.append({"prompt_ids": list(ids), "label_ids": labels, "plan": plan})
-            if excluded:
-                rows[-1]["excluded_mass"] = excluded
             if capture_choice:
                 if len(plan) != 1:
                     raise ValueError("single-choice capture requires one sampled action")
