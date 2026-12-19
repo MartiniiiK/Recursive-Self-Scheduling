@@ -117,11 +117,11 @@ class OfflineHandoff(unittest.TestCase):
             (work/"protocol.json").write_text('{"rss_revision":"abc"}')
             (work/"baseline_results.json").write_text(json.dumps(summary[:-1]))
             with self.assertRaises(KeyError):
-                snapshot(work,STAGES[3],names,work)
-            dest = work/"outbox"/STAGES[3]
+                snapshot(work,STAGES[2],names,work)
+            dest = work/"outbox"/STAGES[2]
             self.assertFalse(dest.exists())
             (work/"baseline_results.json").write_text(json.dumps(summary))
-            snapshot(work,STAGES[3],names,work)
+            snapshot(work,STAGES[2],names,work)
             self.assertEqual(len((dest/"table.csv").read_text().splitlines()),13)
             self.assertEqual(len(json.loads((dest/"configs.json").read_text())),36)
 

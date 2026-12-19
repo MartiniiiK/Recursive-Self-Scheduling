@@ -178,14 +178,15 @@ def main() -> int:
     ap.add_argument("--max-choices", type=int, default=32)
     ap.add_argument("--bootstrap-pool", type=int, default=-1,
                     help="plans sampled at round zero (default 384 for real-model evolve/legacy, 0 otherwise)")
-    ap.add_argument("--trajectory-reuse", choices=("on", "off"), default="on",
-                    help="evolve: off generates every online proposal from the initial state "
-                         "without historical cases, drafts or dispatch hints")
+    from rss.evolve.ablations import ARMS
+    ap.add_argument("--ablation", choices=ARMS, default=None,
+                    help="evolve variant (default rss). Use tools/run_ablations.py for paired runs.")
     ap.add_argument("--bootstrap-keep", type=int, default=48)
     ap.add_argument("--bootstrap-fraction", type=float, default=0.5,
                     help="fraction of distinct admissible orders kept by the "
                          "bootstrap SFT; 1.0 keeps every distinct order")
-    ap.add_argument("--bootstrap-epochs", type=int, default=3)
+    ap.add_argument("--bootstrap-epochs", type=int, default=None,
+                    help="startup SFT epochs (paired runs 5, no_sd 0)")
     ap.add_argument("--bootstrap-rules", choices=("on", "off"), default="on",
                     help="legacy only: add the reference rules' firing sequences to the bootstrap "
                          "SFT targets, so the policy can write a near-LPT suffix")
@@ -257,6 +258,10 @@ def main() -> int:
     resume = checkpoint_manifest(args.resume_from) if args.resume_from else None
     if resume:
         saved = resume["config"]
+        saved_arm = saved.get("ablation", "rss")
+        if args.ablation and args.ablation != saved_arm:
+            ap.error("cannot switch ablations when resuming")
+        args.ablation = saved_arm
         if saved.get("search_policy") == "evolve":
             from rss.evolve.turn_objective import PROTOCOL
             if saved.get("turn_protocol") != PROTOCOL:
@@ -267,6 +272,17 @@ def main() -> int:
         args.search_policy = saved.get("search_policy", "legacy")
         args.no_model, args.index_mode, args.index_cap = (resume["no_model"], resume["index_mode"],
                                                          resume["index_cap"])
+    paired = args.ablation is not None
+    args.ablation = args.ablation or "rss"
+    if args.bootstrap_epochs is None:
+        args.bootstrap_epochs = 0 if args.ablation == "no_sd" else (5 if paired else 3)
+    if paired and not resume:
+        if args.search_policy != "evolve" or args.update_every != 1 or args.update_mode != "pg":
+            ap.error("paired experiments require evolve with default per-round updates")
+        if args.bootstrap_epochs != (0 if args.ablation == "no_sd" else 5):
+            ap.error("paired startup uses 5 epochs, except no_sd (0)")
+        if args.ablation == "grpo" and (args.slots % 2 or args.denom != "behaviour"):
+            ap.error("grpo requires an even number of slots and behaviour probabilities")
     if args.rounds is None:
         args.rounds = resume["config"]["rounds"] if resume else 48
     interval = args.checkpoint_every
@@ -333,7 +349,7 @@ def main() -> int:
     cfg = AgentProposalV2Config(
         instance=args.instance, rounds=int(args.rounds), slots=int(args.slots),
         search_policy=args.search_policy,
-        trajectory_reuse=args.trajectory_reuse == "on",
+        ablation=args.ablation, trajectory_reuse=args.ablation != "no_replay",
         plans_per_round=int(args.slots), publish_every=int(args.publish_every),
         update_every=int(args.update_every), report_every=int(args.report_every),
         temperature=float(args.temperature),
@@ -384,7 +400,7 @@ def main() -> int:
         fb_prior=float(args.fb_prior), subgroup_size=int(args.subgroup_size),
         delta_min=float(args.delta_min), evidence_pairs=int(args.evidence_pairs),
         intention_epsilon=float(args.intention_epsilon),
-        denom_mode=str(args.denom), update_mode=str(args.update_mode),
+        denom_mode=str(args.denom), update_mode="grpo" if args.ablation == "grpo" else str(args.update_mode),
         target_kl_per_token=float(args.target_kl),
         max_shrinks=int(args.max_shrinks))
     if resume:

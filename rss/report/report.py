@@ -352,69 +352,6 @@ def write_report(path: str, title: str, meta: Dict, ledgers: Sequence[InstanceLe
         f.write("\n".join(lines))
 
 
-def ablation_table(result: Dict) -> str:
-    """Baseline-vs-last per instance plus the per-iteration diagnostics."""
-    base = result["baseline"]["held"]["per_instance"]
-    base_t = result["baseline"]["train_sample"]["per_instance"]
-    last = None
-    for it in result["iters"]:
-        if "eval" in it:
-            last = it["eval"]
-    lines = ["## 逐实例：SFT 起点 vs 末次评估", "",
-             "| 实例 | 划分 | SFT best_of_k | 末次 best_of_k | Δ | SFT succ | "
-             "末次 succ |", "|---|---|---:|---:|---:|---:|---:|"]
-    if last is not None:
-        for split, rows in (("held", base), ("train_sample", base_t)):
-            for name, b in rows.items():
-                a = last["held" if split == "held" else "train_sample"][
-                    "per_instance"].get(name, {})
-                jb, ja = b.get("best_of_k"), a.get("best_of_k")
-                d = (ja - jb) if (ja is not None and jb is not None) else None
-                lines.append(f"| {name} | {split} | {_num(jb)} | {_num(ja)} | "
-                             f"{_num(d)} | {b.get('succ', 0):.2f} | "
-                             f"{a.get('succ', 0):.2f} |")
-        common = [k for k in base if base[k].get("best_of_k") is not None
-                  and last["held"]["per_instance"].get(k, {}).get("best_of_k") is not None]
-        only_base = [k for k in base if base[k].get("best_of_k") is not None
-                     and last["held"]["per_instance"].get(k, {}).get("best_of_k") is None]
-        only_new = [k for k in last["held"]["per_instance"]
-                    if last["held"]["per_instance"][k].get("best_of_k") is not None
-                    and base.get(k, {}).get("best_of_k") is None]
-        if common:
-            pd = sum(last["held"]["per_instance"][k]["best_of_k"]
-                     - base[k]["best_of_k"] for k in common) / len(common)
-            pd_txt = f"{pd:+.2f}"
-        else:
-            pd_txt = "—"
-        lines += ["", f"共同解出 {len(common)}/{len(base)}；配对 Δ（末次−SFT）= {pd_txt}；"
-                      f"仅 SFT 解出 {len(only_base)} 个；仅末次解出 {len(only_new)} 个。"]
-    lines += ["", "## 逐轮诊断", "",
-              "| iter | 决策数 | 非零优势组 | 全死锁率 | 不同回报数 | 不同轨迹数 | "
-              "branch 状态 | top1(ref) | top1(live) | KL(old‖new) | argmax 改变 | "
-              "held 解出 | 配对 Δ (n) |",
-              "|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
-    for it in result["iters"]:
-        up = it.get("update", {}) or {}
-        ev = (it.get("eval") or {}).get("held") or {}
-        agree_ref = it.get("branch_agreement_ref") or {}
-        agree_live = (up.get("branch_agreement_after")
-                      or it.get("branch_agreement_live") or {})
-        def f(x, nd=2):
-            return "—" if x is None else f"{x:.{nd}f}"
-        ev_it = it.get("eval") or {}
-        lines.append(
-            f"| {it.get('iter')} | {it.get('n_decisions')} | "
-            f"{it.get('nonzero_adv_groups')}/{len(it.get('groups', []))} | "
-            f"{f(it.get('all_deadlock_frac'))} | "
-            f"{f(it.get('distinct_rewards_mean'))} | "
-            f"{f(it.get('distinct_traj_mean'))} | {it.get('branch_states')} | "
-            f"{f(agree_ref.get('top1'))} | {f(agree_live.get('top1'))} | "
-            f"{f(up.get('kl_old_new'), 4)} | {f(up.get('argmax_changed'))} | "
-            f"{ev.get('solved', '—')} | "
-            f"{f(ev_it.get('delta_paired'))} ({ev_it.get('paired_n', 0)}) |")
-    return "\n".join(lines)
-
-
 def window_table(result: Dict) -> str:
     """Resource-order windows and structural diversity, round by round.
 
@@ -664,7 +601,7 @@ def write_record_report(runner) -> None:
              f"{runner.cfg.plans_per_round}），其中完工 {len(formal)} 条；中位 "
              f"{_fmt((sorted(formal)[len(formal) // 2] if formal else None), 1)}，最好 "
              f"{_fmt(min(formal) if formal else None)}")
-    L.append(f"- 轮零登记见证 {len(bootstrap_rows)} 条（不计入 48×16 预算）")
+    L.append(f"- 轮零登记见证 {len(bootstrap_rows)} 条（不计入在线提案预算）")
     L.append(f"- 旧数据（不参与本次运行）：2026-12-01 微轮试验 A 臂 38；另一次冻结评估 37；"
              f"公开参照最优 36\n")
     if best.get("actions"):
@@ -1047,7 +984,8 @@ def _write_turn_absorption(path, rounds):
                "policy_version_after", "accepted", "status", "draw_id", "root",
                "parent_draw", "J", "outcome", "turn_index", "start", "prompt_sha",
                "action_indices", "active", "delivery_gain", "utility", "baseline",
-               "residual", "advantage", "direction", *metrics)
+               "residual", "advantage", "raw_turn_advantage", "pg_weight", "shadow_only",
+               "direction", *metrics)
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=columns)
         writer.writeheader()
@@ -1072,6 +1010,8 @@ def _write_turn_absorption(path, rounds):
                         active=turn["active"], delivery_gain=draw["delivery_gain"],
                         utility=draw["utility"], baseline=turn["baseline"],
                         residual=turn["residual"], advantage=turn["advantage"],
+                        raw_turn_advantage=turn.get("raw_turn_advantage"),
+                        pg_weight=obs.get("pg_weight"), shadow_only=bool(update.get("shadow_only")),
                         direction=obs.get("direction", "unmeasured"),
                         **{key: obs.get(key) for key in metrics}))
 
@@ -1079,6 +1019,9 @@ def _write_turn_absorption(path, rounds):
 def _turn_training_report(rounds):
     """Render the committed advantage ledger without recomputing rewards from draws."""
     lines = ["## 分段策略更新", ""]
+    grpo = any((row.get("update") or {}).get("advantage_mode") == "grpo" for row in rounds)
+    if any((row.get("update") or {}).get("shadow_only") for row in rounds):
+        lines.append("策略冻结。下表的优势仅供核对，未进行模型更新。")
     if any(t.get("utility_mode") == "min_of_two_with_replacement"
            for row in rounds for t in (row.get("update") or {}).get("turn_rounds", ())):
         lines.append(
@@ -1087,8 +1030,9 @@ def _turn_training_report(rounds):
     lines.extend([
         "每行对应提案生成轮。更新列标出实际执行更新的轮次和结果。"
         "轮末交付工期为 B，绝对回报为 −B。尚无交付时不填工期。",
-        "仅严格改善轮前纪录的完工提案分摊工期下降量 Δ。分摊合计按提案计算，每条只计一次。"
-        "段内残差的权重为 λ 除以提案数。物理死锁段的最终优势应小于或等于零。",
+        ("GRPO 按同起点、同首段提示的两条提案归一化。无效组和平局优势为零。"
+         if grpo else "仅严格改善轮前纪录的完工提案分摊工期下降量 Δ。分摊合计按提案计算，每条只计一次。"
+         "段内残差的权重为 λ 除以提案数。物理死锁段的最终优势应小于或等于零。"),
         "完工数和分段数来自优势账本，包含未通过更新的批次。"
         "只统计含自由采样变迁的段。每段的输入特征、基线、残差及最终优势见 "
         "`round.update_json.turn_credit`。", "",
@@ -1116,7 +1060,7 @@ def _turn_training_report(rounds):
             credits = [c for c in update["turn_credit"] if c["round_id"] == rr]
             completed = sum(c["J"] is not None for c in credits)
             deadlocks = [c for c in credits if c["outcome"] == "physical_deadlock"]
-            total_gain = sum(c["delivery_gain"] for c in credits)
+            total_gain = None if grpo else sum(c["delivery_gain"] for c in credits)
             lines.append(f"| {rr} | {_num(item['B_before'])} | {_num(item['B_after'])} | "
                          f"{_num(item['absolute_return'])} | {_num(item['delta'])} | {_num(total_gain)} | "
                          f"{_fmt(item['scale'], 4)} | {_fmt(item['lambda'], 4)} | "
@@ -1150,8 +1094,9 @@ def _turn_training_report(rounds):
             "用相同提示、前缀和合法动作，比较更新前后自由采样动作的对数概率。"
             "正优势段概率上升或负优势段概率下降均为同向。零优势段单列。"
             "回滚按零变化记录，未测量的指标留空。该指标只反映原上下文的当步变化。", "",
-            "每个更新块的 M_PG 是各段优势乘对数概率变化的和，按块内轮数平均。"
-            "M_G 和 M_U 分别为交付分摊和辅助效用对应的部分。"
+            ("GRPO 的 M_PG 以提案内自由动作和有效提案取均值，仅衡量对数概率变化。"
+             if grpo else "每个更新块的 M_PG 是各段优势乘对数概率变化的和，按块内轮数平均。"
+             "M_G 和 M_U 分别为交付分摊和辅助效用对应的部分。"),
             "正、负优势贡献按最终优势符号拆分同一个 M_PG。死锁 Δlogp 为死锁段对数概率变化总和。"
             "[逐段明细](turn_absorption.csv) 中的贡献尚未除以 pg_divisor，动作位置从零开始。", "",
             "| 更新轮 | 状态 | 同向/反向/不变/零优势段 | M_PG | M_G | M_U | 正优势贡献 | 负优势贡献 | 死锁 Δlogp | 自由动作 KL |",
@@ -1351,8 +1296,12 @@ def write_agent_report_v2(runner, *, posthoc: bool = False) -> None:
         credit = [u.get("decision_credit") or {} for u in updates if u.get("updated")]
         if turnwise:
             accepted_by_round = _accepted_turns(rounds)
-            L.append("- fresh 和 replay 共用分段优势。以下仅统计已接受更新中含非零优势的自由采样段。")
+            variant = getattr(runner.cfg, "ablation", "rss")
+            L.append(f"- 实验组 `{variant}`。以下仅统计已接受更新中含非零优势的自由采样段。")
             for name, root in (("fresh", True), ("replay", False)):
+                if variant == "no_replay" and not root:
+                    L.append("- replay 未启用。")
+                    continue
                 counts = [count for group in accepted_by_round.values() for draw, count in group.items()
                           if by_draw[draw]["anchor"]["system"]["root"] is root]
                 L.append(f"- {name} 共 {len(counts)} 条提案和 {sum(counts)} 个段进入已接受更新。")

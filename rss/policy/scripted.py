@@ -90,7 +90,8 @@ class ScriptedPolicy(nn.Module):
     # ------------------------------------------------------------- sampling
     def sample_schedule_batch(self, prompts, allowed, n_steps: int, n_trans: int,
                               temperature: float = 0.9, label_ids=None,
-                              batch_size: int = 16, stop_label: int = None, *, capture_choice=False):
+                              batch_size: int = 16, stop_label: int = None, *, capture_choice=False,
+                              capture_steps=False):
         rows = []
         for i, ids in enumerate(prompts):
             ordinal = self._scripted_draws
@@ -98,6 +99,7 @@ class ScriptedPolicy(nn.Module):
             fn = allowed[i] if isinstance(allowed, (list, tuple)) else allowed
             text = bytes([int(x) & 0xFF for x in ids]).decode("utf-8", "ignore")
             plan: List[int] = []
+            behaviour = []
             for step in range(int(n_steps)):
                 opts = [int(x) for x in fn(plan)]
                 if not opts:
@@ -109,8 +111,12 @@ class ScriptedPolicy(nn.Module):
                                                   generator=self._pick_generator(
                                                       f"{text}|{step}", ordinal)).item())]
                 plan.append(pick)
+                if capture_steps:
+                    behaviour.append(float(logps[opts.index(pick)]))
             labels = [label_ids[t] for t in plan] if label_ids is not None else list(plan)
             rows.append({"prompt_ids": list(ids), "label_ids": labels, "plan": plan})
+            if capture_steps:
+                rows[-1]["behaviour_logps"] = behaviour
             if capture_choice:
                 if len(plan) != 1:
                     raise ValueError("single-choice capture requires one sampled action")

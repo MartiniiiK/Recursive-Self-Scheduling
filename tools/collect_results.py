@@ -372,32 +372,6 @@ def summary(root):
     return rows
 
 
-def ablation(root, work):
-    comparison = Path(work) / "pilot" / "comparison.csv"
-    if not comparison.is_file():
-        return 0
-    with comparison.open(newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    dest = root / "ablation" / "chenfig6_111"
-    dest.mkdir(parents=True, exist_ok=True)
-    atomic(dest / "comparison.csv", comparison.read_text(encoding="utf-8"))
-    for row in rows:
-        arm = row["arm"]
-        run = Path(row["run_dir"])
-        result = dict(instance=row["instance"], seed=int(row["seed"]), arm=arm,
-                      B0=float(row["B0"]) if row["B0"] else None,
-                      online_best=float(row["online_best"]) if row["online_best"] else None,
-                      completed=int(row["completed"]), proposals=int(row["online_proposals"]),
-                      feasible_rate=float(row["feasible_rate"]), source=dict(kind="rerun", path=str(run.resolve())))
-        dump(dest / arm / "result.json", result)
-        if (run / "live.json").is_file():
-            dump(dest / arm / "record.json", read(run / "live.json"))
-    table = Path(work) / "chenfig6_111.tex"
-    if table.is_file():
-        atomic(dest / "chenfig6_111.tex", table.read_text(encoding="utf-8"))
-    return len(rows)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, required=True, help="live baseline work directory")
@@ -434,9 +408,8 @@ def main():
             write(root, method, family, index, result, record, cmd)
             written += 1
     rows = summary(root)
-    arms = ablation(root, work)
     charts = plots(root)
-    print(f"cells written: {written}, summary rows: {len(rows)}, ablation arms: {arms}, charts: {charts}")
+    print(f"cells written: {written}, summary rows: {len(rows)}, charts: {charts}")
     for line in pending:
         print("pending:", line)
 

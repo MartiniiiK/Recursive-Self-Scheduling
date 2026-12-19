@@ -998,6 +998,7 @@ class AgentProposalV2Config(RecordConfig):
     search_policy: str = "legacy"
     turn_protocol: str = TURN_PROTOCOL
     trajectory_reuse: bool = True
+    ablation: str = "rss"
     segment_cap: int = 8            # cards per menu screen
     max_segments: int = 24          # pieces one composition may name
     max_choices: int = 32           # model choices per composition, navigation included
@@ -1107,8 +1108,8 @@ class AgentProposalV2Config(RecordConfig):
         if str(self.denom_mode).lower() not in ("behaviour", "live"):
             raise ValueError("denom_mode must be 'behaviour' or 'live'")
         self.denom_mode = str(self.denom_mode).lower()
-        if str(self.update_mode).lower() not in ("pg", "ppo"):
-            raise ValueError("update_mode must be 'pg' or 'ppo'")
+        if str(self.update_mode).lower() not in ("pg", "ppo", "grpo"):
+            raise ValueError("unrecognized update_mode")
         self.update_mode = str(self.update_mode).lower()
         if float(self.target_kl_per_token) <= 0.0:
             raise ValueError("target_kl_per_token must be positive")
@@ -1137,8 +1138,8 @@ class AgentProposalV2Config(RecordConfig):
             raise ValueError("incompatible evolve Turn protocol")
         if self.search_policy not in ("legacy", "dispatch", "evolve"):
             raise ValueError("search_policy must be 'legacy', 'dispatch' or 'evolve'")
-        if not self.trajectory_reuse and self.search_policy != "evolve":
-            raise ValueError("disabling trajectory reuse requires the evolve policy")
+        from rss.evolve.ablations import validate_arm
+        validate_arm(self)
         if self.search_policy != "legacy":
             if (self.prefix_rollouts or self.own_fork_slots or self.replay_distill
                     or self.replay_distill_from or self.register_traces
@@ -3693,7 +3694,12 @@ class AgentProposalV2Runner(AgentProposalRunner):
         digests = {i: hashlib.sha1(f"{r}|{i}|{behaviour_version}".encode()).hexdigest()[:8]
                    for i in gen_slots}
         if self._system is not None:
+            counts = ("model_calls", "score_model_calls", "generated_tokens")
+            start_cost = {k: self.cost.get(k, 0) for k in counts}
+            started = time.monotonic()
             rows = sample_system_rollouts(self, r, list(range(n_gen)), behaviour_version)
+            proposal_cost = {k: self.cost.get(k, 0) - start_cost[k] for k in counts}
+            proposal_cost["seconds"] = time.monotonic() - started
         else:
             rows = self._run_generate(r, anchor_slots, free_slots, evidence, query,
                                       digests, positions=self._picked_positions,
@@ -3755,6 +3761,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
             finish_fork_metrics(fork_stats, rows, before)
             metrics["own_fork"] = fork_stats
         if self._system is not None:
+            metrics["proposal_cost"] = proposal_cost
             roots = [row for row in rows if row["system"]["root"]]
             repairs = [row for row in rows if not row["system"]["root"]]
             verified_branches = {}
@@ -3771,7 +3778,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                                                 if roots else fresh_references(self.store.con, r)),
                                      agent_case_pairs=sum(len(row["system"]["archive_cases"]) == 2 for row in rows
                                                           if row["slot"] == row["system"]["start_group"]),
-                                     experience_through=r - 1,
+                                     experience_through=(r - 1 if self.cfg.trajectory_reuse else None),
                                      policy_version=behaviour_version,
                                      root_slots=len(roots), repair_slots=len(repairs),
                                      coverage_slots=len(coverage_roots),
@@ -4377,8 +4384,9 @@ class AgentProposalV2Runner(AgentProposalRunner):
                            f"本次更新的非零段 {step['system_pg_segments_selected']}，{verdict}")
                 obs = step.get("turn_absorption")
                 if obs and obs["status"] == "accepted":
-                    intent += (f" ｜ M_PG {obs['M_PG']:+.5g} M_G {obs['M_G']:+.5g}"
-                               f" M_U {obs['M_U']:+.5g} 段同向/反向/不变/零优势 "
+                    split = (f" M_G {obs['M_G']:+.5g} M_U {obs['M_U']:+.5g}"
+                             if obs.get("M_G") is not None else "")
+                    intent += (f" ｜ M_PG {obs['M_PG']:+.5g}{split} 段同向/反向/不变/零优势 "
                                f"{obs['aligned']}/{obs['opposed']}/{obs['unchanged']}/{obs['neutral']}")
                 elif obs:
                     intent += f" ｜ 分段测量 {obs['status']}"
@@ -4636,6 +4644,16 @@ class AgentProposalV2Runner(AgentProposalRunner):
                  "masked_tokens": sum(sum(1 for w in (s.get("token_mask") or []) if w == 0)
                                       for s in samples),
                  **focus_stats}
+        if self.cfg.ablation == "no_online":
+            # Still account for every executed action. No reference forward,
+            # gradient, AdamW step, KL adaptation or parameter mutation.
+            stats.update(updated=False, shadow_only=True, samples=len(samples),
+                         reason="online policy frozen", policy_version_after=self.policy.version)
+            if self.policy.version != policy_version:
+                raise RuntimeError("frozen policy changed during shadow scoring")
+            attach_turn_absorption(stats, samples)
+            self.block_log.append(stats)
+            return stats
         if not samples:
             stats.update(updated=False, samples=0,
                          reason=("no verified freely sampled Turn" if self._system is not None
@@ -4649,7 +4667,7 @@ class AgentProposalV2Runner(AgentProposalRunner):
                                  variant="v2", fail_scale=float(self.cfg.fail_scale))
         if self._system is not None:
             block.info["turn_round_count"] = len(focus_stats["turn_rounds"])
-        main = str(self.cfg.update_mode) == "pg"
+        main = str(self.cfg.update_mode) in ("pg", "grpo")
         kl_coef = float(self.cfg.kl_coef or 0.0)
         kl_mode = str(self.cfg.kl_mode)
         if not hasattr(self.policy, "reference_schedule_tokens"):

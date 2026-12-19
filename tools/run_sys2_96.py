@@ -1,4 +1,7 @@
-"""Run Full RSS on Sys2, largest lot first, with a within-run 48 vs 96 comparison."""
+"""Run RSS on Sys2, largest lot first, with a within-run 48 vs 96 comparison."""
+import csv
+import io
+import math
 import argparse
 from contextlib import closing
 import hashlib
@@ -10,9 +13,37 @@ from statistics import median
 import subprocess
 import tempfile
 
-from collect_results import dump, read
-from run_chenfig_ablations import ROOT, ROUNDS, SLOTS, command
-from run_table_ablations import SEED, checked_rounds, csv_rows, emit_csv
+from collect_results import atomic, dump, read
+from run_sys2 import ROOT, ROUNDS, SLOTS, command
+
+SEED = 1
+
+
+def emit_csv(path, rows):
+    buf = io.StringIO(newline="")
+    writer = csv.DictWriter(buf, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    atomic(path, buf.getvalue())
+
+
+def csv_rows(path):
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def checked_rounds(draws):
+    slots = {}
+    for r, slot, cost in draws:
+        if (not 1 <= r <= ROUNDS or not 0 <= slot < SLOTS or (r, slot) in slots
+                or (cost is not None and (not math.isfinite(cost) or cost < 0))):
+            raise ValueError(f"invalid round/slot/result {r}/{slot}/{cost}")
+        slots[r, slot] = cost
+    if len(slots) != ROUNDS * SLOTS:
+        raise ValueError("incomplete online record")
+    for r in range(1, ROUNDS + 1):
+        yield dict(round=r, round_best=min((slots[r, s] for s in range(SLOTS)
+                                          if slots[r, s] is not None), default=None))
 
 
 INSTANCES = tuple(f"ChenFig6_{lot}" for lot in ("444", "333", "222", "111"))
@@ -26,7 +57,7 @@ def summarize(run, name):
     expected = dict(instance=name, seed=SEED, rounds=TOTAL, slots=SLOTS, search_policy="evolve",
                     bootstrap_pool=384, bootstrap_epochs=3, trajectory_reuse=True, update_every=1)
     if any(config.get(k) != v for k, v in expected.items()):
-        raise ValueError(f"Run settings disagree with Full RSS in {run}")
+        raise ValueError(f"Run settings disagree with RSS in {run}")
     boot = read(run / "bootstrap.json")["B0"]
     with closing(sqlite3.connect((run / "record.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
         draws = db.execute("""
@@ -90,7 +121,7 @@ def summarize(run, name):
 
 
 def full_command(name, model, run):
-    return command(name, SEED, "full", model, run, rounds=TOTAL, checkpoint_every=ROUNDS)
+    return command(name, SEED, model, run, rounds=TOTAL, checkpoint_every=ROUNDS)
 
 
 def launch(name, area, model, lock_fd):

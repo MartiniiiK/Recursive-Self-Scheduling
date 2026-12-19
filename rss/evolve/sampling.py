@@ -24,6 +24,7 @@ Nothing stops early and nothing is retried with another seed.
 from __future__ import annotations
 
 import hashlib
+import math
 import inspect
 import json
 import os
@@ -884,6 +885,7 @@ class RecordSearchRunner:
         def on_oom(_new_size):
             self.cost["sample_oom_retries"] = self.cost.get("sample_oom_retries", 0) + 1
 
+        grpo = getattr(self.cfg, "ablation", "rss") == "grpo"
         for budget, indices in by_length.items():
             def generate(chunk):
                 chunk_masks = [masks[i] for i in chunk]
@@ -893,10 +895,12 @@ class RecordSearchRunner:
                 return self.policy.sample_schedule_batch(
                     [prompts_final[i] for i in chunk], mask_arg, budget, self.net.n_t,
                     temperature=self.cfg.temperature, batch_size=len(chunk),
-                    label_ids=self.labels, **stop)
+                    label_ids=self.labels, **stop, **({"capture_steps": True} if grpo else {}))
 
             batch = bounded_forward(indices, batch_limit, generate, on_retry=on_oom)
             for i, draw in zip(indices, batch):
+                if lanes[i] == "system":
+                    self.cost["generated_tokens"] = self.cost.get("generated_tokens", 0) + len(draw["label_ids"])
                 out[i] = draw
 
         # ``n_steps`` is ``budget + 1`` so there is room for the stop label, so a draw that
@@ -923,6 +927,19 @@ class RecordSearchRunner:
             if draw["label_ids"] and all(int(t) >= 0 for t in draw["plan"]):
                 by_mask.setdefault(masks[i], []).append(i)
         scores = {}
+        if grpo:
+            # Read the sampling distribution directly. Re-scoring it with
+            # teacher forcing would give a different denominator under BF16.
+            for indices in by_mask.values():
+                for index in indices:
+                    draw = out[index]
+                    n = len(draw["label_ids"])
+                    recorded = draw["behaviour_logps"][:n]
+                    if len(recorded) != n or not all(math.isfinite(v) for v in recorded):
+                        raise ValueError("missing GRPO sampling probabilities")
+                    draw["step_logps"] = recorded
+                    scores[index] = sum(recorded)
+            by_mask.clear()
         for allowed, indices in by_mask.items():
             def score(chunk):
                 self.cost["score_model_calls"] = self.cost.get("score_model_calls", 0) + 1
@@ -1660,7 +1677,11 @@ class RecordSearchRunner:
                    "targets": len(targets),
                    "seconds": round(time.time() - t0, 1)}
             if evolving:
+                raw_pool = [[list(map(int, p["label_ids"])), list(map(int, p["actual"])),
+                             None if p["J"] is None else float(p["J"])] for p in pool]
                 reg.update(requested=int(self.cfg.bootstrap_pool), prompt_sha=_sha,
+                           pool_sha256=hashlib.sha256(json.dumps(raw_pool, separators=(",", ":"),
+                                                               allow_nan=False).encode()).hexdigest(),
                            mask="job_flow", rule_weight=0,
                            sft_targets=[dict(draw=verified_orders[tuple(ex.plan)], J=ex.J,
                                              label_ids=ex.label_ids) for ex in kept])

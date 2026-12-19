@@ -271,6 +271,13 @@ class StepLoRAPolicy:
                         temperature=max(temperature, 1e-5), top_p=0.95,
                         pad_token_id=self.tok.pad_token_id, use_cache=True)
                     new = gen[:, enc["input_ids"].shape[1]:]
+                    # Count the generated continuation through the first EOS,
+                    # excluding batch padding even when PAD and EOS coincide.
+                    eos = self.model.generation_config.eos_token_id
+                    stops = set(eos if isinstance(eos, (tuple, list)) else [eos])
+                    self.text_tokens = getattr(self, "text_tokens", 0) + sum(
+                        next((i for i, t in enumerate(row, 1) if t in stops), len(row))
+                        for row in new.tolist())
                     out.extend(self.tok.decode(row, skip_special_tokens=True).strip()
                                for row in new)
                     i += len(chunk)
@@ -1179,15 +1186,15 @@ class StepScheduleMixin:
                               temperature: float = 0.9,
                               label_ids: Optional[Sequence[int]] = None,
                               batch_size: int = 16,
-                              stop_label: Optional[int] = None, *, capture_choice: bool = False
+                              stop_label: Optional[int] = None, *, capture_choice: bool = False,
+                              capture_steps: bool = False
                               ) -> List[Dict[str, object]]:
         """Draw one complete schedule per prompt under the grammar mask.
 
         ``allowed(prefix)`` takes the transition ids already emitted and returns the ones
         that may follow.  Decoding is left to ``generate`` so that KV handling stays in one
-        place; the behaviour log-probability is *not* taken from ``generate``'s scores (their
-        warp order is a library detail) but from :meth:`score_schedule_tokens`, so sampling
-        and scoring are guaranteed to share one mask definition.
+        place. RSS re-scores the executed prefix with the same grammar. GRPO
+        requests the actual masked sampling scores for its per-action ratios.
         """
         if capture_choice and n_steps != 1:
             raise ValueError("menu likelihood capture requires a single choice")
@@ -1209,7 +1216,8 @@ class StepScheduleMixin:
                 out.extend(self.sample_schedule_batch(
                     prompts[s0:s0 + int(batch_size)], chunk, n_steps, n_trans,
                     temperature=temperature, label_ids=label_ids,
-                    batch_size=batch_size, stop_label=stop_label, capture_choice=capture_choice))
+                    batch_size=batch_size, stop_label=stop_label, capture_choice=capture_choice,
+                    capture_steps=capture_steps))
             return out
         maxlen = max(len(x) for x in prompts)
         pad = self.tok.pad_token_id
@@ -1230,8 +1238,14 @@ class StepScheduleMixin:
                 logits_processor=[_GrammarMask(
                     label_ids, reverse, [maxlen] * len(prompts), allowed, n_steps,
                     stop_label=stop_label)],
-                return_dict_in_generate=True, output_scores=capture_choice)
+                return_dict_in_generate=True, output_scores=capture_choice or capture_steps)
             seqs = enc.sequences[:, maxlen:]
+            if capture_steps:
+                # The actual masked and temperature-scaled generation scores,
+                # before any update. Transfer only the chosen entries to CPU.
+                picked = torch.stack([
+                    torch.log_softmax(scores.float(), dim=-1).gather(1, seqs[:, k:k+1]).squeeze(1)
+                    for k, scores in enumerate(enc.scores)], dim=1).tolist()
         finally:
             self.model.config.use_cache = prev_cache
         out: List[Dict[str, object]] = []
@@ -1248,6 +1262,8 @@ class StepScheduleMixin:
                         "plan": trans, "temperature": temp,
                         "valid_len": len(trans), "stopped": stopped,
                         "protocol": SCHEDULE_PROTOCOL})
+            if capture_steps:
+                out[-1]["behaviour_logps"] = picked[i][:len(label_seq)]
             if capture_choice:
                 scores = torch.log_softmax(enc.scores[0][i].float(), dim=-1)
                 out[-1]["choice_logq"] = float(scores[label_seq[0]])

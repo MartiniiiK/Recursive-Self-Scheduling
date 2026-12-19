@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-STAGES = ("01-huang-rss", "02-chenfig6-ablation", "03-huang-baselines", "04-chen-baselines")
+STAGES = ("01-huang-rss", "03-huang-baselines", "04-chen-baselines")
 
 
 def read(path):
@@ -45,24 +45,9 @@ def snapshot(work, stage, names, huang_run):
                 raise ValueError("Incomplete Huang batch")
             for row in rows:
                 configs.append(rss_config(huang_run/row["instance"], row["instance"]))
-        elif stage == STAGES[1]:
-            with (work/"pilot/comparison.csv").open(newline="", encoding="utf-8") as f:
-                rows = list(csv.DictReader(f))
-            for row in rows:
-                run = Path(row.pop("run_dir"))
-                cfg = rss_config(run, row["instance"])
-                arm = row["arm"]
-                if (cfg["seed"], cfg["bootstrap_epochs"], cfg["trajectory_reuse"], cfg["update_every"]) != (
-                        int(row["seed"]), 0 if arm == "no_distillation" else 3,
-                        arm != "no_trajectory_reuse", 0 if arm == "no_online_update" else 1):
-                    raise ValueError(f"Ablation configuration mismatch: {run}")
-                configs.append(dict(arm=arm, **cfg))
-            shutil.copyfile(work/"chenfig6_111.tex", dst/"chenfig6_111.tex")
-            inputs = read(work/"pilot"/names[0]/"inputs.json")
-            write(dst/"inputs.json", {k:v for k,v in inputs.items() if k != "simulator"})
         else:
             methods = ["dan","iddqn","ppo-oc"]
-            if stage == STAGES[2]:
+            if stage == STAGES[1]:
                 methods += ["hmpsac","p3o","race"]
                 shutil.copyfile(work/"huang_results.md", dst/"huang_results.md")
                 write(dst/"opt.json", {n:dict(budget_seconds=600, **read(work/f"opt_{n}.json")) for n in names})

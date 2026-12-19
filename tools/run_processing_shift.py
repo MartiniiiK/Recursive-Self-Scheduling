@@ -41,7 +41,7 @@ def write_csv(path,rows):
 
 def lookup(records,case):
     matches=[r for r in records if r['instance']==case and r['arm']=='full']
-    check(len(matches)==1, f'Missing or ambiguous Full RSS archive for {case}')
+    check(len(matches)==1, f'Missing or ambiguous RSS archive for {case}')
     return matches[0]
 
 
@@ -105,7 +105,7 @@ def replay(pn, actions):
 
 
 def load_control(case):
-    """Read the original unperturbed Full RSS run. Never expose it to the policy."""
+    """Read the original unperturbed RSS run. Never expose it to the policy."""
     with (ROOT/'result/ablation/rounds.csv').open(encoding='utf-8-sig',newline='') as f:
         ref=[r for r in csv.DictReader(f) if r['instance']==case and r['arm']=='full']
     check([int(r['round']) for r in ref]==list(range(1,49)), 'archive must contain rounds 1-48')

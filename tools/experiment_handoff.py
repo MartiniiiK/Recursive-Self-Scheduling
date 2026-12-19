@@ -1,11 +1,10 @@
-"""Remote job queue for existing Huang RSS results, target baselines and the ChenFig6 pilot."""
+"""Remote job queue for existing Huang RSS results and target baselines."""
 import argparse
 import csv
 import json
 import os
 from pathlib import Path
 import shutil
-import statistics
 import subprocess
 import sys
 import tempfile
@@ -17,37 +16,6 @@ from tools.target_baseline import digest, store
 from tools.handoff_sources import archived_checkpoint, configure
 from tools.handoff_tables import STAGES, snapshot
 from tools.main_table_classical import BLOCKING_HUANG as HUANG, INSTANCES
-
-PILOT = "ChenFig6_111"
-ARMS = {"full": "Full RSS", "no_distillation": "w/o Self-Distillation",
-        "no_trajectory_reuse": "w/o Trajectory Reuse", "no_online_update": "w/o Policy Update"}
-
-
-def pilot_table(records, dest):
-    rows = {arm: {} for arm in ARMS}
-    for r in records:
-        if r["instance"] == PILOT and r["arm"] in rows:
-            seed = int(r["seed"])
-            if seed in rows[r["arm"]] or int(r["online_proposals"]) != 768:
-                raise ValueError("Duplicate seed or incomplete online budget")
-            rows[r["arm"]][seed] = r
-    lines = []
-    for arm, seeds in rows.items():
-        if set(seeds) != {1}:
-            raise ValueError(f"Incomplete pilot: {arm}")
-        costs = [float(r["online_best"]) for r in seeds.values() if r["online_best"]]
-        cost = f"{statistics.mean(costs):.1f}" if costs else r"\textemdash"
-        rate = sum(int(r["completed"]) for r in seeds.values()) * 100 / 768
-        lines.append(f"    {ARMS[arm]} & {cost} & {rate:.1f}" + r" \\")
-    dest.write_text("\n".join([
-        r"\begin{table}[t]", r"  \centering\small",
-        r"  \caption{Ablations on ChenFig6 (1, 1, 1) with seed 1. "
-        r"Best online makespan of the run; a dash indicates an unsolved run. "
-        r"Feasible proposals are pooled over 768 online attempts.}",
-        r"  \label{tab:chenfig6_111_ablation}", r"  \begin{tabular}{lrr}", r"    \toprule",
-        r"    Variant & Makespan $\downarrow$ & Feasible (\%) $\uparrow$ \\", r"    \midrule",
-        *lines, r"    \bottomrule", r"  \end{tabular}", r"\end{table}", "" ]), encoding="utf-8")
-
 
 def progress(work, message):
     line = time.strftime("%Y-%m-%d %H:%M:%S %z") + " " + message
@@ -282,14 +250,6 @@ def main():
         wait_existing(args.huang_run.resolve(), work)
         export_stage(work, STAGES[0], HUANG, args.huang_run)
         progress(work, f"Verified stage ready for publication: {STAGES[0]}")
-        pilot = work / "pilot"
-        job([sys.executable, "-u", str(ROOT / "tools/run_chenfig_ablations.py"),
-             "--instances", PILOT, "--seeds", "1", "--out", str(pilot)],
-            work, pilot, "ChenFig6_111 ablations")
-        with (pilot / "comparison.csv").open() as f:
-            pilot_table(csv.DictReader(f), work / "chenfig6_111.tex")
-        export_stage(work, STAGES[1], [PILOT], args.huang_run)
-        progress(work, "Pilot ready: chenfig6_111.tex; ablation scope closed pending author decision.")
         huang_report(work)
         summary = work / "baseline_results.json"
         results = {(r["instance"],r["method"]):r for r in json.loads(summary.read_text())
@@ -305,10 +265,10 @@ def main():
                     huang_report(work)
                 progress(work, f"{name} {method}: {row['outcome']} {row['makespan']}")
             if name == HUANG[-1]:
-                export_stage(work, STAGES[2], HUANG, args.huang_run)
-                progress(work, f"Verified stage ready for publication: {STAGES[2]}")
-        export_stage(work, STAGES[3], [n for n in INSTANCES if n not in HUANG], args.huang_run)
-        progress(work, f"Completed {len(results)} baseline cells. See huang_results.md, baseline_results.json and chenfig6_111.tex.")
+                export_stage(work, STAGES[1], HUANG, args.huang_run)
+                progress(work, f"Verified stage ready for publication: {STAGES[1]}")
+        export_stage(work, STAGES[2], [n for n in INSTANCES if n not in HUANG], args.huang_run)
+        progress(work, f"Completed {len(results)} baseline cells. See huang_results.md and baseline_results.json.")
     except Exception as err:
         progress(work, f"BLOCKED: {err}")
         raise

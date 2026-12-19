@@ -81,7 +81,7 @@ class LiveEvolution(TestCase):
                 run_sys2.main(args)
                 command = out.getvalue()
                 for part in ("--instance ChenFig6_444", "--seed 1", "--slots 16", "--rounds 48",
-                             "--search-policy evolve", "--update-every 1", "--trajectory-reuse on",
+                             "--search-policy evolve", "--update-every 1",
                              "--bootstrap-pool 384", "--bootstrap-epochs 3", "--live-plot on"):
                     self.assertIn(part, command)
                 self.assertNotIn("--resume-from", command)

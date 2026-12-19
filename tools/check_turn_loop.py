@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from run_chenfig_ablations import ROOT, command
+from run_sys2 import ROOT, command
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
     rounds = 4
     with TemporaryDirectory(prefix="rss_turn_check_") as tmp:
         run = Path(tmp) / "run"
-        args = command(instance, 1, "full", "", run, rounds=rounds)
+        args = command(instance, 1, "", run, rounds=rounds)
         args.extend(["--no-model", "--live-plot", "on"])
         with subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               env=dict(os.environ, PYTHONUTF8="1"), text=True, encoding="utf-8") as proc:

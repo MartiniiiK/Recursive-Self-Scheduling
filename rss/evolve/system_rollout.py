@@ -168,6 +168,10 @@ def _messages(runner, episode, round_id, budget, opening, topology, status_topol
     runner.cost["sim_firings"] += len(legal)
     offered = list(opening) if opening is not None else list(legal)
     prompt_slot = episode.slot if episode.branch is None else episode.branch.prompt_slot
+    # Hold the displayed action order fixed for the two GRPO samples only.
+    # Keep independent sampling and the original per-slot RNG after they split.
+    if getattr(runner.cfg, "ablation", "rss") == "grpo" and not episode.segments:
+        prompt_slot = episode.start_group
     rng = np.random.default_rng([int(runner.cfg.seed or 0) % (2**32), round_id,
                                 prompt_slot, len(episode.segments)])
     rng.shuffle(offered)
@@ -478,6 +482,7 @@ def _finish(runner, episode, r, behaviour_version):
         system["revision"] = dict(draft=episode.draft.draw, cuts=list(episode.edit_cuts),
                                   copied=episode.copied, sampled_edits=episode.edit_starts, draft_J=episode.draft.cost)
     system["start_group"] = episode.start_group
+    system["initial_prompt_sha"] = episode.segments[0]["prompt_sha"] if episode.segments else ""
     system["lineage"] = episode.lineage or f"r{r:02d}-{SYSTEM_LANE}-{episode.slot}"
     system["archive_contrast"] = episode.contrast
     system["archive_cases"] = [case.draw for case in episode.cases]
@@ -525,7 +530,6 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
     """Fill each slot with a fresh or early-start policy-generated trajectory."""
     if not slots:
         return []
-    references = fresh_references(runner.store.con, r)
     reuse = runner.cfg.trajectory_reuse
     history = FreshHistory(runner, r) if reuse else None
     if reuse:
@@ -564,10 +568,20 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
         rows.extend(completed)
         if wave == 1:
             recent = wave_lessons(completed, runner._system)
+    # Post-hoc metrics and writes are allowed in all arms. No history is
+    # fetched by the proposal path when experience replay is disabled.
+    references = fresh_references(runner.store.con, r)
     lessons = wave_lessons(rows, runner._system, record_examples_round=r)
     runner.store.con.executemany("insert or replace into system_lesson values (?,?,?,?,?,?,?)",
                                  [(r, *lesson) for lesson in [*recent, *lessons]])
     for row in rows:
+        info = row["system"]
+        if not reuse and (not info["root"] or info["archive_choices"] or info["archive_cases"]
+                          or row["anchor"]["prefix"] or info.get("revision")
+                          or info.get("scheduling_plan") or info.get("archive_contrast")
+                          or any(s.get(k) for s in info["segments"] for k in
+                                 ("replay_handoff", "opportunity_card", "resource_cards", "resource_rule"))):
+            raise RuntimeError("history leaked into an independent initial-state proposal")
         if row["system"]["root"]:
             row["system"]["fresh_references"] = references
             if history is not None:
@@ -577,6 +591,8 @@ def sample_system_rollouts(runner, r: int, slots, behaviour_version: str) -> lis
 
 
 def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, earlier, history):
+    if not runner.cfg.trajectory_reuse and (targets or agendas is not None or earlier or history):
+        raise RuntimeError("experience disabled but historical generation context supplied")
     topology = _resource_topology(runner.net)
     status_topology = system_status_topology(runner.net)
     feedback = _round_feedback(runner, r) if agendas is not None else ""
@@ -628,8 +644,11 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
         by_slot = {}
         free = [(ep,msg) for ep,msg in zip(leaders,prompts) if ep.example is None]
         if free:
+            before = getattr(runner.policy, "text_tokens", 0)
             plans = runner.policy.generate([runner.policy.render(msg) for _,msg in free],
                                            temperature=runner.cfg.temperature,max_new_tokens=48,micro_batch=batch)
+            runner.cost["generated_tokens"] = (runner.cost.get("generated_tokens", 0)
+                                               + getattr(runner.policy, "text_tokens", 0) - before)
             if len(plans)!=len(free):
                 raise RuntimeError("missing scheduling plan")
             by_slot.update((ep.slot," ".join(p.split())[:480]) for (ep,_),p in zip(free,plans))
@@ -638,6 +657,7 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
             menus = [proposal_menu(ep.example) for ep,_ in constrained]
             ids = [runner.policy.encode_intent_prompt(msg) for _,msg in constrained]
             selections = select_programs(runner.policy,ids,menus,runner.cfg.temperature,batch)
+            runner.cost["generated_tokens"] = runner.cost.get("generated_tokens", 0) + len(selections)
             for (ep,_),menu,idx in zip(constrained,menus,selections):
                 ep.plan_choice = idx
                 by_slot[ep.slot] = clause_text(menu[idx])
@@ -731,4 +751,17 @@ def _sample_wave(runner, r, slots, targets, behaviour_version, wave, agendas, ea
                     if ep.history and start == len(ep.actions):
                         ep.failed_segment.update(replay_handoff=ep.prompt_handoff,
                                                  opportunity_card=ep.prompt_opportunity, action=None)
-    return [_finish(runner, ep, r, behaviour_version) for ep in episodes]
+    results = [_finish(runner, ep, r, behaviour_version) for ep in episodes]
+    if getattr(runner.cfg, "ablation", "rss") == "grpo":
+        # Agreement on the actual initial decision, independent of whether
+        # the remainder of the trajectory was verified or ended in deadlock.
+        for left, right in zip(results[::2], results[1::2]):
+            a, b = left["system"], right["system"]
+            if (left["anchor"]["prefix"] != right["anchor"]["prefix"]
+                    or any(a[k] != b[k] for k in ("start_group", "parent_draw", "state_key", "wave"))):
+                raise ValueError("GRPO siblings have different starting states")
+            if a["segments"] and b["segments"]:
+                if (a["initial_prompt_sha"] != b["initial_prompt_sha"]
+                        or a["segments"][0]["offered_menus"][0] != b["segments"][0]["offered_menus"][0]):
+                    raise ValueError("GRPO siblings have different initial decision contexts")
+    return results

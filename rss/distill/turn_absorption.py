@@ -70,14 +70,16 @@ def parameter_projection(policy, snapshot):
                 clipped_grad_norm=math.sqrt(grad_sq), step_norm=math.sqrt(step_sq))
 
 
-def _measure(turn, actions, status, gain, auxiliary):
-    a = turn["advantage"]
-    if not math.isclose(a, gain + auxiliary, rel_tol=1e-10, abs_tol=1e-12):
+def _measure(turn, actions, status, gain, auxiliary, *, pg_weight=None):
+    a = turn["advantage"] if pg_weight is None else pg_weight
+    if gain is not None and not math.isclose(a, gain + auxiliary, rel_tol=1e-10, abs_tol=1e-12):
         raise ValueError("inconsistent Turn advantage decomposition")
     result = dict(status=status, advantage_G=gain, advantage_U=auxiliary,
                   actions=actions, direction="unmeasured", logp_before=None,
                   logp_after=None, delta_logp=None, mean_delta_logp=None,
                   likelihood_ratio=None, M_PG=None, M_G=None, M_U=None, free_kl=None)
+    if pg_weight is not None:
+        result["pg_weight"] = pg_weight
     if actions is None:
         return result
     if not actions or len(actions) != turn["active"]:
@@ -93,17 +95,23 @@ def _measure(turn, actions, status, gain, auxiliary):
     result.update(direction=direction, delta_logp=delta, mean_delta_logp=delta/len(actions),
                   logp_before=math.fsum(x["logp_before"] for x in actions),
                   logp_after=math.fsum(x["logp_after"] for x in actions),
-                  likelihood_ratio=_ratio(delta), M_PG=score, M_G=gain*delta,
-                  M_U=auxiliary*delta, free_kl=math.fsum(x["kl"] for x in actions)/len(actions))
+                  likelihood_ratio=_ratio(delta), M_PG=score,
+                  free_kl=math.fsum(x["kl"] for x in actions)/len(actions))
+    if gain is not None:
+        result.update(M_G=gain*delta, M_U=auxiliary*delta)
     return result
 
 
 def attach_turn_absorption(stats, samples):
     """Join probes to the original ledger and aggregate with the PG denominator."""
     summaries = {r["round_id"]: r for r in stats["turn_rounds"]}
-    divisor = stats.get("pg_divisor", len(summaries))
-    if not summaries or divisor != len(summaries):
-        raise ValueError("Turn PG denominator does not match the round ledger")
+    grpo = stats.get("advantage_mode") == "grpo"
+    expected = (max(1, sum(r["grpo"]["valid_proposals"] for r in summaries.values()))
+                if grpo else len(summaries))
+    divisor = stats.get("pg_divisor", expected)
+    if not summaries or divisor != expected:
+        raise ValueError("PG denominator does not match the credit ledger")
+    metrics = ("M_PG",) if grpo else ("M_PG", "M_G", "M_U")
     probes = stats.pop("_turn_probes", None)
     if probes is None:
         status = "unavailable" if stats["updated"] else "skipped"
@@ -117,7 +125,9 @@ def attach_turn_absorption(stats, samples):
     for credit in stats["turn_credit"]:
         rr = credit["round_id"]
         ref = summaries[rr]
-        gain = credit["delivery_gain"] / ref["scale"]
+        gain = None if grpo else credit["delivery_gain"] / ref["scale"]
+        if grpo and credit["grpo"]["active"] != sum(t["active"] for t in credit["turns"]):
+            raise ValueError("GRPO free-action count disagrees with the credit ledger")
         draw_measures = []
         for turn in credit["turns"]:
             idx = positions.pop((rr, credit["draw_id"], turn["index"]))
@@ -125,9 +135,18 @@ def attach_turn_absorption(stats, samples):
             if (sample["start"] != turn["start"] or sample["prompt_sha"] != turn["prompt_sha"]
                     or sample["turn_advantage"] != turn["advantage"]):
                 raise ValueError("Turn sample and ledger do not match")
-            auxiliary = ref["local_weight"] * turn["residual"] / ref["scale"]
+            if grpo:
+                # A sibling z-score contributes once per proposal. The
+                # probe measures weighted log-probability movement, not
+                # the change of the clipped training objective.
+                auxiliary = None
+                weight = turn["advantage"] / credit["grpo"]["active"]
+            else:
+                residual = credit.get("trajectory_residual", turn["residual"])
+                auxiliary = ref["local_weight"] * residual / ref["scale"]
+                weight = None
             actions = None if probes is None else probes.pop(idx)
-            obs = _measure(turn, actions, status, gain, auxiliary)
+            obs = _measure(turn, actions, status, gain, auxiliary, pg_weight=weight)
             turn["absorption"] = obs
             if actions is not None:
                 measured.append((turn, obs))
@@ -135,9 +154,9 @@ def attach_turn_absorption(stats, samples):
         if draw_measures:
             delta = math.fsum(o["delta_logp"] for o in draw_measures)
             credit["absorption"] = dict(status=status, delta_logp=delta,
-                                        likelihood_ratio=_ratio(delta),
-                                        **{k: math.fsum(o[k] for o in draw_measures)
-                                           for k in ("M_PG", "M_G", "M_U")})
+                                        likelihood_ratio=_ratio(delta), M_G=None, M_U=None)
+            credit["absorption"].update({k: math.fsum(o[k] for o in draw_measures)
+                                         for k in metrics})
     if positions or probes:
         raise ValueError("unmatched Turn samples or probes")
     out = dict(status=status, pg_divisor=divisor, turns=len(samples),
@@ -148,11 +167,11 @@ def attach_turn_absorption(stats, samples):
         out[direction] = sum(o["direction"] == direction for _, o in measured)
     if not measured:
         return
-    for key in ("M_PG", "M_G", "M_U"):
+    for key in metrics:
         out[key] = math.fsum(o[key] for _, o in measured) / divisor
     for side in ("before", "after"):
         out["probe_pg_"+side] = -math.fsum(
-            t["advantage"] * o["logp_"+side] for t, o in measured) / divisor
+            o.get("pg_weight", t["advantage"]) * o["logp_"+side] for t, o in measured) / divisor
     for sign, key in ((1, "M_positive"), (-1, "M_negative")):
         out[key] = math.fsum(o["M_PG"] for t, o in measured
                              if sign*t["advantage"] > 0.) / divisor

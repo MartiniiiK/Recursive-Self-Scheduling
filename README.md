@@ -293,33 +293,14 @@ the firing in ascending and descending order, respectively. An instantaneous
 transfer has duration zero. Ties use the smallest transition index. Each
 rule runs once; a deadlocked trajectory is recorded as `deadlock`.
 
-## ChenFig component ablations
+## Paired ablations
 
-The [remote experiment checklist](docs/REMOTE_EXPERIMENTS.md) covers the current
-Huang blocking run, the target-trained baselines and the single-instance pilot.
-
-With the same GPU environment, `RSS_PN_ROOT` and `RSS_MODEL` as the main
-table, run the ChenFig6_111 pilot:
-
-```bash
-python -u tools/run_chenfig_ablations.py
-```
-
-Each instance and seed (1, 2, 3) gets four independent base-model runs.
-All use 384 bootstrap proposals and 48 rounds of 16 online proposals.
-The three comparisons with Full RSS change one setting each:
-
-| Arm | Setting | Effect |
-| --- | --- | --- |
-| `no_distillation` | `--bootstrap-epochs 0` | Register the same startup pool and initial record; skip startup SFT. |
-| `no_trajectory_reuse` | `--trajectory-reuse off` | Start every online slot at the initial state with current-state prompts; omit archived cases, prefixes, draft edits and historical hints. Keep online scoring and updates. |
-| `no_online_update` | `--update-every 0` | Freeze the distilled policy while continuing to generate schedules and use the growing archive. |
-
-`runs/chenfig_ablations/comparison.csv` records the initial best, online best
-verified makespan, and verified completions out of all 768 online slots for
-each run. Repeating the command skips completed runs and starts interrupted
-ones in fresh attempt directories. Use `--seeds 1` for one paired pass.
-
+Run `python tools/run_ablations.py --dry-run` to preview the five variants
+on all 16 instances. The paired protocol uses 96 rounds of 16 proposals and
+384 startup samples. Startup training uses five epochs except in `no_sd`.
+Supply an existing RSS queue with `--rss-root` to avoid retraining RSS.
+See [the paired experiment protocol](docs/ABLATIONS.md) for commands,
+isolation checks, tables and per-run plots.
 ## Reference numbers
 
 For `Huang2012Fig1Revised_1111`, the final `report.md` compares the delivered

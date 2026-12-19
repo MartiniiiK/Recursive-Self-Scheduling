@@ -132,6 +132,7 @@ def _browse(runner, menus, questions, audits, *, final=False, version=None):
             else:
                 choices = select_programs(runner.policy, encoded, screens, runner.cfg.temperature, batch)
             runner.cost["model_calls"] += math.ceil(len(encoded)/batch)
+            runner.cost["generated_tokens"] = runner.cost.get("generated_tokens", 0) + len(choices)
             for draw_no, ((i, sha), options, idx) in enumerate(zip(active, screens, choices)):
                 decision = {"prompt_sha": sha, "choice": idx}
                 if final:

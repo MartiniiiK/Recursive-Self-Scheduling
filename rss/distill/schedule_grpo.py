@@ -245,6 +245,8 @@ class PlanRow:
     step_logps: Optional[list] = None
     length_weighted: bool = False
     turn_round: Optional[int] = None
+    grpo: bool = False
+    grpo_valid: bool = False
 
 
 @dataclass
@@ -320,7 +322,8 @@ def build_plan_block(samples: Sequence[dict], sigma: float,
             feasibility_credit=s.get("feasibility_credit"),
             step_logps=s.get("step_logps"),
             length_weighted=bool(s.get("length_weighted")),
-            turn_round=s.get("turn_round")))
+            turn_round=s.get("turn_round"), grpo=s.get("grpo", False),
+            grpo_valid=s.get("grpo_valid", False)))
         buckets.setdefault(group_key(s), []).append(len(blk.rows) - 1)
     n_flat = 0
     for key, idx in buckets.items():
@@ -521,6 +524,13 @@ def system_pg_weights(rows):
                     or not np.isin(mask, (0., 1.)).all() or not mask.any()):
                 raise ValueError(f"invalid Turn mask for {row.draw_id}")
             weights.append(mask * row.advantage)
+        if any(row.grpo for row in rows):
+            lengths = Counter()
+            for row in rows:
+                if not row.grpo or (not row.grpo_valid and row.advantage != 0):
+                    raise ValueError("mixed or invalid GRPO weights")
+                lengths[row.unit] += sum(row.token_mask) if row.token_mask is not None else len(row.label_ids)
+            weights = [w / lengths[row.unit] for row, w in zip(rows, weights)]
         return weights
     whole = {}
     whole_sizes = Counter()
@@ -631,8 +641,8 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
 
     if denom_mode not in ("behaviour", "live"):
         raise ValueError(f"denom_mode must be 'behaviour' or 'live', got {denom_mode!r}")
-    if update_mode not in ("pg", "ppo"):
-        raise ValueError(f"update_mode must be 'pg' or 'ppo', got {update_mode!r}")
+    if update_mode not in ("pg", "ppo", "grpo"):
+        raise ValueError(f"unknown update_mode {update_mode!r}")
 
     stats = {"updated": False, "reason": "", "samples": len(block.rows),
              "groups": len(block.groups), "kl_mode": kl_mode,
@@ -642,7 +652,9 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
         stats["reason"] = "no scored plan in the block"
         return stats
     task = system_pg_weights(rows)
-    if update_mode == "ppo":
+    if any(row.grpo != (update_mode == "grpo") for row in rows):
+        raise ValueError("mismatched training objective and samples")
+    if update_mode in ("ppo", "grpo"):
         if any(r.turn_round is not None and r.step_logps is None for r in rows):
             raise ValueError("Turn PPO requires per-firing behaviour probabilities")
         task = [w if r.step_logps is not None else None for w, r in zip(task, rows)]
@@ -665,7 +677,13 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     # the auxiliary residual contains 1 / proposal count. Average across
     # rounds, including empty rounds in a multi-round block.
     turn_rounds = {r.turn_round for r in rows if r.turn_round is not None}
-    if turn_rounds:
+    if update_mode == "grpo":
+        # The paired objective is a mean over proposals, with a mean over
+        # freely sampled actions within each. Invalid pairs carry no weight.
+        pg_divisor = float(len({row.unit for row in rows if row.grpo_valid}))
+        if not pg_divisor or denom_mode != "behaviour":
+            raise ValueError("GRPO requires valid siblings and their behaviour log probabilities")
+    elif turn_rounds:
         pg_divisor = float(block.info.get("turn_round_count", len(turn_rounds)))
         if pg_divisor < len(turn_rounds):
             raise ValueError("inconsistent Turn round count")
@@ -762,6 +780,18 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                     else:
                         credit = torch.as_tensor(task[i], dtype=torch.float64, device=tok_i.device)
                         pgs.append(-(tok_i.double() * credit).sum())
+                elif update_mode == "grpo":
+                    credit = torch.as_tensor(task[i], dtype=torch.float64, device=tok_i.device)
+                    old = torch.as_tensor(r.step_logps, dtype=torch.float64, device=tok_i.device)
+                    if old.shape != tok_i.shape or not bool(torch.isfinite(old).all()):
+                        raise ValueError("missing or malformed per-action behaviour probabilities")
+                    active = credit != 0.
+                    ratio = (tok_i.double()[active] - old[active]).exp()
+                    term = torch.minimum(ratio * credit[active],
+                                         ratio.clamp(1-clip, 1+clip) * credit[active])
+                    pgs.append(-term.sum())
+                    clips.append(((ratio-1).abs() > clip).sum())
+                    state["agg"]["clip_tokens"] += ratio.numel()
                 elif task[i] is not None:
                     credit = tok_i.new_tensor(task[i])
                     ratio = torch.exp(tok_i - tok_i.new_tensor(r.step_logps))
@@ -816,7 +846,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
     while True:
         state = {"denom": [None] * n_rows,
                  "audit": {"abs": [], "signed": [], "total": []},
-                 "agg": {"pg": 0.0, "kl": 0.0, "clip": 0.0, "rows": 0.0,
+                 "agg": {"pg": 0.0, "kl": 0.0, "clip": 0.0, "clip_tokens": 0, "rows": 0.0,
                          "tokens": 0}}
         if hasattr(policy, "opt"):
             policy.opt.zero_grad(set_to_none=True)
@@ -869,7 +899,7 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
             policy.opt.zero_grad(set_to_none=True)
             stats["reason"] = "non-finite plan gradient"
             return stats
-        if (update_mode == "pg" and target_kl_per_token is not None
+        if (update_mode in ("pg", "grpo") and target_kl_per_token is not None
                 and hasattr(policy, "masked_distributions")):
             # Acceptance instead of a KL penalty: take the step, measure how far the label
             # distribution moved on the same prefixes, and keep the step only if it stayed
@@ -958,4 +988,8 @@ def plan_block_step(policy, block: PlanBlock, allowed, n_trans: int, *,
                  ratio_note=("rho starts at 1 by construction (denominator from the same "
                              "forward pass), so clip_frac=0 is not evidence of a frozen "
                              "policy"))
+    if update_mode == "grpo":
+        stats.update(clip_tokens=agg["clip_tokens"],
+                     clip_frac=agg["clip"] / max(1, agg["clip_tokens"]),
+                     ratio_note="Per free action vs recorded behaviour, nonzero advantages only")
     return stats

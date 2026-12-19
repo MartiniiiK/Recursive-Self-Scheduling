@@ -6,9 +6,24 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 from uuid import uuid4
 
-from run_chenfig_ablations import ROOT, ROUNDS, SLOTS, command
+ROOT = Path(__file__).resolve().parents[1]
+ROUNDS, SLOTS = 48, 16
+
+
+def command(instance, seed, model, out, *, rounds, checkpoint_every=0):
+    """Ordinary standalone RSS runs retain the original bootstrap protocol."""
+    return [
+        sys.executable, "-u", "-m", "rss", "--instance", instance,
+        "--search-policy", "evolve", "--index-mode", "none", "--model", model,
+        "--rounds", str(rounds), "--slots", str(SLOTS), "--seed", str(seed),
+        "--sample-batch", "4", "--micro-batch", "4", "--bootstrap-pool", "384",
+        "--bootstrap-keep", "48", "--bootstrap-fraction", "0.5",
+        "--bootstrap-epochs", "3", "--update-every", "1",
+        "--checkpoint-every", str(checkpoint_every), "--out", str(out),
+    ]
 
 
 INSTANCES = tuple(f"ChenFig6_{lot}" for lot in ("444", "333", "222", "111"))
@@ -32,7 +47,7 @@ def main(argv=None):
     run = out / "run"
     model = Path(os.environ.get("RSS_MODEL") or "/home/kyle/models/Qwen3-4B-Instruct-2507").resolve()
     sim = Path(os.environ.get("RSS_PN_ROOT") or "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL").resolve()
-    cmd = command(args.only, args.seed, "full", str(model), run,
+    cmd = command(args.only, args.seed, str(model), run,
                   rounds=args.rounds, checkpoint_every=args.rounds) + ["--live-plot", "on"]
     print(shlex.join(cmd), flush=True)
     print(f"Live monitor after startup distillation: {run / 'live.html'}", flush=True)

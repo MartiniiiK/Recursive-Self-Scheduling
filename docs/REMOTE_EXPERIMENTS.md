@@ -1,6 +1,6 @@
 # 远程实验交接清单
 
-当前主表共 16 个实例，包含 12 个 Chen 实例和 4 个阻塞版 Huang 实例。四个阻塞版 Huang 已替换原 Huang 的四行。当前交付物是新版 Huang 的完整对照、12 个 Chen 实例上三种学习方法的结果，以及一张 ChenFig6_111 消融表。三项都在独立的新工作目录中执行。已经启动的阻塞版 Huang RSS 是这批实验的数据来源，保持它原有的进程、检出目录、随机种子和输出目录。
+主表共 16 个实例，包含 12 个 Chen 实例和 4 个阻塞版 Huang 实例。本页记录历史基线复现流程。基线队列不再启动消融。96 轮配对实验的唯一入口及指标定义见[消融协议](ABLATIONS.md)。
 
 ## 离线启动和监控
 
@@ -65,12 +65,11 @@ python "$ENTRY" status --work "$PAPER_WORK"
 
 ## 每个阶段完成后推送并汇报
 
-每个阶段完成后，将核验过的结果表、实际运行配置和对应的实例名推到 **RSS-V2**。向发起人汇报阶段、完成格数、主要结果、完整 commit SHA 和表格路径。四次交付依次为：
+每个阶段完成后，将核验过的结果表、实际运行配置和对应的实例名推到 **RSS-V2**。向发起人汇报阶段、完成格数、主要结果、完整 commit SHA 和表格路径。基线队列沿用以下三个归档编号。
 
 | 阶段 | 核验与交付 |
 |---|---|
 | `01-huang-rss` | 原作业四个新版 Huang 的 RSS 与已回放 PDR，逐例说明 RSS 胜、平或负 |
-| `02-chenfig6-ablation` | 仅 ChenFig6_111，四组 × 种子 1，附单栏 `chenfig6_111.tex` |
 | `03-huang-baselines` | 新版 Huang 四行 × 六个基线及四个 600 秒 Opt 搜索状态，附 `huang_results.md` |
 | `04-chen-baselines` | 12 个 Chen 实例 × DAN、IDDQN、PPO-OC，共 36 格 |
 
@@ -96,9 +95,3 @@ python "$ENTRY" status --work "$PAPER_WORK"
 每个目标单元保留 `training.jsonl`、`model_ep5000.pth`、`greedy.json` 和独立回放的 `result.json`。P3O 使用外部共享 checkpoint，记录其摘要；RACE 保留模型调用和规则轨迹。完整轨迹达到目标才计 makespan，未达标且无启用变迁计 deadlock，到步数上限仍可继续计 truncated。一次失败仅描述该次固定策略评估；不能从训练中的完工轨迹替换正式评估。论文上的协议名称应区分目标内训练、固定生成池 P3O 和实例内搜索的 RSS。
 
 学习型与 RACE 结果索引为 `baseline_results.json`，共 60 格（新版 Huang 24 格 + Chen 36 格），另有四个新版 Huang 的 Opt 证书或超时记录。
-
-## 任务 3 · 单实例消融，到此停止扩展
-
-只跑 `ChenFig6_111`。种子 1 依次运行 Full RSS、w/o Self-Distillation、w/o Trajectory Reuse 和 w/o Policy Update，共 4 个单元。每个单元使用 384 个启动候选及 48 轮 × 16 个在线候选。三项开关分别为 `--bootstrap-epochs 0`、`--trajectory-reuse off`、`--update-every 0`。完整组及其他参数沿用原主表。
-
-队列调用 `tools/run_chenfig_ablations.py --instances ChenFig6_111 --seeds 1`。全部完成后生成单栏 LaTeX `chenfig6_111.tex`（需要 booktabs），每行报告该种子的在线最佳工期和 768 个在线提案中的验证完工率。未找到完整调度时，工期显示横线；原始结果保留在 `pilot/comparison.csv`。表格按单种子标注，不得描述为多种子均值。
