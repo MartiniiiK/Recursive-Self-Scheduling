@@ -1,0 +1,105 @@
+{
+ "instance": "Huang2012Fig1RevisedBlocking_4444",
+ "family": "Huang2012Fig1RevisedBlocking",
+ "index": "4444",
+ "method": "RSS",
+ "version": "RSS_V2.1",
+ "commit": "21b22914c5111c0c526eedf62db9f4fdde94afa7",
+ "rss_tree": "252f68c3add11d420ca5a2095f20b01f038b99b1",
+ "rounds": 96,
+ "slots": 16,
+ "seed": 1,
+ "bootstrap_epochs": 5,
+ "bootstrap_pool": 384,
+ "bootstrap_keep": 48,
+ "bootstrap_fraction": "0.5",
+ "B0": 2207.0,
+ "B0_draw": "boot-pool-best",
+ "init_sha": "",
+ "iqr": 0.05,
+ "online_best": 1874.0,
+ "incumbent": 1874.0,
+ "rounds_done": 96,
+ "total_rounds": 96,
+ "distillation": {
+  "requested": 384,
+  "pool": 384,
+  "completed": 98,
+  "J_best": 2207.0,
+  "J_median": 2675.5,
+  "distinct_completed_orders": 83,
+  "registered_orders": 83,
+  "kept": 42,
+  "selection": {
+   "pool": 94,
+   "eligible": 94,
+   "unique_orders": 83,
+   "kept": 42,
+   "fraction": 0.5,
+   "J_best": 2207.0,
+   "J_kept_worst": 2669.0
+  },
+  "targets": 42,
+  "seconds": 272.1,
+  "rule_examples": 0,
+  "rule_weight": 0,
+  "prompt_sha": "a1f28c5c820f831db01a1e893a2bd9fcc5b8061c7b078a34996c047e78589cc0",
+  "mask": "job_flow",
+  "sft": {
+   "epochs": 5,
+   "examples": 42,
+   "lr": 0.0002,
+   "batch": 4,
+   "history": [
+    {
+     "epoch": 1,
+     "nll": 0.1750311227071853,
+     "grad_norm": 0.486328125,
+     "steps": 11
+    },
+    {
+     "epoch": 2,
+     "nll": 0.13604385228384108,
+     "grad_norm": 0.2734375,
+     "steps": 11
+    },
+    {
+     "epoch": 3,
+     "nll": 0.10547845384904317,
+     "grad_norm": 0.2431640625,
+     "steps": 11
+    },
+    {
+     "epoch": 4,
+     "nll": 0.08881319775467827,
+     "grad_norm": 0.345703125,
+     "steps": 11
+    },
+    {
+     "epoch": 5,
+     "nll": 0.07640145825488227,
+     "grad_norm": 0.1728515625,
+     "steps": 11
+    }
+   ],
+   "adapter_before": "1e1aed6c9cd511578c124366",
+   "adapter_after": "fc3d44a2851a335cf6b52fbb",
+   "seconds": 25.7,
+   "optimizer": {
+    "reset": true,
+    "lr": 5e-05,
+    "params": 504
+   },
+   "targets": 42,
+   "reference": "post_bootstrap"
+  }
+ },
+ "wall_seconds": 9717.112151622772,
+ "inputs": {
+  "Huang2012Fig1RevisedBlocking_4444": {
+   "init": "6f3104bc37df39fcefbc3cb441d8fc61f70f13f26052931997307b49628edd9b",
+   "matrix": "b60bb60d92b9fc8fd30a8d79e30a4d0bcb89ded905607981629ba376045ba8be"
+  }
+ },
+ "finished": "2026-12-19 23:06:15 UTC"
+}

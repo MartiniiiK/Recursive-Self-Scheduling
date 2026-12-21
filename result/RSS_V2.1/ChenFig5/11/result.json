@@ -1,0 +1,105 @@
+{
+ "instance": "ChenFig5_11",
+ "family": "ChenFig5",
+ "index": "11",
+ "method": "RSS",
+ "version": "RSS_V2.1",
+ "commit": "21b22914c5111c0c526eedf62db9f4fdde94afa7",
+ "rss_tree": "252f68c3add11d420ca5a2095f20b01f038b99b1",
+ "rounds": 96,
+ "slots": 16,
+ "seed": 1,
+ "bootstrap_epochs": 5,
+ "bootstrap_pool": 384,
+ "bootstrap_keep": 48,
+ "bootstrap_fraction": "0.5",
+ "B0": 26.0,
+ "B0_draw": "boot-pool-best",
+ "init_sha": "",
+ "iqr": 0.05,
+ "online_best": 21.0,
+ "incumbent": 21.0,
+ "rounds_done": 96,
+ "total_rounds": 96,
+ "distillation": {
+  "requested": 384,
+  "pool": 384,
+  "completed": 378,
+  "J_best": 26.0,
+  "J_median": 29.0,
+  "distinct_completed_orders": 13,
+  "registered_orders": 13,
+  "kept": 7,
+  "selection": {
+   "pool": 378,
+   "eligible": 378,
+   "unique_orders": 13,
+   "kept": 7,
+   "fraction": 0.5,
+   "J_best": 26.0,
+   "J_kept_worst": 30.0
+  },
+  "targets": 7,
+  "seconds": 29.8,
+  "rule_examples": 0,
+  "rule_weight": 0,
+  "prompt_sha": "dbd3be8a1bd05a4fb197fa1388e2d5fdaa89d79361a6fcd2eebc031d64271f00",
+  "mask": "job_flow",
+  "sft": {
+   "epochs": 5,
+   "examples": 7,
+   "lr": 0.0002,
+   "batch": 4,
+   "history": [
+    {
+     "epoch": 1,
+     "nll": 0.42679281319890705,
+     "grad_norm": 2.21875,
+     "steps": 2
+    },
+    {
+     "epoch": 2,
+     "nll": 0.31321318660463604,
+     "grad_norm": 1.765625,
+     "steps": 2
+    },
+    {
+     "epoch": 3,
+     "nll": 0.23315884811537607,
+     "grad_norm": 1.0,
+     "steps": 2
+    },
+    {
+     "epoch": 4,
+     "nll": 0.20453074148723058,
+     "grad_norm": 0.7265625,
+     "steps": 2
+    },
+    {
+     "epoch": 5,
+     "nll": 0.20007137954235077,
+     "grad_norm": 0.88671875,
+     "steps": 2
+    }
+   ],
+   "adapter_before": "1e1aed6c9cd511578c124366",
+   "adapter_after": "f8c9fe6ff70a95ecc5ce4b90",
+   "seconds": 1.3,
+   "optimizer": {
+    "reset": true,
+    "lr": 5e-05,
+    "params": 504
+   },
+   "targets": 7,
+   "reference": "post_bootstrap"
+  }
+ },
+ "wall_seconds": 4335.90269613266,
+ "inputs": {
+  "ChenFig5_11": {
+   "init": "4077e77603ca7dfa97e916c65b1a8e30f605735a5a935116dbef64c85fdc2db0",
+   "matrix": "671a7da921ead17c97fcedb92dd6fd4bc04ddf9e1214b4a76de116ba632e47cb"
+  }
+ },
+ "finished": "2026-12-19 01:58:53 UTC"
+}

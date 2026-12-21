@@ -1,0 +1,105 @@
+{
+ "instance": "Chen2011Big_33333",
+ "family": "Chen2011Big",
+ "index": "33333",
+ "method": "RSS",
+ "version": "RSS_V2.1",
+ "commit": "21b22914c5111c0c526eedf62db9f4fdde94afa7",
+ "rss_tree": "252f68c3add11d420ca5a2095f20b01f038b99b1",
+ "rounds": 96,
+ "slots": 16,
+ "seed": 1,
+ "bootstrap_epochs": 5,
+ "bootstrap_pool": 384,
+ "bootstrap_keep": 48,
+ "bootstrap_fraction": "0.5",
+ "B0": 193.0,
+ "B0_draw": "boot-pool-best",
+ "init_sha": "",
+ "iqr": 0.05,
+ "online_best": 96.0,
+ "incumbent": 96.0,
+ "rounds_done": 96,
+ "total_rounds": 96,
+ "distillation": {
+  "requested": 384,
+  "pool": 384,
+  "completed": 24,
+  "J_best": 193.0,
+  "J_median": 228.0,
+  "distinct_completed_orders": 21,
+  "registered_orders": 21,
+  "kept": 11,
+  "selection": {
+   "pool": 24,
+   "eligible": 24,
+   "unique_orders": 21,
+   "kept": 11,
+   "fraction": 0.5,
+   "J_best": 193.0,
+   "J_kept_worst": 224.0
+  },
+  "targets": 11,
+  "seconds": 210.5,
+  "rule_examples": 0,
+  "rule_weight": 0,
+  "prompt_sha": "28fbe84b718a233b966a532f3bd3906562da4cff6af202135afcf6defa707c27",
+  "mask": "job_flow",
+  "sft": {
+   "epochs": 5,
+   "examples": 11,
+   "lr": 0.0002,
+   "batch": 4,
+   "history": [
+    {
+     "epoch": 1,
+     "nll": 0.143865936181762,
+     "grad_norm": 0.56640625,
+     "steps": 3
+    },
+    {
+     "epoch": 2,
+     "nll": 0.09826160019094293,
+     "grad_norm": 0.2734375,
+     "steps": 3
+    },
+    {
+     "epoch": 3,
+     "nll": 0.07390865141695196,
+     "grad_norm": 0.2060546875,
+     "steps": 3
+    },
+    {
+     "epoch": 4,
+     "nll": 0.06344505771994591,
+     "grad_norm": 0.298828125,
+     "steps": 3
+    },
+    {
+     "epoch": 5,
+     "nll": 0.05098992382938212,
+     "grad_norm": 0.2734375,
+     "steps": 3
+    }
+   ],
+   "adapter_before": "1e1aed6c9cd511578c124366",
+   "adapter_after": "a63aff016558e6eac20e7924",
+   "seconds": 6.1,
+   "optimizer": {
+    "reset": true,
+    "lr": 5e-05,
+    "params": 504
+   },
+   "targets": 11,
+   "reference": "post_bootstrap"
+  }
+ },
+ "wall_seconds": 13846.353607416153,
+ "inputs": {
+  "Chen2011Big_33333": {
+   "init": "cb53ac428351f733d66884d1992ab809791e1bb415121f39d88039ed6593f21f",
+   "matrix": "e5599cc68d4c6aabf200a7697f070caec3d2b11c398136af4376fc10b574f52a"
+  }
+ },
+ "finished": "2026-12-20 09:15:44 UTC"
+}

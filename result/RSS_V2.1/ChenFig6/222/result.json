@@ -1,0 +1,105 @@
+{
+ "instance": "ChenFig6_222",
+ "family": "ChenFig6",
+ "index": "222",
+ "method": "RSS",
+ "version": "RSS_V2.1",
+ "commit": "21b22914c5111c0c526eedf62db9f4fdde94afa7",
+ "rss_tree": "252f68c3add11d420ca5a2095f20b01f038b99b1",
+ "rounds": 96,
+ "slots": 16,
+ "seed": 1,
+ "bootstrap_epochs": 5,
+ "bootstrap_pool": 384,
+ "bootstrap_keep": 48,
+ "bootstrap_fraction": "0.5",
+ "B0": 59.0,
+ "B0_draw": "boot-pool-best",
+ "init_sha": "",
+ "iqr": 0.05,
+ "online_best": 38.0,
+ "incumbent": 38.0,
+ "rounds_done": 96,
+ "total_rounds": 96,
+ "distillation": {
+  "requested": 384,
+  "pool": 384,
+  "completed": 337,
+  "J_best": 59.0,
+  "J_median": 92.0,
+  "distinct_completed_orders": 82,
+  "registered_orders": 82,
+  "kept": 41,
+  "selection": {
+   "pool": 337,
+   "eligible": 337,
+   "unique_orders": 82,
+   "kept": 41,
+   "fraction": 0.5,
+   "J_best": 59.0,
+   "J_kept_worst": 82.0
+  },
+  "targets": 41,
+  "seconds": 78.8,
+  "rule_examples": 0,
+  "rule_weight": 0,
+  "prompt_sha": "df8e22ee8960bc70da47e642f30d31fc6e5c4fe557b3a4b462f9471bac7da1a5",
+  "mask": "job_flow",
+  "sft": {
+   "epochs": 5,
+   "examples": 41,
+   "lr": 0.0002,
+   "batch": 4,
+   "history": [
+    {
+     "epoch": 1,
+     "nll": 0.34193135761633153,
+     "grad_norm": 0.80078125,
+     "steps": 11
+    },
+    {
+     "epoch": 2,
+     "nll": 0.2662569720570634,
+     "grad_norm": 0.470703125,
+     "steps": 11
+    },
+    {
+     "epoch": 3,
+     "nll": 0.24368142118541206,
+     "grad_norm": 0.4453125,
+     "steps": 11
+    },
+    {
+     "epoch": 4,
+     "nll": 0.1954164955674148,
+     "grad_norm": 0.380859375,
+     "steps": 11
+    },
+    {
+     "epoch": 5,
+     "nll": 0.16627753616833105,
+     "grad_norm": 0.369140625,
+     "steps": 11
+    }
+   ],
+   "adapter_before": "1e1aed6c9cd511578c124366",
+   "adapter_after": "dab6c159281a906fc523958d",
+   "seconds": 8.3,
+   "optimizer": {
+    "reset": true,
+    "lr": 5e-05,
+    "params": 504
+   },
+   "targets": 41,
+   "reference": "post_bootstrap"
+  }
+ },
+ "wall_seconds": 6573.644454717636,
+ "inputs": {
+  "ChenFig6_222": {
+   "init": "8a8bdeeb967bb4539e679088fd665d3cd36246fd8c0a1dacd24b6fbe739145eb",
+   "matrix": "7bcf4245ad020c2cce8644af5a549acde85ef56459fcbfc36fecaa6770387041"
+  }
+ },
+ "finished": "2026-12-19 11:13:33 UTC"
+}

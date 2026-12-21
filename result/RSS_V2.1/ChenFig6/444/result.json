@@ -1,0 +1,95 @@
+{
+ "instance": "ChenFig6_444",
+ "family": "ChenFig6",
+ "index": "444",
+ "method": "RSS",
+ "version": "RSS_V2.1",
+ "commit": "21b22914c5111c0c526eedf62db9f4fdde94afa7",
+ "rss_tree": "252f68c3add11d420ca5a2095f20b01f038b99b1",
+ "rounds": 96,
+ "slots": 16,
+ "seed": 1,
+ "bootstrap_epochs": 3,
+ "bootstrap_pool": 384,
+ "bootstrap_keep": 48,
+ "bootstrap_fraction": 0.5,
+ "B0": 123.0,
+ "B0_draw": "boot-pool-best",
+ "init_sha": "",
+ "iqr": 0.05,
+ "online_best": 70.0,
+ "incumbent": 70.0,
+ "rounds_done": 96,
+ "total_rounds": 96,
+ "distillation": {
+  "requested": 384,
+  "pool": 384,
+  "completed": 125,
+  "J_best": 123.0,
+  "J_median": 172.0,
+  "distinct_completed_orders": 65,
+  "registered_orders": 65,
+  "kept": 33,
+  "selection": {
+   "pool": 125,
+   "eligible": 125,
+   "unique_orders": 65,
+   "kept": 33,
+   "fraction": 0.5,
+   "J_best": 123.0,
+   "J_kept_worst": 169.0
+  },
+  "targets": 33,
+  "seconds": 146.3,
+  "rule_examples": 0,
+  "rule_weight": 0,
+  "prompt_sha": "cce882d375e7bc56336f73b7410108bd80682c136c7581f950ff132c17f6ff79",
+  "mask": "job_flow",
+  "sft": {
+   "epochs": 3,
+   "examples": 33,
+   "lr": 0.0002,
+   "batch": 4,
+   "history": [
+    {
+     "epoch": 1,
+     "nll": 0.26865682096192334,
+     "grad_norm": 1.46875,
+     "steps": 9
+    },
+    {
+     "epoch": 2,
+     "nll": 0.20255319638685745,
+     "grad_norm": 0.8671875,
+     "steps": 9
+    },
+    {
+     "epoch": 3,
+     "nll": 0.15808037465268915,
+     "grad_norm": 0.68359375,
+     "steps": 9
+    }
+   ],
+   "adapter_before": "1e1aed6c9cd511578c124366",
+   "adapter_after": "2221d910b67117c275ba36bc",
+   "seconds": 6.3,
+   "optimizer": {
+    "reset": true,
+    "lr": 5e-05,
+    "params": 504
+   },
+   "targets": 33,
+   "reference": "post_bootstrap"
+  }
+ },
+ "wall_seconds": 11622,
+ "inputs": {
+  "ChenFig6_444": {
+   "init": "f63ca97b6b9eb9c3d676619cd46fdabd72f6d36f922be9b29d284bae9c4452c3",
+   "matrix": "454441476dc5874d2a848a3ce9ceb417c4b6d1334cf12edd7ab444d80ab9404d"
+  }
+ },
+ "finished": "2026-12-18 15:53 UTC",
+ "reused_from": "/home/kyle/RSS_github/runs/RSS_21b2291_ChenFig6_444_96r_s1",
+ "reused_note": "not rerun in RSS_V2.1; imported from RSS_21b2291_ChenFig6_444_96r_s1 (same commit 21b2291, same 96-round protocol, bootstrap self-distillation 3 epochs instead of the 5 epochs used by the other RSS_V2.1 cells)"
+}

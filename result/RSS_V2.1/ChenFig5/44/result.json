@@ -1,0 +1,105 @@
+{
+ "instance": "ChenFig5_44",
+ "family": "ChenFig5",
+ "index": "44",
+ "method": "RSS",
+ "version": "RSS_V2.1",
+ "commit": "21b22914c5111c0c526eedf62db9f4fdde94afa7",
+ "rss_tree": "252f68c3add11d420ca5a2095f20b01f038b99b1",
+ "rounds": 96,
+ "slots": 16,
+ "seed": 1,
+ "bootstrap_epochs": 5,
+ "bootstrap_pool": 384,
+ "bootstrap_keep": 48,
+ "bootstrap_fraction": "0.5",
+ "B0": 92.0,
+ "B0_draw": "boot-pool-best",
+ "init_sha": "",
+ "iqr": 0.05,
+ "online_best": 77.0,
+ "incumbent": 77.0,
+ "rounds_done": 96,
+ "total_rounds": 96,
+ "distillation": {
+  "requested": 384,
+  "pool": 384,
+  "completed": 178,
+  "J_best": 92.0,
+  "J_median": 118.0,
+  "distinct_completed_orders": 40,
+  "registered_orders": 40,
+  "kept": 20,
+  "selection": {
+   "pool": 177,
+   "eligible": 177,
+   "unique_orders": 40,
+   "kept": 20,
+   "fraction": 0.5,
+   "J_best": 92.0,
+   "J_kept_worst": 123.0
+  },
+  "targets": 20,
+  "seconds": 107.5,
+  "rule_examples": 0,
+  "rule_weight": 0,
+  "prompt_sha": "49758e0648dfb2ce9d342ec83e28480c9c469e5d9838eea1bb08bf8f955f7b4f",
+  "mask": "job_flow",
+  "sft": {
+   "epochs": 5,
+   "examples": 20,
+   "lr": 0.0002,
+   "batch": 4,
+   "history": [
+    {
+     "epoch": 1,
+     "nll": 0.23149654865264893,
+     "grad_norm": 0.97265625,
+     "steps": 5
+    },
+    {
+     "epoch": 2,
+     "nll": 0.1547386035323143,
+     "grad_norm": 0.64453125,
+     "steps": 5
+    },
+    {
+     "epoch": 3,
+     "nll": 0.12683703899383544,
+     "grad_norm": 0.447265625,
+     "steps": 5
+    },
+    {
+     "epoch": 4,
+     "nll": 0.10379034280776978,
+     "grad_norm": 0.4375,
+     "steps": 5
+    },
+    {
+     "epoch": 5,
+     "nll": 0.08748676478862763,
+     "grad_norm": 0.42578125,
+     "steps": 5
+    }
+   ],
+   "adapter_before": "1e1aed6c9cd511578c124366",
+   "adapter_after": "734f5389c7b5eebd50eae2ef",
+   "seconds": 4.5,
+   "optimizer": {
+    "reset": true,
+    "lr": 5e-05,
+    "params": 504
+   },
+   "targets": 20,
+   "reference": "post_bootstrap"
+  }
+ },
+ "wall_seconds": 4673.365833044052,
+ "inputs": {
+  "ChenFig5_44": {
+   "init": "219c8f7a00a03934cf428a4ef2258b59ff64cc185ea83cdb299d6d7018810c88",
+   "matrix": "671a7da921ead17c97fcedb92dd6fd4bc04ddf9e1214b4a76de116ba632e47cb"
+  }
+ },
+ "finished": "2026-12-19 06:08:27 UTC"
+}
