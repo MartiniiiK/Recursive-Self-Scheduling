@@ -1,0 +1,206 @@
+[rss] seed 1
+[rss] ChenFig5_11: H=12 transitions=14 markings=not compiled (index-mode none)
+[rss] search policy: evolve
+[rss] replay: own verified prefixes, same-state continuations and resource decision evidence in each round
+[rss] intention arm: off
+`torch_dtype` is deprecated! Use `dtype` instead!
+
+Loading checkpoint shards:   0%|          | 0/3 [00:00<?, ?it/s]
+Loading checkpoint shards: 100%|██████████| 3/3 [00:00<00:00, 54.76it/s]
+[rss] no adapter checkpoint: starting from the base model with a zero-initialised LoRA delta
+[rss] self-distillation: 384 proposals, 12 verified orders, 6 targets, 0 epochs; B0=25.0
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r0, best=25)
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r1, best=24)
+[r01/96]* 本轮最低 24.0（generate, r01-system-6）｜ 25.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 0 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 7 步 ｜ 本轮纪录降低 1，贡献提案 5，本次更新的非零段 26，已更新 ｜ M_PG +0.28425 M_G +0.14465 M_U +0.13959 段同向/反向/不变/零优势 16/10/0/24 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 12 ｜ 105.32s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r2, best=24)
+[r02/96]  本轮最低 24.0（generate, r02-system-0）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 1 组，同态异分叉 0/2 组，状态续写 52 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 41，已更新 ｜ M_PG +0.057003 M_G +0 M_U +0.057003 段同向/反向/不变/零优势 30/9/2/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 102.9s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r3, best=24)
+[r03/96]  本轮最低 24.0（generate, r03-system-14）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 6 组，同态异分叉 0/4 组，状态续写 48 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 39，已更新 ｜ M_PG +0.085043 M_G +0 M_U +0.085043 段同向/反向/不变/零优势 33/6/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 13 ｜ 110.9s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r4, best=24)
+[r04/96]  本轮最低 24.0（generate, r04-system-8）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 0/2 组，状态续写 56 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 53，已更新 ｜ M_PG +0.08041 M_G +0 M_U +0.08041 段同向/反向/不变/零优势 26/27/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 12 ｜ 141.11s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r5, best=24)
+[r05/96]  本轮最低 24.0（generate, r05-system-4）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 2 组，同态异分叉 0/1 组，状态续写 61 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，已更新 ｜ M_PG +0.1681 M_G +0 M_U +0.1681 段同向/反向/不变/零优势 35/19/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 145.72s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r6, best=24)
+[r06/96]  本轮最低 24.0（generate, r06-system-0）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 1 组，同态异分叉 1/3 组，状态续写 52 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 48，已更新 ｜ M_PG +0.17647 M_G +0 M_U +0.17647 段同向/反向/不变/零优势 37/11/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 12 ｜ 127.13s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r7, best=24)
+[r07/96]  本轮最低 24.0（generate, r07-system-0）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 2/3 组，状态续写 51 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 48，已更新 ｜ M_PG +0.095877 M_G +0 M_U +0.095877 段同向/反向/不变/零优势 27/19/2/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 13 ｜ 127.3s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r8, best=24)
+[r08/96]  本轮最低 24.0（generate, r08-system-0）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 1 组，同态异分叉 0/2 组，状态续写 52 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 51，已更新 ｜ M_PG +0.081419 M_G +0 M_U +0.081419 段同向/反向/不变/零优势 30/21/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 14 ｜ 126.99s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r9, best=24)
+[r09/96]  本轮最低 24.0（generate, r09-system-0）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 2 组，同态异分叉 0/3 组，状态续写 46 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 43，已更新 ｜ M_PG +0.042299 M_G +0 M_U +0.042299 段同向/反向/不变/零优势 21/18/4/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 109.49s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r10, best=24)
+[r10/96]  本轮最低 24.0（generate, r10-system-0）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 3 组，同态异分叉 1/4 组，状态续写 46 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 45，已更新 ｜ M_PG -0.014517 M_G +0 M_U -0.014517 段同向/反向/不变/零优势 22/23/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 113.65s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r11, best=24)
+[r11/96]  本轮最低 24.0（generate, r11-system-2）｜ 24.0 → 24.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 1 组，同态异分叉 2/2 组，状态续写 62 段，最长复用前缀 1 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 61，已更新 ｜ M_PG +0.010697 M_G +0 M_U +0.010697 段同向/反向/不变/零优势 29/32/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 12 ｜ 147.11s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r12, best=23)
+[r12/96]* 本轮最低 23.0（generate, r12-system-4）｜ 24.0 → 23.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 2 组，同态异分叉 1/3 组，状态续写 54 段，最长复用前缀 2 步 ｜ 本轮纪录降低 1，贡献提案 1，本次更新的非零段 54，已更新 ｜ M_PG +45.025 M_G +44.963 M_U +0.061768 段同向/反向/不变/零优势 33/20/1/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 14 ｜ 131.16s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r13, best=23)
+[r13/96]  本轮最低 24.0（generate, r13-system-5）｜ 23.0 → 23.0 ｜ G16/C0 生成 24.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 2 组，同态异分叉 0/2 组，状态续写 56 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，已更新 ｜ M_PG +0.0052754 M_G +0 M_U +0.0052754 段同向/反向/不变/零优势 31/25/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 13 ｜ 127.38s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r14, best=23)
+[r14/96]  本轮最低 23.0（generate, r14-system-2）｜ 23.0 → 23.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 4 组，同态异分叉 1/5 组，状态续写 40 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 37，已更新 ｜ M_PG +0.10358 M_G +0 M_U +0.10358 段同向/反向/不变/零优势 17/19/1/0 ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 12 ｜ 98.79s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r15, best=23)
+[r15/96]  本轮最低 23.0（generate, r15-system-8）｜ 23.0 → 23.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 3 组，同态异分叉 0/4 组，状态续写 48 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 45，已更新 ｜ M_PG +0.025864 M_G +0 M_U +0.025864 段同向/反向/不变/零优势 22/23/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 12 ｜ 109.44s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r16, best=23)
+[r16/96]  本轮最低 23.0（generate, r16-system-7）｜ 23.0 → 23.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 3 组，同态异分叉 1/4 组，状态续写 54 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 51，已更新 ｜ M_PG +0.42058 M_G +0 M_U +0.42058 段同向/反向/不变/零优势 26/25/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 10 ｜ 128.76s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r17, best=23)
+[r17/96]  本轮最低 23.0（generate, r17-system-4）｜ 23.0 → 23.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 1/2 组，状态续写 54 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 53，已更新 ｜ M_PG +0.21938 M_G +0 M_U +0.21938 段同向/反向/不变/零优势 30/23/0/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 15 ｜ 137.79s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r18, best=23)
+[r18/96]  本轮最低 23.0（generate, r18-system-6）｜ 23.0 → 23.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 3 组，同态异分叉 2/5 组，状态续写 43 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 41，已更新 ｜ M_PG +0.17477 M_G +0 M_U +0.17477 段同向/反向/不变/零优势 23/17/1/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 11 ｜ 112.76s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r19, best=22)
+[r19/96]* 本轮最低 22.0（generate, r19-system-9）｜ 23.0 → 22.0 ｜ G16/C0 生成 22.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 2 组，同态异分叉 2/3 组，状态续写 51 段，最长复用前缀 6 步 ｜ 本轮纪录降低 1，贡献提案 1，本次更新的非零段 51，已更新 ｜ M_PG +5.3489 M_G +5.2015 M_U +0.14742 段同向/反向/不变/零优势 30/21/0/0 ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 10 ｜ 135.21s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r20, best=22)
+[r20/96]  本轮最低 23.0（generate, r20-system-3）｜ 22.0 → 22.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 6 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.3852 M_G +0 M_U +0.3852 段同向/反向/不变/零优势 51/13/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 160.29s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r21, best=22)
+[r21/96]  本轮最低 23.0（generate, r21-system-0）｜ 22.0 → 22.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 6 组，同态异分叉 0/1 组，状态续写 56 段，最长复用前缀 3 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，已更新 ｜ M_PG +0.12123 M_G +0 M_U +0.12123 段同向/反向/不变/零优势 25/31/0/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 12 ｜ 146.53s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r22, best=22)
+[r22/96]  本轮最低 23.0（generate, r22-system-1）｜ 22.0 → 22.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 1 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.26283 M_G +0 M_U +0.26283 段同向/反向/不变/零优势 41/17/0/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 13 ｜ 144.25s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r23, best=21)
+[r23/96]* 本轮最低 21.0（generate, r23-system-6）｜ 22.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 2 组，同态异分叉 0/3 组，状态续写 42 段，最长复用前缀 9 步 ｜ 本轮纪录降低 1，贡献提案 2，本次更新的非零段 42，已更新 ｜ M_PG +0.24055 M_G +0.01017 M_U +0.23038 段同向/反向/不变/零优势 25/17/0/0 ｜ - 精确 14/16 超父 2 ｜ 完工 14/16 重复 13 ｜ 102.62s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r24, best=21)
+[r24/96]  本轮最低 21.0（generate, r24-system-6）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 0/2 组，状态续写 46 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 46，已更新 ｜ M_PG +0.21776 M_G +0 M_U +0.21776 段同向/反向/不变/零优势 31/15/0/0 ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 11 ｜ 117.77s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r25, best=21)
+[r25/96]  本轮最低 21.0（generate, r25-system-2）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 5 组，同态异分叉 0/2 组，状态续写 52 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 52，已更新 ｜ M_PG +0.10905 M_G +0 M_U +0.10905 段同向/反向/不变/零优势 46/6/0/0 ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 13 ｜ 121.72s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r26, best=21)
+[r26/96]  本轮最低 23.0（generate, r26-system-1）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 5 组，同态异分叉 0/1 组，状态续写 62 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 62，已更新 ｜ M_PG +0.081805 M_G +0 M_U +0.081805 段同向/反向/不变/零优势 52/8/2/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 141.1s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r27, best=21)
+[r27/96]  本轮最低 21.0（generate, r27-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 4 组，同态异分叉 0/1 组，状态续写 56 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，已更新 ｜ M_PG +0.047953 M_G +0 M_U +0.047953 段同向/反向/不变/零优势 55/1/0/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 15 ｜ 124.09s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r28, best=21)
+[r28/96]  本轮最低 21.0（generate, r28-system-10）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 0/3 组，状态续写 46 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 46，已更新 ｜ M_PG +0.020214 M_G +0 M_U +0.020214 段同向/反向/不变/零优势 32/14/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 96.19s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r29, best=21)
+[r29/96]  本轮最低 21.0（generate, r29-system-10）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 5 组，同态异分叉 0/2 组，状态续写 54 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，已更新 ｜ M_PG +0.0028604 M_G +0 M_U +0.0028604 段同向/反向/不变/零优势 42/12/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 110.3s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r30, best=21)
+[r30/96]  本轮最低 21.0（generate, r30-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 2 组，同态异分叉 0/3 组，状态续写 56 段，最长复用前缀 10 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，已更新 ｜ M_PG +0.098859 M_G +0 M_U +0.098859 段同向/反向/不变/零优势 42/12/2/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 14 ｜ 122.92s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r31, best=21)
+[r31/96]  本轮最低 23.0（generate, r31-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 3 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -0.0075811 M_G +0 M_U -0.0075811 段同向/反向/不变/零优势 24/40/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 126.31s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r32, best=21)
+[r32/96]  本轮最低 21.0（generate, r32-system-6）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.0020887 M_G +0 M_U +0.0020887 段同向/反向/不变/零优势 32/28/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 120.28s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r33, best=21)
+[r33/96]  本轮最低 23.0（generate, r33-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 5 组，同态异分叉 0/1 组，状态续写 62 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.025792 M_G +0 M_U +0.025792 段同向/反向/不变/零优势 30/30/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 122.77s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r34, best=21)
+[r34/96]  本轮最低 21.0（generate, r34-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 6 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 2 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.17445 M_G +0 M_U +0.17445 段同向/反向/不变/零优势 28/26/6/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 135.5s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r35, best=21)
+[r35/96]  本轮最低 21.0（generate, r35-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 2 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.0022794 M_G +0 M_U +0.0022794 段同向/反向/不变/零优势 38/16/6/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 120.21s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r36, best=21)
+[r36/96]  本轮最低 21.0（generate, r36-system-4）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 5 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.00060204 M_G +0 M_U +0.00060204 段同向/反向/不变/零优势 41/5/14/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 120.6s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r37, best=21)
+[r37/96]  本轮最低 23.0（generate, r37-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 4 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.00020921 M_G +0 M_U +0.00020921 段同向/反向/不变/零优势 53/0/11/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 122.5s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r38, best=21)
+[r38/96]  本轮最低 21.0（generate, r38-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 3 组，同态异分叉 0/3 组，状态续写 56 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 50，已更新 ｜ M_PG +0.0076513 M_G +0 M_U +0.0076513 段同向/反向/不变/零优势 19/19/12/2 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 14 ｜ 132.8s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r39, best=21)
+[r39/96]  本轮最低 23.0（generate, r39-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 6 组，同态异分叉 0/1 组，状态续写 62 段，最长复用前缀 2 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 62，已更新 ｜ M_PG +0.041879 M_G +0 M_U +0.041879 段同向/反向/不变/零优势 36/10/16/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 146.12s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r40, best=21)
+[r40/96]  本轮最低 21.0（generate, r40-system-10）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +9.3962e-05 M_G +0 M_U +9.3962e-05 段同向/反向/不变/零优势 36/10/14/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 120.27s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r41, best=21)
+[r41/96]  本轮最低 21.0（generate, r41-system-10）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 4 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 1 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +9.8603e-05 M_G +0 M_U +9.8603e-05 段同向/反向/不变/零优势 42/0/16/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 115.65s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r42, best=21)
+[r42/96]  本轮最低 23.0（generate, r42-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 2 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +8.5809e-05 M_G +0 M_U +8.5809e-05 段同向/反向/不变/零优势 35/7/18/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 120.31s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r43, best=21)
+[r43/96]  本轮最低 21.0（generate, r43-system-4）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 1/2 组，状态续写 54 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，已更新 ｜ M_PG +0.039676 M_G +0 M_U +0.039676 段同向/反向/不变/零优势 30/7/17/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 125.29s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r44, best=21)
+[r44/96]  本轮最低 21.0（generate, r44-system-3）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 3 组，同态异分叉 1/4 组，状态续写 52 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 49，已更新 ｜ M_PG +0.13415 M_G +0 M_U +0.13415 段同向/反向/不变/零优势 26/4/19/1 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 14 ｜ 134.01s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r45, best=21)
+[r45/96]  本轮最低 21.0（generate, r45-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 5 组，同态异分叉 0/2 组，状态续写 58 段，最长复用前缀 2 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.00056391 M_G +0 M_U +0.00056391 段同向/反向/不变/零优势 32/8/18/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 121.49s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r46, best=21)
+[r46/96]  本轮最低 21.0（generate, r46-system-14）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +7.2231e-05 M_G +0 M_U +7.2231e-05 段同向/反向/不变/零优势 39/0/19/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 115.49s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r47, best=21)
+[r47/96]  本轮最低 21.0（generate, r47-system-12）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 5 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +3.7324e-05 M_G +0 M_U +3.7324e-05 段同向/反向/不变/零优势 33/3/24/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 123.34s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r48, best=21)
+[r48/96]  本轮最低 21.0（generate, r48-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 7 组，同态异分叉 0/4 组，状态续写 46 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 44，已更新 ｜ M_PG +0.0017754 M_G +0 M_U +0.0017754 段同向/反向/不变/零优势 28/7/9/0 ｜ - 精确 16/16 超父 2 ｜ 完工 16/16 重复 15 ｜ 104.14s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r49, best=21)
+[r49/96]  本轮最低 21.0（generate, r49-system-4）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 5 组，同态异分叉 0/2 组，状态续写 60 段，最长复用前缀 3 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.00018165 M_G +0 M_U +0.00018165 段同向/反向/不变/零优势 28/6/26/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 14 ｜ 132.73s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r50, best=21)
+[r50/96]  本轮最低 23.0（generate, r50-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 3 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.00018654 M_G +0 M_U +0.00018654 段同向/反向/不变/零优势 32/6/26/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 127.44s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r51, best=21)
+[r51/96]  本轮最低 21.0（generate, r51-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 6 组，同态异分叉 1/3 组，状态续写 48 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 48，未更新 every step exceeded 0.01 nats/token (last 0.01507274800612162) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 124.46s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r52, best=21)
+[r52/96]  本轮最低 21.0（generate, r52-system-14）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 6 组，同态异分叉 1/3 组，状态续写 54 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 52，已更新 ｜ M_PG +0.084627 M_G +0 M_U +0.084627 段同向/反向/不变/零优势 26/9/17/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 13 ｜ 113.31s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r53, best=21)
+[r53/96]  本轮最低 21.0（generate, r53-system-10）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 5 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.00018404 M_G +0 M_U +0.00018404 段同向/反向/不变/零优势 31/2/25/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 118.9s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r54, best=21)
+[r54/96]  本轮最低 23.0（generate, r54-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 4 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.0002715 M_G +0 M_U +0.0002715 段同向/反向/不变/零优势 44/1/19/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 126.02s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r55, best=21)
+[r55/96]  本轮最低 21.0（generate, r55-system-14）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 62 段，最长复用前缀 3 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 62，已更新 ｜ M_PG +0.00087892 M_G +0 M_U +0.00087892 段同向/反向/不变/零优势 33/0/29/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 124.09s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r56, best=21)
+[r56/96]  本轮最低 21.0（generate, r56-system-12）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 5 组，同态异分叉 0/3 组，状态续写 54 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，已更新 ｜ M_PG +0.000471 M_G +0 M_U +0.000471 段同向/反向/不变/零优势 25/2/27/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 117.59s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r57, best=21)
+[r57/96]  本轮最低 21.0（generate, r57-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 4 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.0015842 M_G +0 M_U +0.0015842 段同向/反向/不变/零优势 31/3/24/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 118.82s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r58, best=21)
+[r58/96]  本轮最低 21.0（generate, r58-system-4）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 1/2 组，状态续写 54 段，最长复用前缀 10 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，已更新 ｜ M_PG +0.085651 M_G +0 M_U +0.085651 段同向/反向/不变/零优势 25/10/19/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 114.5s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r59, best=21)
+[r59/96]  本轮最低 23.0（generate, r59-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 5 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.0076421 M_G +0 M_U +0.0076421 段同向/反向/不变/零优势 33/4/27/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 126.12s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r60, best=21)
+[r60/96]  本轮最低 23.0（generate, r60-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 4 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.0067797 M_G +0 M_U +0.0067797 段同向/反向/不变/零优势 5/32/27/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 129.56s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r61, best=21)
+[r61/96]  本轮最低 21.0（generate, r61-system-12）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 2 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.0042514 M_G +0 M_U +0.0042514 段同向/反向/不变/零优势 27/7/24/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 121.37s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r62, best=21)
+[r62/96]  本轮最低 23.0（generate, r62-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 7 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.024112 M_G +0 M_U +0.024112 段同向/反向/不变/零优势 29/12/17/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 154.27s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r63, best=21)
+[r63/96]  本轮最低 21.0（generate, r63-system-12）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 6 组，同态异分叉 0/2 组，状态续写 58 段，最长复用前缀 3 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.023091 M_G +0 M_U +0.023091 段同向/反向/不变/零优势 35/6/17/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 165.58s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r64, best=21)
+[r64/96]  本轮最低 23.0（generate, r64-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 7 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，未更新 every step exceeded 0.01 nats/token (last 0.04294908799904333) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 155.34s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r65, best=21)
+[r65/96]  本轮最低 21.0（generate, r65-system-2）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 6 组，同态异分叉 0/3 组，状态续写 50 段，最长复用前缀 10 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 50，已更新 ｜ M_PG +0.01851 M_G +0 M_U +0.01851 段同向/反向/不变/零优势 18/16/16/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 119.29s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r66, best=21)
+[r66/96]  本轮最低 23.0（generate, r66-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 3 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，未更新 every step exceeded 0.01 nats/token (last 0.013637774744238718) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 153.98s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r67, best=21)
+[r67/96]  本轮最低 21.0（generate, r67-system-12）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 56 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，已更新 ｜ M_PG +0.022174 M_G +0 M_U +0.022174 段同向/反向/不变/零优势 18/13/23/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 136.12s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r68, best=21)
+[r68/96]  本轮最低 23.0（generate, r68-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 5 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.017575 M_G +0 M_U +0.017575 段同向/反向/不变/零优势 24/25/15/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 155.12s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r69, best=21)
+[r69/96]  本轮最低 21.0（generate, r69-system-4）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 60 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.021434 M_G +0 M_U +0.021434 段同向/反向/不变/零优势 36/7/17/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 163.64s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r70, best=21)
+[r70/96]  本轮最低 23.0（generate, r70-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 4 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，未更新 every step exceeded 0.01 nats/token (last 0.049064578732910105) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 160.79s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r71, best=21)
+[r71/96]  本轮最低 23.0（generate, r71-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 3 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.048099 M_G +0 M_U +0.048099 段同向/反向/不变/零优势 16/31/17/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 160.41s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r72, best=21)
+[r72/96]  本轮最低 23.0（generate, r72-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 3 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.0070511 M_G +0 M_U +0.0070511 段同向/反向/不变/零优势 12/30/22/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 160.34s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r73, best=21)
+[r73/96]  本轮最低 23.0（generate, r73-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 5 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，未更新 every step exceeded 0.01 nats/token (last 0.053464554259702216) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 152.11s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r74, best=21)
+[r74/96]  本轮最低 21.0（generate, r74-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 4 组，同态异分叉 0/0 组，状态续写 62 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 62，已更新 ｜ M_PG +0.029958 M_G +0 M_U +0.029958 段同向/反向/不变/零优势 25/30/7/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 15 ｜ 196.3s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r75, best=21)
+[r75/96]  本轮最低 21.0（generate, r75-system-14）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 4 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，未更新 every step exceeded 0.01 nats/token (last 0.01018528547565594) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 150.88s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r76, best=21)
+[r76/96]  本轮最低 21.0（generate, r76-system-14）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 1/2 组，状态续写 54 段，最长复用前缀 10 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，未更新 every step exceeded 0.01 nats/token (last 0.0133186370959716) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 141.49s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r77, best=21)
+[r77/96]  本轮最低 21.0（generate, r77-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 6 组，同态异分叉 0/2 组，状态续写 58 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.026302 M_G +0 M_U +0.026302 段同向/反向/不变/零优势 21/28/9/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 135.39s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r78, best=21)
+[r78/96]  本轮最低 21.0（generate, r78-system-8）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 6 组，同态异分叉 0/0 组，状态续写 58 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，未更新 every step exceeded 0.01 nats/token (last 0.019432754610333787) ｜ 分段测量 rolled_back ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 13 ｜ 145.57s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r79, best=21)
+[r79/96]  本轮最低 23.0（generate, r79-system-2）｜ 21.0 → 21.0 ｜ G16/C0 生成 23.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 6 组，同态异分叉 0/0 组，状态续写 58 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，未更新 every step exceeded 0.01 nats/token (last 0.014270013553639951) ｜ 分段测量 rolled_back ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 13 ｜ 152.92s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r80, best=21)
+[r80/96]  本轮最低 21.0（generate, r80-system-4）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 5 组，同态异分叉 0/3 组，状态续写 50 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 48，已更新 ｜ M_PG +0.024001 M_G +0 M_U +0.024001 段同向/反向/不变/零优势 27/12/9/0 ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 14 ｜ 137.91s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r81, best=21)
+[r81/96]  本轮最低 21.0（generate, r81-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 1/2 组，状态续写 54 段，最长复用前缀 10 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 52，未更新 every step exceeded 0.01 nats/token (last 0.012355188102763093) ｜ 分段测量 rolled_back ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 13 ｜ 134.97s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r82, best=21)
+[r82/96]  本轮最低 21.0（generate, r82-system-1）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 54 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 54，未更新 every step exceeded 0.01 nats/token (last 0.01120819337678426) ｜ 分段测量 rolled_back ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 14 ｜ 139.61s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r83, best=21)
+[r83/96]  本轮最低 21.0（generate, r83-system-2）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 4 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG +0.044016 M_G +0 M_U +0.044016 段同向/反向/不变/零优势 41/8/11/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 144.29s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r84, best=21)
+[r84/96]  本轮最低 21.0（generate, r84-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 60 段，最长复用前缀 2 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，已更新 ｜ M_PG -0.0027488 M_G +0 M_U -0.0027488 段同向/反向/不变/零优势 50/7/3/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 127.94s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r85, best=21)
+[r85/96]  本轮最低 21.0（generate, r85-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 4 组，同态异分叉 0/0 组，状态续写 62 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 62，已更新 ｜ M_PG +0.022664 M_G +0 M_U +0.022664 段同向/反向/不变/零优势 56/3/3/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 14 ｜ 140.79s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r86, best=21)
+[r86/96]  本轮最低 21.0（generate, r86-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.0019749 M_G +0 M_U +0.0019749 段同向/反向/不变/零优势 53/0/11/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 123.19s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r87, best=21)
+[r87/96]  本轮最低 21.0（generate, r87-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 2 组，同态异分叉 0/1 组，状态续写 58 段，最长复用前缀 10 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG +0.00034654 M_G +0 M_U +0.00034654 段同向/反向/不变/零优势 47/0/11/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 116.4s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r88, best=21)
+[r88/96]  本轮最低 21.0（generate, r88-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 0 组，同态异分叉 0/2 组，状态续写 58 段，最长复用前缀 3 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，已更新 ｜ M_PG -0.00023193 M_G +0 M_U -0.00023193 段同向/反向/不变/零优势 43/2/13/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 116.49s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r89, best=21)
+[r89/96]  本轮最低 21.0（generate, r89-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 0/2 组，状态续写 56 段，最长复用前缀 10 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，已更新 ｜ M_PG -0.00010419 M_G +0 M_U -0.00010419 段同向/反向/不变/零优势 30/10/16/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 122.19s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r90, best=21)
+[r90/96]  本轮最低 21.0（generate, r90-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 0/2 组，状态续写 56 段，最长复用前缀 8 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，已更新 ｜ M_PG -0.00038207 M_G +0 M_U -0.00038207 段同向/反向/不变/零优势 16/16/24/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 119.75s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r91, best=21)
+[r91/96]  本轮最低 21.0（generate, r91-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 5 组，同态异分叉 0/3 组，状态续写 56 段，最长复用前缀 6 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，未更新 every step exceeded 0.01 nats/token (last 0.043015167820308224) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 154.02s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r92, best=21)
+[r92/96]  本轮最低 21.0（generate, r92-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 0/2 组，状态续写 54 段，最长复用前缀 7 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 52，已更新 ｜ M_PG -0.0008189 M_G +0 M_U -0.0008189 段同向/反向/不变/零优势 11/34/7/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 112.42s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r93, best=21)
+[r93/96]  本轮最低 21.0（generate, r93-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 2 组，同态异分叉 0/1 组，状态续写 62 段，最长复用前缀 2 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 62，未更新 every step exceeded 0.01 nats/token (last 0.025397673779986658) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 160.57s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r94, best=21)
+[r94/96]  本轮最低 21.0（generate, r94-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 4 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，未更新 every step exceeded 0.01 nats/token (last 0.024677925709256844) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 162.38s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r95, best=21)
+[r95/96]  本轮最低 21.0（generate, r95-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 3 组，同态异分叉 0/1 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，未更新 every step exceeded 0.01 nats/token (last 0.15333187946155727) ｜ 分段测量 rolled_back ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 163.83s
+[plot] /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/live.png (r96, best=21)
+[r96/96]  本轮最低 21.0（generate, r96-system-0）｜ 21.0 → 21.0 ｜ G16/C0 生成 21.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 8 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 42.24s
+[rss] done: B0=25.0 final=21.0 offline_best=21.0 weight_files=0 12664s
+[rss] report: /root/autodl-tmp/rss96/result/without self distillation/ChenFig5/11/report.md

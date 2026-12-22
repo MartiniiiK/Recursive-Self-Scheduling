@@ -1,0 +1,19 @@
+{
+  "arm": "no_sd",
+  "commit": "a0e1e1b34ec3cab0f19eb4dcf187e6f10f0c7b50",
+  "instances": [
+    "ChenFig5_11",
+    "ChenFig5_22",
+    "ChenFig5_33",
+    "ChenFig5_44",
+    "ChenFig5_55",
+    "ChenFig6_111",
+    "ChenFig6_222",
+    "ChenFig6_333"
+  ],
+  "seed": 1,
+  "rounds": 96,
+  "slots": 16,
+  "archive_sha256": "1f7bf5f66732ab3afe4f461e9f41feac9a1a62385c3067b8909b45c02f6fa840",
+  "scope": "8 of 16 cases"
+}

@@ -1,0 +1,8 @@
+{
+  "prompts": 7265,
+  "rounds": 96,
+  "proposals": 1536,
+  "sqlite_sha256": "5061ab156aaee75fecbcb53a3693be5fa6ae70f580cb8c4542d446d3e4c5d6b2",
+  "sqlite_xz_sha256": "ddcc3143145c548f2db6995c7c9d91f281e912cf10be8fab78bb3d4d75d9af93",
+  "prompts_gz_sha256": "97c30c659adc303a9989049daa8671da2c73b86ad2d4578897ef7b839a621e9c"
+}
