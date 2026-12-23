@@ -1,0 +1,208 @@
+[rss] seed 1
+[rss] Chen2011Big_22222: H=60 transitions=38 markings=not compiled (index-mode none)
+[rss] search policy: evolve
+[rss] replay: own verified prefixes, same-state continuations and resource decision evidence in each round
+[rss] intention arm: off
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 398/398 [00:00<00:00, 27569.50it/s]
+/home/kyle/anaconda3/lib/python3.14/site-packages/transformers/modeling_utils.py:3195: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[rss] no adapter checkpoint: starting from the base model with a zero-initialised LoRA delta
+[rss] self-distillation: 384 proposals, 263 verified orders, 48 targets, 5 epochs; B0=114.0
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r0, best=114)
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r1, best=105)
+[r01/96]* 本轮最低 105.0（generate, r01-system-9）｜ 114.0 → 105.0 ｜ G16/C0 生成 105.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 84 段，最长复用前缀 17 步 ｜ 本轮纪录降低 9，贡献提案 1，本次更新的非零段 51，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 9/16 超父 1 ｜ 完工 9/16 重复 0 ｜ 45.96s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r2, best=101)
+[r02/96]* 本轮最低 101.0（generate, r02-system-5）｜ 105.0 → 101.0 ｜ G16/C0 生成 101.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 3 组，同态异分叉 0/4 组，状态续写 75 段，最长复用前缀 51 步 ｜ 本轮纪录降低 4，贡献提案 2，本次更新的非零段 72，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 3 ｜ 完工 13/16 重复 1 ｜ 44.38s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r3, best=99)
+[r03/96]* 本轮最低 99.0（generate, r03-system-8）｜ 101.0 → 99.0 ｜ G16/C0 生成 99.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 3/4 组，状态续写 78 段，最长复用前缀 53 步 ｜ 本轮纪录降低 2，贡献提案 1，本次更新的非零段 78，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 15/16 超父 4 ｜ 完工 15/16 重复 2 ｜ 47.14s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r4, best=89)
+[r04/96]* 本轮最低 89.0（generate, r04-system-6）｜ 99.0 → 89.0 ｜ G16/C0 生成 89.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 2 组，同态异分叉 1/3 组，状态续写 85 段，最长复用前缀 18 步 ｜ 本轮纪录降低 10，贡献提案 2，本次更新的非零段 84，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 1 ｜ 完工 10/16 重复 0 ｜ 48.2s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r5, best=85)
+[r05/96]* 本轮最低 85.0（generate, r05-system-14）｜ 89.0 → 85.0 ｜ G16/C0 生成 85.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 7 组，同态异分叉 1/3 组，状态续写 76 段，最长复用前缀 29 步 ｜ 本轮纪录降低 4，贡献提案 2，本次更新的非零段 75，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 2 ｜ 完工 12/16 重复 2 ｜ 48.07s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r6, best=85)
+[r06/96]  本轮最低 106.0（generate, r06-system-9）｜ 85.0 → 85.0 ｜ G16/C0 生成 106.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 7 组，同态异分叉 1/4 组，状态续写 81 段，最长复用前缀 28 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 75，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 4 ｜ 完工 12/16 重复 0 ｜ 51.09s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r7, best=85)
+[r07/96]  本轮最低 96.0（generate, r07-system-6）｜ 85.0 → 85.0 ｜ G16/C0 生成 96.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 1/3 组，状态续写 84 段，最长复用前缀 41 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 3 ｜ 完工 14/16 重复 0 ｜ 49.25s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r8, best=73)
+[r08/96]* 本轮最低 73.0（generate, r08-system-4）｜ 85.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 1/3 组，状态续写 85 段，最长复用前缀 35 步 ｜ 本轮纪录降低 12，贡献提案 2，本次更新的非零段 74，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 2 ｜ 完工 11/16 重复 0 ｜ 51.9s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r9, best=73)
+[r09/96]  本轮最低 95.0（generate, r09-system-4）｜ 73.0 → 73.0 ｜ G16/C0 生成 95.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 1/4 组，状态续写 79 段，最长复用前缀 44 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 4 ｜ 完工 11/16 重复 1 ｜ 49.19s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r10, best=73)
+[r10/96]  本轮最低 73.0（generate, r10-system-15）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 3 组，同态异分叉 0/5 组，状态续写 71 段，最长复用前缀 47 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 0 ｜ 44.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r11, best=73)
+[r11/96]  本轮最低 73.0（generate, r11-system-13）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 2 条 / 历史续排 14 条，自选案例对照 5 组，同态异分叉 4/7 组，状态续写 70 段，最长复用前缀 43 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 67，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 15/16 超父 2 ｜ 完工 15/16 重复 0 ｜ 48.67s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r12, best=73)
+[r12/96]  本轮最低 81.0（generate, r12-system-2）｜ 73.0 → 73.0 ｜ G16/C0 生成 81.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 1 组，同态异分叉 2/3 组，状态续写 81 段，最长复用前缀 29 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 74，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 0 ｜ 48.26s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r13, best=73)
+[r13/96]  本轮最低 74.0（generate, r13-system-12）｜ 73.0 → 73.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 0/4 组，状态续写 71 段，最长复用前缀 56 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 1 ｜ 45.35s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r14, best=73)
+[r14/96]  本轮最低 76.0（generate, r14-system-3）｜ 73.0 → 73.0 ｜ G16/C0 生成 76.0 组合 None 新路线 0｜ 初态 2 条 / 历史续排 14 条，自选案例对照 6 组，同态异分叉 2/7 组，状态续写 54 段，最长复用前缀 41 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 35，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 2 ｜ 完工 10/16 重复 1 ｜ 39.91s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r15, best=73)
+[r15/96]  本轮最低 108.0（generate, r15-system-7）｜ 73.0 → 73.0 ｜ G16/C0 生成 108.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 1/3 组，状态续写 87 段，最长复用前缀 50 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 84，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 0 ｜ 49.03s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r16, best=73)
+[r16/96]  本轮最低 96.0（generate, r16-system-13）｜ 73.0 → 73.0 ｜ G16/C0 生成 96.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 2/3 组，状态续写 86 段，最长复用前缀 44 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 79，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 15/16 超父 2 ｜ 完工 15/16 重复 0 ｜ 51.69s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r17, best=73)
+[r17/96]  本轮最低 76.0（generate, r17-system-1）｜ 73.0 → 73.0 ｜ G16/C0 生成 76.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 6 组，同态异分叉 2/2 组，状态续写 81 段，最长复用前缀 48 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 0 ｜ 48.95s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r18, best=73)
+[r18/96]  本轮最低 78.0（generate, r18-system-8）｜ 73.0 → 73.0 ｜ G16/C0 生成 78.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 4 组，同态异分叉 2/4 组，状态续写 76 段，最长复用前缀 55 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 68，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 3 ｜ 完工 12/16 重复 0 ｜ 47.88s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r19, best=73)
+[r19/96]  本轮最低 73.0（generate, r19-system-13）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 5 组，同态异分叉 3/6 组，状态续写 75 段，最长复用前缀 35 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 2 ｜ 49.14s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r20, best=73)
+[r20/96]  本轮最低 102.0（generate, r20-system-5）｜ 73.0 → 73.0 ｜ G16/C0 生成 102.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 7 组，同态异分叉 1/5 组，状态续写 79 段，最长复用前缀 35 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 67，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 3 ｜ 完工 12/16 重复 2 ｜ 52.55s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r21, best=73)
+[r21/96]  本轮最低 74.0（generate, r21-system-0）｜ 73.0 → 73.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 6 组，同态异分叉 1/5 组，状态续写 67 段，最长复用前缀 54 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 66，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 2 ｜ 44.69s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r22, best=73)
+[r22/96]  本轮最低 75.0（generate, r22-system-7）｜ 73.0 → 73.0 ｜ G16/C0 生成 75.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 1/3 组，状态续写 85 段，最长复用前缀 18 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 77，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 0 ｜ 50.0s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r23, best=73)
+[r23/96]  本轮最低 74.0（generate, r23-system-0）｜ 73.0 → 73.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 83 段，最长复用前缀 56 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 79，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 2 ｜ 49.99s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r24, best=73)
+[r24/96]  本轮最低 73.0（generate, r24-system-10）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 6 组，同态异分叉 2/6 组，状态续写 72 段，最长复用前缀 52 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 63，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 4 ｜ 完工 13/16 重复 0 ｜ 49.23s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r25, best=73)
+[r25/96]  本轮最低 73.0（generate, r25-system-12）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 5 组，同态异分叉 1/5 组，状态续写 76 段，最长复用前缀 28 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 66，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 9/16 超父 3 ｜ 完工 9/16 重复 1 ｜ 49.64s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r26, best=73)
+[r26/96]  本轮最低 73.0（generate, r26-system-6）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 2 条 / 历史续排 14 条，自选案例对照 6 组，同态异分叉 2/7 组，状态续写 69 段，最长复用前缀 51 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 63，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 0 ｜ 46.94s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r27, best=73)
+[r27/96]  本轮最低 73.0（generate, r27-system-2）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 2 条 / 历史续排 14 条，自选案例对照 5 组，同态异分叉 4/7 组，状态续写 49 段，最长复用前缀 57 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 41，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 4 ｜ 35.65s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r28, best=73)
+[r28/96]  本轮最低 79.0（generate, r28-system-14）｜ 73.0 → 73.0 ｜ G16/C0 生成 79.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 2 组，同态异分叉 0/1 组，状态续写 85 段，最长复用前缀 48 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 79，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 0 ｜ 46.75s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r29, best=73)
+[r29/96]  本轮最低 73.0（generate, r29-system-3）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 4 组，同态异分叉 2/5 组，状态续写 68 段，最长复用前缀 55 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 65，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 15/16 超父 2 ｜ 完工 15/16 重复 2 ｜ 42.75s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r30, best=73)
+[r30/96]  本轮最低 77.0（generate, r30-system-14）｜ 73.0 → 73.0 ｜ G16/C0 生成 77.0 组合 None 新路线 0｜ 初态 0 条 / 历史续排 16 条，自选案例对照 8 组，同态异分叉 2/8 组，状态续写 61 段，最长复用前缀 50 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 52，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 1 ｜ 完工 12/16 重复 4 ｜ 44.74s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r31, best=73)
+[r31/96]  本轮最低 73.0（generate, r31-system-10）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 2 组，同态异分叉 2/4 组，状态续写 69 段，最长复用前缀 53 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 65，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 4 ｜ 完工 12/16 重复 2 ｜ 41.09s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r32, best=73)
+[r32/96]  本轮最低 73.0（generate, r32-system-4）｜ 73.0 → 73.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 6 组，同态异分叉 1/4 组，状态续写 73 段，最长复用前缀 52 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 4 ｜ 45.3s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r33, best=73)
+[r33/96]  本轮最低 82.0（generate, r33-system-4）｜ 73.0 → 73.0 ｜ G16/C0 生成 82.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 1/3 组，状态续写 77 段，最长复用前缀 40 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 68，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 0 ｜ 完工 10/16 重复 1 ｜ 49.1s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r34, best=73)
+[r34/96]  本轮最低 75.0（generate, r34-system-3）｜ 73.0 → 73.0 ｜ G16/C0 生成 75.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 5 组，同态异分叉 3/5 组，状态续写 77 段，最长复用前缀 41 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 73，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 3 ｜ 完工 13/16 重复 1 ｜ 50.97s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r35, best=72)
+[r35/96]* 本轮最低 72.0（generate, r35-system-11）｜ 73.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 1/4 组，状态续写 81 段，最长复用前缀 40 步 ｜ 本轮纪录降低 1，贡献提案 1，本次更新的非零段 74，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 1 ｜ 完工 14/16 重复 1 ｜ 51.73s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r36, best=72)
+[r36/96]  本轮最低 101.0（generate, r36-system-13）｜ 72.0 → 72.0 ｜ G16/C0 生成 101.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 2 组，同态异分叉 0/4 组，状态续写 81 段，最长复用前缀 11 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 74，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 9/16 超父 0 ｜ 完工 9/16 重复 0 ｜ 49.25s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r37, best=72)
+[r37/96]  本轮最低 72.0（generate, r37-system-2）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 4 组，同态异分叉 1/4 组，状态续写 74 段，最长复用前缀 55 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 61，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 0 ｜ 完工 11/16 重复 2 ｜ 47.42s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r38, best=72)
+[r38/96]  本轮最低 72.0（generate, r38-system-4）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 3 组，同态异分叉 0/4 组，状态续写 63 段，最长复用前缀 39 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 6 ｜ 40.27s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r39, best=72)
+[r39/96]  本轮最低 72.0（generate, r39-system-4）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 5 组，同态异分叉 0/5 组，状态续写 55 段，最长复用前缀 53 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 53，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 7 ｜ 39.09s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r40, best=72)
+[r40/96]  本轮最低 76.0（generate, r40-system-12）｜ 72.0 → 72.0 ｜ G16/C0 生成 76.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 3 组，同态异分叉 1/3 组，状态续写 76 段，最长复用前缀 54 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 75，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 2 ｜ 完工 13/16 重复 2 ｜ 47.88s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r41, best=72)
+[r41/96]  本轮最低 72.0（generate, r41-system-10）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 3 组，同态异分叉 0/3 组，状态续写 72 段，最长复用前缀 53 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 68，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 4 ｜ 43.74s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r42, best=72)
+[r42/96]  本轮最低 72.0（generate, r42-system-15）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 4 组，同态异分叉 5/6 组，状态续写 66 段，最长复用前缀 54 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 62，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 15/16 超父 2 ｜ 完工 15/16 重复 1 ｜ 45.54s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r43, best=72)
+[r43/96]  本轮最低 103.0（generate, r43-system-13）｜ 72.0 → 72.0 ｜ G16/C0 生成 103.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 6 组，同态异分叉 1/3 组，状态续写 76 段，最长复用前缀 46 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 7/16 超父 0 ｜ 完工 7/16 重复 0 ｜ 47.14s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r44, best=72)
+[r44/96]  本轮最低 89.0（generate, r44-system-3）｜ 72.0 → 72.0 ｜ G16/C0 生成 89.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 0/3 组，状态续写 78 段，最长复用前缀 50 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 0 ｜ 完工 10/16 重复 0 ｜ 46.97s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r45, best=72)
+[r45/96]  本轮最低 72.0（generate, r45-system-6）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 7 组，同态异分叉 3/6 组，状态续写 57 段，最长复用前缀 52 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 4 ｜ 完工 14/16 重复 1 ｜ 40.14s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r46, best=72)
+[r46/96]  本轮最低 72.0（generate, r46-system-5）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 3 组，同态异分叉 3/5 组，状态续写 74 段，最长复用前缀 47 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 63，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 0 ｜ 45.54s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r47, best=72)
+[r47/96]  本轮最低 104.0（generate, r47-system-15）｜ 72.0 → 72.0 ｜ G16/C0 生成 104.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 5 组，同态异分叉 0/3 组，状态续写 84 段，最长复用前缀 22 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 78，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 2 ｜ 完工 11/16 重复 2 ｜ 51.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r48, best=72)
+[r48/96]  本轮最低 72.0（generate, r48-system-0）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 4 组，同态异分叉 0/4 组，状态续写 80 段，最长复用前缀 39 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 74，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 0 ｜ 50.21s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r49, best=72)
+[r49/96]  本轮最低 72.0（generate, r49-system-10）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 5 组，同态异分叉 1/2 组，状态续写 82 段，最长复用前缀 53 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 73，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 3 ｜ 48.6s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r50, best=72)
+[r50/96]  本轮最低 73.0（generate, r50-system-2）｜ 72.0 → 72.0 ｜ G16/C0 生成 73.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 7 组，同态异分叉 3/5 组，状态续写 76 段，最长复用前缀 57 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 73，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 2 ｜ 51.03s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r51, best=72)
+[r51/96]  本轮最低 88.0（generate, r51-system-8）｜ 72.0 → 72.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 86 段，最长复用前缀 26 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 1 ｜ 50.39s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r52, best=72)
+[r52/96]  本轮最低 72.0（generate, r52-system-0）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 3 组，同态异分叉 1/6 组，状态续写 60 段，最长复用前缀 55 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 53，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 4 ｜ 40.65s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r53, best=72)
+[r53/96]  本轮最低 78.0（generate, r53-system-5）｜ 72.0 → 72.0 ｜ G16/C0 生成 78.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 3 组，同态异分叉 0/4 组，状态续写 78 段，最长复用前缀 30 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 75，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 0 ｜ 完工 10/16 重复 0 ｜ 49.28s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r54, best=72)
+[r54/96]  本轮最低 74.0（generate, r54-system-7）｜ 72.0 → 72.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 6 组，同态异分叉 1/5 组，状态续写 75 段，最长复用前缀 39 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 1 ｜ 48.55s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r55, best=72)
+[r55/96]  本轮最低 72.0（generate, r55-system-6）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 6 组，同态异分叉 1/5 组，状态续写 71 段，最长复用前缀 52 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 68，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 4 ｜ 完工 14/16 重复 6 ｜ 46.91s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r56, best=72)
+[r56/96]  本轮最低 72.0（generate, r56-system-2）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 1/4 组，状态续写 80 段，最长复用前缀 56 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 69，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 2 ｜ 50.75s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r57, best=72)
+[r57/96]  本轮最低 102.0（generate, r57-system-5）｜ 72.0 → 72.0 ｜ G16/C0 生成 102.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 4 组，同态异分叉 2/6 组，状态续写 80 段，最长复用前缀 32 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 73，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 2 ｜ 完工 11/16 重复 0 ｜ 49.75s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r58, best=72)
+[r58/96]  本轮最低 72.0（generate, r58-system-13）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 5 组，同态异分叉 3/5 组，状态续写 68 段，最长复用前缀 48 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 57，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 1 ｜ 完工 12/16 重复 1 ｜ 45.0s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r59, best=72)
+[r59/96]  本轮最低 84.0（generate, r59-system-8）｜ 72.0 → 72.0 ｜ G16/C0 生成 84.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 4 组，同态异分叉 3/5 组，状态续写 84 段，最长复用前缀 23 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 75，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 1 ｜ 完工 11/16 重复 1 ｜ 56.74s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r60, best=72)
+[r60/96]  本轮最低 74.0（generate, r60-system-8）｜ 72.0 → 72.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 6 组，同态异分叉 1/6 组，状态续写 73 段，最长复用前缀 56 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 67，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 3 ｜ 50.12s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r61, best=72)
+[r61/96]  本轮最低 106.0（generate, r61-system-4）｜ 72.0 → 72.0 ｜ G16/C0 生成 106.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 5 组，同态异分叉 0/0 组，状态续写 94 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 89，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 0 ｜ 52.65s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r62, best=72)
+[r62/96]  本轮最低 74.0（generate, r62-system-6）｜ 72.0 → 72.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 7 组，同态异分叉 2/6 组，状态续写 66 段，最长复用前缀 45 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 58，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 4 ｜ 完工 10/16 重复 0 ｜ 44.96s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r63, best=72)
+[r63/96]  本轮最低 72.0（generate, r63-system-7）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 7 组，同态异分叉 1/3 组，状态续写 78 段，最长复用前缀 45 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 63，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 9/16 超父 0 ｜ 完工 9/16 重复 1 ｜ 49.56s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r64, best=72)
+[r64/96]  本轮最低 72.0（generate, r64-system-4）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 6 组，同态异分叉 0/6 组，状态续写 77 段，最长复用前缀 34 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 71，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 0 ｜ 完工 11/16 重复 0 ｜ 51.5s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r65, best=72)
+[r65/96]  本轮最低 88.0（generate, r65-system-10）｜ 72.0 → 72.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 2 条 / 历史续排 14 条，自选案例对照 6 组，同态异分叉 4/7 组，状态续写 63 段，最长复用前缀 50 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 59，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 2 ｜ 完工 13/16 重复 2 ｜ 47.7s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r66, best=72)
+[r66/96]  本轮最低 74.0（generate, r66-system-14）｜ 72.0 → 72.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 3 组，同态异分叉 1/3 组，状态续写 83 段，最长复用前缀 36 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 0 ｜ 50.42s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r67, best=72)
+[r67/96]  本轮最低 104.0（generate, r67-system-2）｜ 72.0 → 72.0 ｜ G16/C0 生成 104.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 6 组，同态异分叉 1/5 组，状态续写 86 段，最长复用前缀 11 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 74，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 9/16 超父 0 ｜ 完工 9/16 重复 0 ｜ 55.94s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r68, best=72)
+[r68/96]  本轮最低 72.0（generate, r68-system-14）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 7 组，同态异分叉 1/5 组，状态续写 59 段，最长复用前缀 55 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 55，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 6 ｜ 42.89s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r69, best=72)
+[r69/96]  本轮最低 74.0（generate, r69-system-1）｜ 72.0 → 72.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 3 组，同态异分叉 2/6 组，状态续写 67 段，最长复用前缀 50 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 63，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 1 ｜ 47.12s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r70, best=72)
+[r70/96]  本轮最低 96.0（generate, r70-system-14）｜ 72.0 → 72.0 ｜ G16/C0 生成 96.0 组合 None 新路线 0｜ 初态 14 条 / 历史续排 2 条，自选案例对照 4 组，同态异分叉 0/1 组，状态续写 92 段，最长复用前缀 1 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 77，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 0 ｜ 53.93s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r71, best=72)
+[r71/96]  本轮最低 90.0（generate, r71-system-9）｜ 72.0 → 72.0 ｜ G16/C0 生成 90.0 组合 None 新路线 0｜ 初态 2 条 / 历史续排 14 条，自选案例对照 6 组，同态异分叉 2/7 组，状态续写 67 段，最长复用前缀 38 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 60，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 5 ｜ 完工 12/16 重复 1 ｜ 48.3s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r72, best=72)
+[r72/96]  本轮最低 72.0（generate, r72-system-6）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 5 组，同态异分叉 2/5 组，状态续写 80 段，最长复用前缀 31 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 72，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 0 ｜ 完工 11/16 重复 0 ｜ 52.49s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r73, best=72)
+[r73/96]  本轮最低 99.0（generate, r73-system-11）｜ 72.0 → 72.0 ｜ G16/C0 生成 99.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 88 段，最长复用前缀 31 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 76，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 4 ｜ 完工 14/16 重复 0 ｜ 52.66s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r74, best=72)
+[r74/96]  本轮最低 72.0（generate, r74-system-14）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 5 组，同态异分叉 1/3 组，状态续写 74 段，最长复用前缀 56 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 69，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 5 ｜ 47.32s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r75, best=72)
+[r75/96]  本轮最低 80.0（generate, r75-system-11）｜ 72.0 → 72.0 ｜ G16/C0 生成 80.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 2 组，同态异分叉 0/2 组，状态续写 86 段，最长复用前缀 33 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 77，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 0 ｜ 49.41s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r76, best=72)
+[r76/96]  本轮最低 75.0（generate, r76-system-7）｜ 72.0 → 72.0 ｜ G16/C0 生成 75.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 7 组，同态异分叉 0/2 组，状态续写 83 段，最长复用前缀 33 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 0 ｜ 完工 11/16 重复 0 ｜ 51.96s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r77, best=72)
+[r77/96]  本轮最低 72.0（generate, r77-system-2）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 4 组，同态异分叉 0/2 组，状态续写 78 段，最长复用前缀 48 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 68，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 2 ｜ 完工 13/16 重复 0 ｜ 48.16s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r78, best=72)
+[r78/96]  本轮最低 76.0（generate, r78-system-8）｜ 72.0 → 72.0 ｜ G16/C0 生成 76.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 0/3 组，状态续写 84 段，最长复用前缀 33 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 83，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 0 ｜ 54.51s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r79, best=72)
+[r79/96]  本轮最低 72.0（generate, r79-system-0）｜ 72.0 → 72.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 4 组，同态异分叉 1/6 组，状态续写 59 段，最长复用前缀 55 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 56，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 4 ｜ 41.64s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r80, best=71)
+[r80/96]* 本轮最低 71.0（generate, r80-system-4）｜ 72.0 → 71.0 ｜ G16/C0 生成 71.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 3 组，同态异分叉 0/3 组，状态续写 85 段，最长复用前缀 36 步 ｜ 本轮纪录降低 1，贡献提案 1，本次更新的非零段 81，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 1 ｜ 完工 11/16 重复 1 ｜ 53.02s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r81, best=71)
+[r81/96]  本轮最低 101.0（generate, r81-system-12）｜ 71.0 → 71.0 ｜ G16/C0 生成 101.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 0/4 组，状态续写 85 段，最长复用前缀 29 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 76，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 2 ｜ 完工 10/16 重复 0 ｜ 56.37s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r82, best=70)
+[r82/96]* 本轮最低 70.0（generate, r82-system-13）｜ 71.0 → 70.0 ｜ G16/C0 生成 70.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 6 组，同态异分叉 2/4 组，状态续写 74 段，最长复用前缀 53 步 ｜ 本轮纪录降低 1，贡献提案 1，本次更新的非零段 72，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 14/16 超父 3 ｜ 完工 14/16 重复 1 ｜ 48.02s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r83, best=70)
+[r83/96]  本轮最低 79.0（generate, r83-system-2）｜ 70.0 → 70.0 ｜ G16/C0 生成 79.0 组合 None 新路线 0｜ 初态 6 条 / 历史续排 10 条，自选案例对照 5 组，同态异分叉 1/5 组，状态续写 70 段，最长复用前缀 53 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 57，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 2 ｜ 完工 12/16 重复 3 ｜ 46.15s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r84, best=69)
+[r84/96]* 本轮最低 69.0（generate, r84-system-7）｜ 70.0 → 69.0 ｜ G16/C0 生成 69.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 5 组，同态异分叉 2/6 组，状态续写 72 段，最长复用前缀 50 步 ｜ 本轮纪录降低 1，贡献提案 1，本次更新的非零段 60，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 1 ｜ 完工 10/16 重复 1 ｜ 49.69s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r85, best=69)
+[r85/96]  本轮最低 106.0（generate, r85-system-7）｜ 69.0 → 69.0 ｜ G16/C0 生成 106.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 1/4 组，状态续写 78 段，最长复用前缀 36 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 66，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 3 ｜ 完工 10/16 重复 1 ｜ 50.71s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r86, best=69)
+[r86/96]  本轮最低 74.0（generate, r86-system-10）｜ 69.0 → 69.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 4 组，同态异分叉 1/3 组，状态续写 86 段，最长复用前缀 9 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 81，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 0 ｜ 55.46s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r87, best=69)
+[r87/96]  本轮最低 111.0（generate, r87-system-14）｜ 69.0 → 69.0 ｜ G16/C0 生成 111.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 7 组，同态异分叉 2/3 组，状态续写 79 段，最长复用前缀 48 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 1 ｜ 完工 13/16 重复 2 ｜ 51.8s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r88, best=69)
+[r88/96]  本轮最低 75.0（generate, r88-system-14）｜ 69.0 → 69.0 ｜ G16/C0 生成 75.0 组合 None 新路线 0｜ 初态 12 条 / 历史续排 4 条，自选案例对照 3 组，同态异分叉 0/2 组，状态续写 79 段，最长复用前缀 53 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 65，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 2 ｜ 47.76s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r89, best=69)
+[r89/96]  本轮最低 69.0（generate, r89-system-5）｜ 69.0 → 69.0 ｜ G16/C0 生成 69.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 3 组，同态异分叉 1/3 组，状态续写 78 段，最长复用前缀 52 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 1 ｜ 48.74s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r90, best=69)
+[r90/96]  本轮最低 71.0（generate, r90-system-6）｜ 69.0 → 69.0 ｜ G16/C0 生成 71.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 5 组，同态异分叉 2/6 组，状态续写 71 段，最长复用前缀 39 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 55，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 2 ｜ 完工 12/16 重复 0 ｜ 50.49s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r91, best=69)
+[r91/96]  本轮最低 74.0（generate, r91-system-4）｜ 69.0 → 69.0 ｜ G16/C0 生成 74.0 组合 None 新路线 0｜ 初态 2 条 / 历史续排 14 条，自选案例对照 6 组，同态异分叉 1/7 组，状态续写 62 段，最长复用前缀 57 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 53，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 10/16 超父 1 ｜ 完工 10/16 重复 4 ｜ 47.72s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r92, best=69)
+[r92/96]  本轮最低 72.0（generate, r92-system-5）｜ 69.0 → 69.0 ｜ G16/C0 生成 72.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 5 组，同态异分叉 1/4 组，状态续写 74 段，最长复用前缀 42 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 67，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 2 ｜ 49.3s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r93, best=69)
+[r93/96]  本轮最低 95.0（generate, r93-system-12）｜ 69.0 → 69.0 ｜ G16/C0 生成 95.0 组合 None 新路线 0｜ 初态 10 条 / 历史续排 6 条，自选案例对照 5 组，同态异分叉 0/3 组，状态续写 84 段，最长复用前缀 4 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 78，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 0 ｜ 完工 11/16 重复 2 ｜ 52.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r94, best=69)
+[r94/96]  本轮最低 69.0（generate, r94-system-4）｜ 69.0 → 69.0 ｜ G16/C0 生成 69.0 组合 None 新路线 0｜ 初态 8 条 / 历史续排 8 条，自选案例对照 4 组，同态异分叉 2/4 组，状态续写 76 段，最长复用前缀 50 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 2 ｜ 50.09s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r95, best=69)
+[r95/96]  本轮最低 76.0（generate, r95-system-7）｜ 69.0 → 69.0 ｜ G16/C0 生成 76.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 4 组，同态异分叉 3/6 组，状态续写 72 段，最长复用前缀 52 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 66，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 11/16 超父 0 ｜ 完工 11/16 重复 0 ｜ 49.02s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/live.png (r96, best=69)
+[r96/96]  本轮最低 69.0（generate, r96-system-10）｜ 69.0 → 69.0 ｜ G16/C0 生成 69.0 组合 None 新路线 0｜ 初态 4 条 / 历史续排 12 条，自选案例对照 7 组，同态异分叉 0/6 组，状态续写 61 段，最长复用前缀 44 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 online policy frozen ｜ 分段测量 skipped ｜ - 精确 13/16 超父 1 ｜ 完工 13/16 重复 4 ｜ 44.36s
+[rss] done: B0=114.0 final=69.0 offline_best=69.0 weight_files=0 4871s
+[rss] report: /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_online/Chen2011Big_22222/s1/no_online/report.md
