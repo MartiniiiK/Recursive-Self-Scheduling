@@ -1,0 +1,208 @@
+[rss] seed 1
+[rss] ChenFig5_44: H=48 transitions=14 markings=not compiled (index-mode none)
+[rss] search policy: evolve
+[rss] trajectory reuse off: independent initial-state proposals
+[rss] intention arm: off
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 398/398 [00:00<00:00, 29158.15it/s]
+/home/kyle/anaconda3/lib/python3.14/site-packages/transformers/modeling_utils.py:3195: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[rss] no adapter checkpoint: starting from the base model with a zero-initialised LoRA delta
+[rss] self-distillation: 384 proposals, 40 verified orders, 20 targets, 5 epochs; B0=92.0
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r0, best=92)
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r1, best=92)
+[r01/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 61 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.03s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r2, best=92)
+[r02/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 63 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.29s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r3, best=92)
+[r03/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 63 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.34s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r4, best=92)
+[r04/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 63 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.17s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r5, best=92)
+[r05/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 62 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.45s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r6, best=92)
+[r06/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 63 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.27s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r7, best=92)
+[r07/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 62 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.57s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r8, best=92)
+[r08/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 64 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.39s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r9, best=92)
+[r09/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 61 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 13.71s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r10, best=92)
+[r10/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 58 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 13.3s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r11, best=92)
+[r11/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 61 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 14.53s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r12, best=92)
+[r12/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 61 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 13.89s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r13, best=92)
+[r13/96]  本轮最低 NA（-, -）｜ 92.0 → 92.0 ｜ G16/C0 生成 None 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 60 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 0/16 超父 0 ｜ 完工 0/16 重复 0 ｜ 13.66s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r14, best=92)
+[r14/96]  本轮最低 95.0（generate, r14-system-12）｜ 92.0 → 92.0 ｜ G16/C0 生成 95.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 60 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 5，已更新 ｜ M_PG +5.0404 M_G +0 M_U +5.0404 段同向/反向/不变/零优势 5/0/0/53 ｜ - 精确 1/16 超父 0 ｜ 完工 1/16 重复 0 ｜ 46.16s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r15, best=92)
+[r15/96]  本轮最低 95.0（generate, r15-system-5）｜ 92.0 → 92.0 ｜ G16/C0 生成 95.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 62 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 38，已更新 ｜ M_PG +1.7962 M_G +0 M_U +1.7962 段同向/反向/不变/零优势 17/21/0/24 ｜ - 精确 1/16 超父 0 ｜ 完工 1/16 重复 1 ｜ 49.53s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r16, best=90)
+[r16/96]* 本轮最低 90.0（generate, r16-system-9）｜ 92.0 → 90.0 ｜ G16/C0 生成 90.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 66 段，最长复用前缀 0 步 ｜ 本轮纪录降低 2，贡献提案 1，本次更新的非零段 48，已更新 ｜ M_PG +23.475 M_G +19.99 M_U +3.4851 段同向/反向/不变/零优势 27/21/0/18 ｜ - 精确 3/16 超父 0 ｜ 完工 3/16 重复 1 ｜ 52.1s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r17, best=90)
+[r17/96]  本轮最低 95.0（generate, r17-system-6）｜ 90.0 → 90.0 ｜ G16/C0 生成 95.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 70 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 68，已更新 ｜ M_PG +0.72231 M_G +0 M_U +0.72231 段同向/反向/不变/零优势 40/28/0/2 ｜ - 精确 6/16 超父 0 ｜ 完工 6/16 重复 5 ｜ 54.58s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r18, best=90)
+[r18/96]  本轮最低 95.0（generate, r18-system-13）｜ 90.0 → 90.0 ｜ G16/C0 生成 95.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 66 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +0.26713 M_G +0 M_U +0.26713 段同向/反向/不变/零优势 36/28/0/2 ｜ - 精确 2/16 超父 0 ｜ 完工 2/16 重复 2 ｜ 51.86s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r19, best=90)
+[r19/96]  本轮最低 95.0（generate, r19-system-1）｜ 90.0 → 90.0 ｜ G16/C0 生成 95.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 72 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 68，已更新 ｜ M_PG +0.3156 M_G +0 M_U +0.3156 段同向/反向/不变/零优势 55/13/0/4 ｜ - 精确 9/16 超父 0 ｜ 完工 9/16 重复 9 ｜ 56.39s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r20, best=90)
+[r20/96]  本轮最低 91.0（generate, r20-system-9）｜ 90.0 → 90.0 ｜ G16/C0 生成 91.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 73 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 70，已更新 ｜ M_PG +0.82351 M_G +0 M_U +0.82351 段同向/反向/不变/零优势 50/20/0/3 ｜ - 精确 9/16 超父 0 ｜ 完工 9/16 重复 7 ｜ 51.92s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r21, best=90)
+[r21/96]  本轮最低 91.0（generate, r21-system-7）｜ 90.0 → 90.0 ｜ G16/C0 生成 91.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 75 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 74，已更新 ｜ M_PG +0.40514 M_G +0 M_U +0.40514 段同向/反向/不变/零优势 47/27/0/1 ｜ - 精确 12/16 超父 0 ｜ 完工 12/16 重复 11 ｜ 58.6s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r22, best=88)
+[r22/96]* 本轮最低 88.0（generate, r22-system-2）｜ 90.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 79 段，最长复用前缀 0 步 ｜ 本轮纪录降低 2，贡献提案 3，本次更新的非零段 79，已更新 ｜ M_PG +8.8822 M_G +7.4238 M_U +1.4583 段同向/反向/不变/零优势 52/27/0/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 12 ｜ 61.87s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r23, best=88)
+[r23/96]  本轮最低 88.0（generate, r23-system-11）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 77 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 77，已更新 ｜ M_PG +0.47037 M_G +0 M_U +0.47037 段同向/反向/不变/零优势 50/27/0/0 ｜ - 精确 13/16 超父 0 ｜ 完工 13/16 重复 12 ｜ 60.48s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r24, best=88)
+[r24/96]  本轮最低 88.0（generate, r24-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.95663 M_G +0 M_U +0.95663 段同向/反向/不变/零优势 55/25/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 13 ｜ 62.69s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r25, best=88)
+[r25/96]  本轮最低 88.0（generate, r25-system-2）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 78 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 78，已更新 ｜ M_PG +0.40194 M_G +0 M_U +0.40194 段同向/反向/不变/零优势 51/27/0/0 ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 14 ｜ 61.15s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r26, best=88)
+[r26/96]  本轮最低 88.0（generate, r26-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 78 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 78，已更新 ｜ M_PG +0.61986 M_G +0 M_U +0.61986 段同向/反向/不变/零优势 50/28/0/0 ｜ - 精确 15/16 超父 0 ｜ 完工 15/16 重复 15 ｜ 55.71s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r27, best=88)
+[r27/96]  本轮最低 88.0（generate, r27-system-2）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 78 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 78，已更新 ｜ M_PG +0.21168 M_G +0 M_U +0.21168 段同向/反向/不变/零优势 48/30/0/0 ｜ - 精确 14/16 超父 0 ｜ 完工 14/16 重复 13 ｜ 55.84s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r28, best=88)
+[r28/96]  本轮最低 88.0（generate, r28-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.18914 M_G +0 M_U +0.18914 段同向/反向/不变/零优势 75/5/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.85s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r29, best=88)
+[r29/96]  本轮最低 88.0（generate, r29-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.26115 M_G +0 M_U +0.26115 段同向/反向/不变/零优势 51/29/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 57.0s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r30, best=88)
+[r30/96]  本轮最低 88.0（generate, r30-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.056693 M_G +0 M_U +0.056693 段同向/反向/不变/零优势 65/15/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.9s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r31, best=88)
+[r31/96]  本轮最低 88.0（generate, r31-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.11202 M_G +0 M_U +0.11202 段同向/反向/不变/零优势 64/16/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 15 ｜ 56.81s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r32, best=88)
+[r32/96]  本轮最低 88.0（generate, r32-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.022329 M_G +0 M_U +0.022329 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.66s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r33, best=88)
+[r33/96]  本轮最低 88.0（generate, r33-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.042662 M_G +0 M_U +0.042662 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.91s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r34, best=88)
+[r34/96]  本轮最低 88.0（generate, r34-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.016442 M_G +0 M_U +0.016442 段同向/反向/不变/零优势 72/8/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.09s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r35, best=88)
+[r35/96]  本轮最低 88.0（generate, r35-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.01181 M_G +0 M_U +0.01181 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.97s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r36, best=88)
+[r36/96]  本轮最低 88.0（generate, r36-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.0067476 M_G +0 M_U +0.0067476 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.89s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r37, best=88)
+[r37/96]  本轮最低 88.0（generate, r37-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.0022063 M_G +0 M_U +0.0022063 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.71s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r38, best=88)
+[r38/96]  本轮最低 88.0（generate, r38-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.0010579 M_G +0 M_U +0.0010579 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.69s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r39, best=88)
+[r39/96]  本轮最低 88.0（generate, r39-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.00054529 M_G +0 M_U +0.00054529 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.71s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r40, best=88)
+[r40/96]  本轮最低 88.0（generate, r40-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.00028957 M_G +0 M_U +0.00028957 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.93s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r41, best=88)
+[r41/96]  本轮最低 88.0（generate, r41-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.00014758 M_G +0 M_U +0.00014758 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.87s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r42, best=88)
+[r42/96]  本轮最低 88.0（generate, r42-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +0.00011934 M_G +0 M_U +0.00011934 段同向/反向/不变/零优势 78/2/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.93s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r43, best=88)
+[r43/96]  本轮最低 88.0（generate, r43-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +7.9252e-05 M_G +0 M_U +7.9252e-05 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.0s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r44, best=88)
+[r44/96]  本轮最低 88.0（generate, r44-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +4.9934e-05 M_G +0 M_U +4.9934e-05 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.88s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r45, best=88)
+[r45/96]  本轮最低 88.0（generate, r45-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +3.1105e-05 M_G +0 M_U +3.1105e-05 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r46, best=88)
+[r46/96]  本轮最低 88.0（generate, r46-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +2.5577e-05 M_G +0 M_U +2.5577e-05 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.21s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r47, best=88)
+[r47/96]  本轮最低 88.0（generate, r47-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +1.7866e-05 M_G +0 M_U +1.7866e-05 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.3s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r48, best=88)
+[r48/96]  本轮最低 88.0（generate, r48-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 80，已更新 ｜ M_PG +1.6963e-05 M_G +0 M_U +1.6963e-05 段同向/反向/不变/零优势 80/0/0/0 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r49, best=88)
+[r49/96]  本轮最低 88.0（generate, r49-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +8.2507e-06 M_G +0 M_U +8.2507e-06 段同向/反向/不变/零优势 64/0/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.1s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r50, best=88)
+[r50/96]  本轮最低 88.0（generate, r50-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +5.8808e-06 M_G +0 M_U +5.8808e-06 段同向/反向/不变/零优势 42/22/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.87s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r51, best=88)
+[r51/96]  本轮最低 88.0（generate, r51-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +7.5064e-06 M_G +0 M_U +7.5064e-06 段同向/反向/不变/零优势 61/3/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.95s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r52, best=88)
+[r52/96]  本轮最低 88.0（generate, r52-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.8809e-06 M_G +0 M_U +3.8809e-06 段同向/反向/不变/零优势 64/0/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.98s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r53, best=88)
+[r53/96]  本轮最低 88.0（generate, r53-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.2746e-06 M_G +0 M_U +3.2746e-06 段同向/反向/不变/零优势 56/8/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.93s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r54, best=88)
+[r54/96]  本轮最低 88.0（generate, r54-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +2.1693e-06 M_G +0 M_U +2.1693e-06 段同向/反向/不变/零优势 43/21/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.97s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r55, best=88)
+[r55/96]  本轮最低 88.0（generate, r55-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.5606e-06 M_G +0 M_U +3.5606e-06 段同向/反向/不变/零优势 64/0/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.99s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r56, best=88)
+[r56/96]  本轮最低 88.0（generate, r56-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.7121e-07 M_G +0 M_U +1.7121e-07 段同向/反向/不变/零优势 35/29/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.98s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r57, best=88)
+[r57/96]  本轮最低 88.0（generate, r57-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.4598e-06 M_G +0 M_U +3.4598e-06 段同向/反向/不变/零优势 64/0/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.94s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r58, best=88)
+[r58/96]  本轮最低 88.0（generate, r58-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -9.102e-09 M_G +0 M_U -9.102e-09 段同向/反向/不变/零优势 32/32/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.99s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r59, best=88)
+[r59/96]  本轮最低 88.0（generate, r59-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.1498e-06 M_G +0 M_U +1.1498e-06 段同向/反向/不变/零优势 62/2/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.93s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r60, best=88)
+[r60/96]  本轮最低 88.0（generate, r60-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +5.9286e-07 M_G +0 M_U +5.9286e-07 段同向/反向/不变/零优势 39/25/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.0s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r61, best=88)
+[r61/96]  本轮最低 88.0（generate, r61-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.1153e-06 M_G +0 M_U +1.1153e-06 段同向/反向/不变/零优势 55/9/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 56.97s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r62, best=88)
+[r62/96]  本轮最低 88.0（generate, r62-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +8.403e-07 M_G +0 M_U +8.403e-07 段同向/反向/不变/零优势 52/0/12/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r63, best=88)
+[r63/96]  本轮最低 88.0（generate, r63-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.7645e-07 M_G +0 M_U +3.7645e-07 段同向/反向/不变/零优势 52/12/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.11s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r64, best=88)
+[r64/96]  本轮最低 88.0（generate, r64-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -1.0055e-07 M_G +0 M_U -1.0055e-07 段同向/反向/不变/零优势 33/31/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.0s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r65, best=88)
+[r65/96]  本轮最低 88.0（generate, r65-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +2.6942e-07 M_G +0 M_U +2.6942e-07 段同向/反向/不变/零优势 35/29/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.11s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r66, best=88)
+[r66/96]  本轮最低 88.0（generate, r66-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -2.2398e-08 M_G +0 M_U -2.2398e-08 段同向/反向/不变/零优势 23/40/1/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.09s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r67, best=88)
+[r67/96]  本轮最低 88.0（generate, r67-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.5505e-07 M_G +0 M_U +1.5505e-07 段同向/反向/不变/零优势 40/16/8/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r68, best=88)
+[r68/96]  本轮最低 88.0（generate, r68-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -1.8663e-07 M_G +0 M_U -1.8663e-07 段同向/反向/不变/零优势 18/36/10/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.04s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r69, best=88)
+[r69/96]  本轮最低 88.0（generate, r69-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.4563e-07 M_G +0 M_U +3.4563e-07 段同向/反向/不变/零优势 48/16/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.17s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r70, best=88)
+[r70/96]  本轮最低 88.0（generate, r70-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +9.38e-08 M_G +0 M_U +9.38e-08 段同向/反向/不变/零优势 30/34/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.13s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r71, best=88)
+[r71/96]  本轮最低 88.0（generate, r71-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -2.9921e-08 M_G +0 M_U -2.9921e-08 段同向/反向/不变/零优势 34/30/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.06s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r72, best=88)
+[r72/96]  本轮最低 88.0（generate, r72-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +2.0043e-07 M_G +0 M_U +2.0043e-07 段同向/反向/不变/零优势 41/15/8/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 58.53s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r73, best=88)
+[r73/96]  本轮最低 88.0（generate, r73-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.6135e-07 M_G +0 M_U +1.6135e-07 段同向/反向/不变/零优势 57/7/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.44s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r74, best=88)
+[r74/96]  本轮最低 88.0（generate, r74-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -3.9646e-07 M_G +0 M_U -3.9646e-07 段同向/反向/不变/零优势 8/56/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.19s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r75, best=88)
+[r75/96]  本轮最低 88.0（generate, r75-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +2.5244e-07 M_G +0 M_U +2.5244e-07 段同向/反向/不变/零优势 40/20/4/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.12s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r76, best=88)
+[r76/96]  本轮最低 88.0（generate, r76-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +4.9917e-08 M_G +0 M_U +4.9917e-08 段同向/反向/不变/零优势 43/21/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.08s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r77, best=88)
+[r77/96]  本轮最低 88.0（generate, r77-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -1.3676e-07 M_G +0 M_U -1.3676e-07 段同向/反向/不变/零优势 20/38/6/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.11s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r78, best=88)
+[r78/96]  本轮最低 88.0（generate, r78-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.2564e-07 M_G +0 M_U +1.2564e-07 段同向/反向/不变/零优势 35/29/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.1s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r79, best=88)
+[r79/96]  本轮最低 88.0（generate, r79-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -5.3223e-08 M_G +0 M_U -5.3223e-08 段同向/反向/不变/零优势 35/29/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.1s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r80, best=88)
+[r80/96]  本轮最低 88.0（generate, r80-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +2.8983e-08 M_G +0 M_U +2.8983e-08 段同向/反向/不变/零优势 41/23/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.13s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r81, best=88)
+[r81/96]  本轮最低 88.0（generate, r81-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +6.1753e-08 M_G +0 M_U +6.1753e-08 段同向/反向/不变/零优势 43/21/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.11s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r82, best=88)
+[r82/96]  本轮最低 88.0（generate, r82-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -3.4324e-08 M_G +0 M_U -3.4324e-08 段同向/反向/不变/零优势 17/45/2/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.11s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r83, best=88)
+[r83/96]  本轮最低 88.0（generate, r83-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +6.4306e-08 M_G +0 M_U +6.4306e-08 段同向/反向/不变/零优势 48/16/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.14s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r84, best=88)
+[r84/96]  本轮最低 88.0（generate, r84-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -9.6407e-08 M_G +0 M_U -9.6407e-08 段同向/反向/不变/零优势 8/40/16/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.16s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r85, best=88)
+[r85/96]  本轮最低 88.0（generate, r85-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.8818e-08 M_G +0 M_U +3.8818e-08 段同向/反向/不变/零优势 39/25/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.14s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r86, best=88)
+[r86/96]  本轮最低 88.0（generate, r86-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.7596e-08 M_G +0 M_U +1.7596e-08 段同向/反向/不变/零优势 33/21/10/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.11s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r87, best=88)
+[r87/96]  本轮最低 88.0（generate, r87-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +7.1881e-08 M_G +0 M_U +7.1881e-08 段同向/反向/不变/零优势 42/22/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.14s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r88, best=88)
+[r88/96]  本轮最低 88.0（generate, r88-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -2.9833e-08 M_G +0 M_U -2.9833e-08 段同向/反向/不变/零优势 16/39/9/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.12s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r89, best=88)
+[r89/96]  本轮最低 88.0（generate, r89-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -9.5301e-09 M_G +0 M_U -9.5301e-09 段同向/反向/不变/零优势 38/24/2/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.11s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r90, best=88)
+[r90/96]  本轮最低 88.0（generate, r90-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +9.3251e-09 M_G +0 M_U +9.3251e-09 段同向/反向/不变/零优势 39/25/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.17s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r91, best=88)
+[r91/96]  本轮最低 88.0（generate, r91-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +3.0764e-09 M_G +0 M_U +3.0764e-09 段同向/反向/不变/零优势 23/41/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.17s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r92, best=88)
+[r92/96]  本轮最低 88.0（generate, r92-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -9.4946e-09 M_G +0 M_U -9.4946e-09 段同向/反向/不变/零优势 36/28/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.2s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r93, best=88)
+[r93/96]  本轮最低 88.0（generate, r93-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG -2.1464e-08 M_G +0 M_U -2.1464e-08 段同向/反向/不变/零优势 20/43/1/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.15s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r94, best=88)
+[r94/96]  本轮最低 88.0（generate, r94-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +1.5833e-08 M_G +0 M_U +1.5833e-08 段同向/反向/不变/零优势 52/12/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.18s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r95, best=88)
+[r95/96]  本轮最低 88.0（generate, r95-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 64，已更新 ｜ M_PG +4.1927e-09 M_G +0 M_U +4.1927e-09 段同向/反向/不变/零优势 53/11/0/16 ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 57.15s
+[plot] /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/live.png (r96, best=88)
+[r96/96]  本轮最低 88.0（generate, r96-system-0）｜ 88.0 → 88.0 ｜ G16/C0 生成 88.0 组合 None 新路线 0｜ 初态 16 条 / 历史续排 0 条，自选案例对照 0 组，同态异分叉 0/0 组，状态续写 80 段，最长复用前缀 0 步 ｜ 本轮纪录降低 0，贡献提案 0，本次更新的非零段 0，未更新 every advantage is zero in this block ｜ 分段测量 skipped ｜ - 精确 16/16 超父 0 ｜ 完工 16/16 重复 16 ｜ 19.12s
+[rss] done: B0=92.0 final=88.0 offline_best=87.0 weight_files=0 4994s
+[rss] report: /home/kyle/RSS_github/runs/RSS_a0e1e1b_ablation_96r_b5_s1/queue/no_replay/ChenFig5_44/s1/no_replay/report.md

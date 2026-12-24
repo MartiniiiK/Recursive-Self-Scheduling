@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RSS live makespan</title>
+<img id="plot" alt="RSS live makespan" style="display:block;width:min(100%,1248px);margin:auto"
+     src="live.png">
+<script>setInterval(() => {
+  document.getElementById("plot").src = "live.png?t=" + Date.now();
+}, 5000);</script>
