@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "rounds": 96,
+  "slots": 16,
+  "runs": [
+    {
+      "instance": "ChenFig5_11",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig5_11/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig5_22",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig5_22/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig5_33",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig5_33/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig5_44",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig5_44/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig5_55",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig5_55/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig6_111",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig6_111/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig6_222",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig6_222/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig6_333",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig6_333/s1/no_sd",
+      "source": "imported:ablation/without self distillation",
+      "status": "complete"
+    },
+    {
+      "instance": "ChenFig6_444",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "ChenFig6_444/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    },
+    {
+      "instance": "Huang2012Fig1RevisedBlocking_1111",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "Huang2012Fig1RevisedBlocking_1111/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    },
+    {
+      "instance": "Huang2012Fig1RevisedBlocking_2222",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "Huang2012Fig1RevisedBlocking_2222/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    },
+    {
+      "instance": "Huang2012Fig1RevisedBlocking_3333",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "Huang2012Fig1RevisedBlocking_3333/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    },
+    {
+      "instance": "Huang2012Fig1RevisedBlocking_4444",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "Huang2012Fig1RevisedBlocking_4444/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    },
+    {
+      "instance": "Chen2011Big_11112",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "Chen2011Big_11112/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    },
+    {
+      "instance": "Chen2011Big_22222",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "Chen2011Big_22222/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    },
+    {
+      "instance": "Chen2011Big_33333",
+      "seed": 1,
+      "arm": "no_sd",
+      "run_dir": "Chen2011Big_33333/s1/no_sd",
+      "source": "queue",
+      "status": "complete"
+    }
+  ],
+  "commit": "a0e1e1b34ec3cab0f19eb4dcf187e6f10f0c7b50",
+  "inputs": {
+    "model": "/home/kyle/models/Qwen3-4B-Instruct-2507",
+    "simulator": "/home/kyle/PN_SPIRAL_ext/PN_SPIRAL",
+    "rss_sha256": "b5fdd397b8a797aa6e9c77ecd94f599a40edf29cc05c926afa21e6a7fa599d68",
+    "pn_sha256": {
+      "Chen2011Big_11112": {
+        "matrix": "e5599cc68d4c6aabf200a7697f070caec3d2b11c398136af4376fc10b574f52a",
+        "init": "8d9909ea19cc2d1c00978465f1e74392edef27b89d898cd0388cf7f5a5d63318"
+      },
+      "Chen2011Big_22222": {
+        "matrix": "e5599cc68d4c6aabf200a7697f070caec3d2b11c398136af4376fc10b574f52a",
+        "init": "5bcbf38f810a2302c2d3298b673437ee8960962e79e21225431040217694884e"
+      },
+      "Chen2011Big_33333": {
+        "matrix": "e5599cc68d4c6aabf200a7697f070caec3d2b11c398136af4376fc10b574f52a",
+        "init": "cb53ac428351f733d66884d1992ab809791e1bb415121f39d88039ed6593f21f"
+      },
+      "ChenFig6_444": {
+        "matrix": "454441476dc5874d2a848a3ce9ceb417c4b6d1334cf12edd7ab444d80ab9404d",
+        "init": "f63ca97b6b9eb9c3d676619cd46fdabd72f6d36f922be9b29d284bae9c4452c3"
+      },
+      "Huang2012Fig1RevisedBlocking_1111": {
+        "matrix": "b60bb60d92b9fc8fd30a8d79e30a4d0bcb89ded905607981629ba376045ba8be",
+        "init": "8abae6daa171da862a2b90791d2ff36fc61d749ecfd79ddd31a0aedf0e7373a6"
+      },
+      "Huang2012Fig1RevisedBlocking_2222": {
+        "matrix": "b60bb60d92b9fc8fd30a8d79e30a4d0bcb89ded905607981629ba376045ba8be",
+        "init": "b65e83e74199c18cb711604b5fee19c139dfcfd37a3a1b4cdf7d5445e045fe0b"
+      },
+      "Huang2012Fig1RevisedBlocking_3333": {
+        "matrix": "b60bb60d92b9fc8fd30a8d79e30a4d0bcb89ded905607981629ba376045ba8be",
+        "init": "8f54f806befc0f91385ebfcd2944ee12a4e99a89e4e677919481a86fb965ba30"
+      },
+      "Huang2012Fig1RevisedBlocking_4444": {
+        "matrix": "b60bb60d92b9fc8fd30a8d79e30a4d0bcb89ded905607981629ba376045ba8be",
+        "init": "6f3104bc37df39fcefbc3cb441d8fc61f70f13f26052931997307b49628edd9b"
+      }
+    }
+  }
+}

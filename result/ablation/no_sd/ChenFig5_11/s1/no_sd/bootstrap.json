@@ -1,0 +1,154 @@
+{
+ "registered": [
+  {
+   "source": "reconstructed_pool",
+   "pool": 384,
+   "completed": 372,
+   "J_best": 25.0,
+   "J_median": 29.0,
+   "distinct_completed_orders": 12,
+   "registered_orders": 12,
+   "kept": 6,
+   "selection": {
+    "pool": 372,
+    "eligible": 372,
+    "unique_orders": 12,
+    "kept": 6,
+    "fraction": 0.5,
+    "J_best": 25.0,
+    "J_kept_worst": 29.0
+   },
+   "rule_examples": 0,
+   "rule_weight": 0,
+   "targets": 6,
+   "seconds": 93.9,
+   "requested": 384,
+   "prompt_sha": "dbd3be8a1bd05a4fb197fa1388e2d5fdaa89d79361a6fcd2eebc031d64271f00",
+   "pool_sha256": "346e01927c4615c474265416de3be81cdab786c7f82a5ac7ba63444e0e453d8a",
+   "mask": "job_flow",
+   "sft_targets": [
+    {
+     "draw": "boot-pool-best",
+     "J": 25.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      619,
+      468,
+      730,
+      434,
+      479,
+      472,
+      444,
+      386,
+      451
+     ]
+    },
+    {
+     "draw": "boot-pool-001",
+     "J": 26.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      468,
+      619,
+      730,
+      444,
+      386,
+      451,
+      434,
+      479,
+      472
+     ]
+    },
+    {
+     "draw": "boot-pool-002",
+     "J": 27.0,
+     "label_ids": [
+      358,
+      362,
+      356,
+      422,
+      434,
+      479,
+      619,
+      730,
+      444,
+      386,
+      451,
+      472
+     ]
+    },
+    {
+     "draw": "boot-pool-003",
+     "J": 28.0,
+     "label_ids": [
+      358,
+      362,
+      356,
+      422,
+      619,
+      730,
+      444,
+      386,
+      451,
+      434,
+      479,
+      472
+     ]
+    },
+    {
+     "draw": "boot-pool-004",
+     "J": 29.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      468,
+      434,
+      479,
+      472,
+      619,
+      730,
+      444,
+      386,
+      451
+     ]
+    },
+    {
+     "draw": "boot-pool-005",
+     "J": 29.0,
+     "label_ids": [
+      358,
+      362,
+      425,
+      619,
+      468,
+      434,
+      479,
+      472,
+      730,
+      444,
+      386,
+      451
+     ]
+    }
+   ],
+   "sft": {
+    "epochs": 0,
+    "reason": "disabled or no usable target",
+    "optimizer": {
+     "reset": true,
+     "lr": 5e-05,
+     "params": 504
+    }
+   }
+  }
+ ],
+ "init_sha": "",
+ "B0": 25.0,
+ "B0_draw": "boot-pool-best",
+ "iqr": 0.05
+}
